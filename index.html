@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261128053750';
+const APP_VERSION='20261128131204';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -24124,4 +24124,184 @@ document.addEventListener('input',e=>{try{const el=e.target;if(!el||!el.dataset|
     ap_no_cash:'The other methods already cover the balance: no cash is needed.',
     ap_paid_low:'"Paid with" ({a}) is less than the cash in this payment ({b}).'});
 }catch(e){console.error('mods291 arranque',e);}})();
+
+/* ==== mods292 (2026-11-27): BOTÓN DE INFORMACIÓN DEL CLIENTE EN TODAS LAS CASILLAS DONDE SE ESCOGE O SE AGREGA ====
+   Pedido de Fabio (documento del 27-nov; «Autorizado» con 1a, 2a y 3a).
+   Hay clientes con el mismo nombre y al escoger solo se veía el nombre. Ahora:
+   · cada fila de los selectores muestra debajo del nombre el negocio, el barrio y el teléfono, la marca «Nombre repetido» cuando dos o más
+     clientes se llaman exactamente igual, y un botón ⓘ que abre la información del cliente SIN seleccionarlo;
+   · junto al cliente ya agregado aparece el mismo botón;
+   · la información es una ventana de solo lectura: nombre, negocio, etiqueta, teléfono (para llamar), dirección, barrio, localidad o ruta, saldo
+     por cobrar y última venta. Lo que falte dice «Sin dato». «Seleccionar este cliente» solo cuando se abre desde un selector.
+   SOLO MUESTRA DATOS: no modifica clientes, ventas ni inventario. Escoger un cliente sigue pasando por las funciones de siempre.
+   La venta se liga al cliente por el NOMBRE (no por identificador): con el cliente ya agregado y el nombre repetido, la ventana muestra todos los
+   clientes con ese nombre (1a). El saldo y la última venta se calculan por nombre y SOLO al abrir la ventana, no para toda la lista.
+   Dónde: «Seleccione el cliente» (Ventas y filtro del historial), las sugerencias de la casilla «Cliente» (Ventas y Cotizaciones), el buscador del
+   Reporte Clientes, «Buscar un cliente para agregar» de Rutas; y junto al cliente ya agregado: la casilla «Cliente», la ficha de la venta sin
+   productos, los clientes de la ruta, «Registrar pago» y el detalle de la venta.
+   Nada existente se edita: se envuelven fillCliPick, updateClientAC, pickSaleClient, cliAddBtn, render, rtEditRender, abDlgPaint, openSaleDet y
+   openRecvDet. Sin base de datos. Apagar en un equipo: localStorage 'abanico.ifc'='0'. */
+function ifcOn(){try{return localStorage.getItem('abanico.ifc')!=='0';}catch(_){return true;}}
+function ifcKey(n){return (''+(n||'')).trim().toLowerCase();}
+function ifcCli(id){return (state.clients||[]).find(c=>c&&''+c.id===''+id)||null;}
+function ifcByName(n){const k=ifcKey(n);if(!k)return [];return (state.clients||[]).filter(c=>c&&!c.del&&ifcKey(c.name)===k);}
+function ifcDupMap(){const m=new Map();(state.clients||[]).forEach(c=>{if(!c||c.del)return;const k=ifcKey(c.name);if(k)m.set(k,(m.get(k)||0)+1);});return m;}
+function ifcTxt(v){return (''+(v==null?'':v)).trim();}
+const IFC_ICO='<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.6v.4"/>';
+function ifcBtn(id,sel,cls){return '<button type="button" class="ifc-b'+(cls?' '+cls:'')+'" data-ifc="'+exEsc(id)+'"'+(sel?' data-ifcsel="'+sel+'"':'')+' aria-label="'+exEsc(t('ifc_btn'))+'" title="'+exEsc(t('ifc_btn'))+'">'+svg(IFC_ICO)+'</button>';}
+function ifcBtnName(name,cls){return '<button type="button" class="ifc-b'+(cls?' '+cls:'')+'" data-ifc="@name" data-ifcname="'+exEsc(name)+'" aria-label="'+exEsc(t('ifc_btn'))+'" title="'+exEsc(t('ifc_btn'))+'">'+svg(IFC_ICO)+'</button>';}
+function ifcRep(){return '<span class="ifc-rep">'+exEsc(t('ifc_rep'))+'</span>';}
+function ifcSubHTML(c){const p=(v,k)=>ifcTxt(v)?exEsc(ifcTxt(v)):'<i>'+exEsc(t(k))+'</i>';return p(c.biz,'ifc_no_biz')+' · '+p(c.hood,'ifc_no_hood')+' · '+p(c.phone||c.phone2,'ifc_no_tel');}
+/* ---------------- la ventana ---------------- */
+let IFC=null;   /* {ids:[…], sel:'' | 'pick' | 'ac' | 'rep' | 'rt'} */
+function ifcRouteTxt(c){const a=[];if(ifcTxt(c.route))a.push(ifcTxt(c.route));try{if(typeof rtOwner==='function'&&c.id!=null){const r=rtOwner().get(''+c.id);if(r&&ifcTxt(r.name))a.push(ifcTxt(r.name));}}catch(_){}return a.join(' · ');}
+function ifcRow(l,v,html,cls){const has=html?!!html:!!ifcTxt(v);return '<div class="ifc-f"><span>'+exEsc(l)+'</span><b'+(has?(cls?' class="'+cls+'"':''):' class="ifc-sd"')+'>'+(has?(html||exEsc(ifcTxt(v))):exEsc(t('ifc_sd')))+'</b></div>';}
+function ifcCardHTML(c){const tel=ifcTxt(c.phone||c.phone2),num=tel.replace(/[^0-9+]/g,'');
+  return '<div class="ifc-card" data-ifccard="'+exEsc(c.id)+'"><div class="ifc-h">'+exEsc(ifcTxt(c.name))+'</div><div class="ifc-h2'+(ifcTxt(c.biz)?'':' ifc-sd')+'">'+exEsc(ifcTxt(c.biz)||t('ifc_no_biz'))+'</div>'+
+    ifcRow(t('ifc_tag'),c.tag)+ifcRow(t('ifc_tel'),tel,tel&&num?'<a class="ifc-call" href="tel:'+exEsc(num)+'">'+svg('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/>')+exEsc(tel)+'</a>':'')+
+    ifcRow(t('ifc_addr'),c.address)+ifcRow(t('ifc_hood'),c.hood)+ifcRow(t('ifc_route'),ifcRouteTxt(c))+'</div>';}
+/* el saldo por cobrar y la última venta: por nombre, y solo cuando se abre la ventana */
+function ifcStats(name){const k=ifcKey(name);let due=0,last='',n=0;(state.sales||[]).forEach(s=>{if(!s||s.del||ifcKey(s.client)!==k)return;n++;const d=''+(s.date||'');if(d>last)last=d;
+    try{if(s.status==='cobrar')due+=recDue('sale',s);}catch(_){}});return {due:Math.round(due*100)/100,last,n};}
+function ifcStatsHTML(st,many){const pend=st==null;
+  return '<div class="ifc-card ifc-st">'+(many?'<div class="ifc-note">'+exEsc(t('ifc_all_note'))+'</div>':'')+
+    '<div class="ifc-f"><span>'+exEsc(t('ifc_due'))+'</span><b'+(pend?' class="ifc-sd"':st.due>0.5?' class="ifc-due"':' class="ifc-sd"')+' data-ifcid="due">'+(pend?'…':st.due>0.5?exEsc(money(st.due)):exEsc(t('ifc_no_due')))+'</b></div>'+
+    '<div class="ifc-f"><span>'+exEsc(t('ifc_last'))+'</span><b'+(pend||!st.last?' class="ifc-sd"':'')+' data-ifcid="last">'+(pend?'…':st.last?exEsc(st.last):exEsc(t('ifc_sd')))+'</b></div></div>';}
+function ifcPaint(st){const d=document.getElementById('ifcdlg'),b=document.getElementById('ifcBody');if(!IFC||!d||!b)return;const L=IFC.ids.map(ifcCli).filter(Boolean);if(!L.length){ifcClose();return;}
+  const many=ifcByName(L[0].name).length>1;
+  b.innerHTML=(L.length>1?'<div class="ifc-warn">'+exEsc(ti('ifc_many',{n:L.length}))+'</div>':'')+L.map(ifcCardHTML).join('')+ifcStatsHTML(st,many)+
+    '<div class="ifc-foot">'+(IFC.sel&&L.length===1?'<button type="button" class="ifc-b1" data-ifc="@sel">'+exEsc(t('ifc_sel'))+'</button>':'')+'<button type="button" class="ifc-b2" data-ifc="@close">'+exEsc(t('ifc_close'))+'</button></div>';}
+function ifcOpen(ids,sel){try{ids=(ids||[]).filter(id=>ifcCli(id));if(!ids.length)return;const d=document.getElementById('ifcdlg');if(!d)return;IFC={ids,sel:sel||''};ifcPaint(null);d.classList.add('on');
+    const b=document.getElementById('ifcBody');if(b)b.scrollTop=0;const me=IFC,name=ifcCli(ids[0]).name;
+    Promise.resolve().then(()=>{try{return typeof salesReady==='function'?salesReady(currentDataId()):0;}catch(_){return 0;}}).catch(()=>0).then(()=>{if(IFC!==me)return;const sc=b?b.scrollTop:0;ifcPaint(ifcStats(name));if(b)b.scrollTop=sc;});
+  }catch(e){console.error('mods292 abrir',e);}}
+function ifcOpenName(name){const L=ifcByName(name);if(!L.length){toast(t('ifc_none'));return;}ifcOpen(L.map(c=>c.id),'');}
+function ifcClose(){const d=document.getElementById('ifcdlg');if(d)d.classList.remove('on');IFC=null;}
+/* «Seleccionar este cliente»: por la función de siempre de cada selector */
+function ifcSelect(){const P=IFC;if(!P||!P.sel||P.ids.length!==1)return;const c=ifcCli(P.ids[0]);if(!c)return ifcClose();const sel=P.sel;ifcClose();
+  try{if(sel==='pick')cliPicked(encodeURIComponent(c.name||''));
+    else if(sel==='ac'){pickSaleClient(c.name||'');}
+    else if(sel==='rep'){const el=[...document.querySelectorAll('.rps[data-act^="mrep:pick:clients:"]')].find(x=>x.dataset.act==='mrep:pick:clients:'+c.id);if(el)el.click();}
+    else if(sel==='rt'){if(typeof rtAdd==='function')rtAdd(c.id);}
+  }catch(e){console.error('mods292 seleccionar',e);}}
+window.addEventListener('click',e=>{try{const tg=e.target;if(!tg||!tg.closest)return;const b=tg.closest('[data-ifc]');
+  if(b){e.preventDefault();e.stopPropagation();const a=''+b.dataset.ifc;
+    if(a==='@close')return ifcClose();if(a==='@sel')return ifcSelect();
+    if(a==='@field'){const i=document.getElementById('saleClient');return ifcOpenName((i&&i.value)||state.saleClient||'');}
+    if(a==='@name')return ifcOpenName(b.dataset.ifcname||'');
+    return ifcOpen([a],b.dataset.ifcsel||'');}
+  const d=tg.closest('#ifcdlg');if(d){if(tg===d){e.preventDefault();ifcClose();}e.stopPropagation();}
+ }catch(err){console.error('mods292 toque',err);}},true);
+/* ---------------- «Seleccione el cliente»: la misma lista, con más datos y el botón ---------------- */
+{const _f=fillCliPick;fillCliPick=function(){if(!ifcOn())return _f.apply(this,arguments);
+  try{const box=document.getElementById('cliPickList');if(!box)return;const q=fold(CLIPICK_Q.toLowerCase().trim());
+    let l=(state.clients||[]).slice();if(q)l=l.filter(c=>[c.name,c.biz,c.phone].some(v=>qHas(fold((''+(v||''))),q)));l.sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+    const shown=l.slice(0,150);const cnt={};if(CLIPICK_HIST)(state.sales||[]).forEach(s=>{const k=(''+(s.client||'')).trim().toUpperCase();if(k)cnt[k]=(cnt[k]||0)+1;});const M=ifcDupMap();
+    box.innerHTML=shown.length?shown.map(c=>`<div class="row ifc-prow" data-act="clipicked:${encodeURIComponent(c.name||'')}"><div class="av">${svg(CLI_ICO)}</div><div class="ifc-mid"><div class="t">${exEsc(c.name)}${M.get(ifcKey(c.name))>1?ifcRep():''}</div><div class="s">${ifcSubHTML(c)}</div></div>${CLIPICK_HIST?`<span class="r num" style="color:var(--muted)">#${cnt[(''+(c.name||'')).trim().toUpperCase()]||0}</span>`:''}${c.id!=null?ifcBtn(c.id,'pick'):''}</div>`).join('')+(l.length>150?`<div class="osub" style="text-align:center;padding:10px">${ti('inv_more',{n:l.length-150})}</div>`:'')
+      :`<div class="empty" style="margin-top:24px">${(state.clients||[]).length?t('cli_nomatch'):t('cli_empty')}</div>`;
+  }catch(e){console.error('mods292 selector',e);return _f.apply(this,arguments);}};}
+/* ---------------- las sugerencias de la casilla «Cliente» (Ventas y Cotizaciones) ---------------- */
+{const _u=updateClientAC;updateClientAC=function(){if(!ifcOn())return _u.apply(this,arguments);
+  try{const inp=document.getElementById('saleClient');const box=document.getElementById('cliAC');if(!inp||!box)return;
+    const q=fold((inp.value||'').trim().toLowerCase());
+    if(!q){box.innerHTML='';box.classList.remove('on');ifcFieldSync();return;}
+    const list=(state.clients||[]).filter(c=>qHas(fold((''+(c.name||''))),q)||qHas(fold((''+(c.biz||''))),q)).slice(0,6);
+    if(!list.length){box.innerHTML='';box.classList.remove('on');ifcFieldSync();return;}
+    const M=ifcDupMap();
+    box.innerHTML=list.map(c=>`<div class="cliac-item ifc-ac" data-cliac="${(''+(c.name||'')).replace(/"/g,'&quot;')}"><div class="ifc-mid"><b>${exEsc(c.name||'')}</b>${M.get(ifcKey(c.name))>1?ifcRep():''}<span>${ifcSubHTML(c)}</span></div>${c.id!=null?ifcBtn(c.id,'ac'):''}</div>`).join('');
+    box.classList.add('on');ifcFieldSync();
+  }catch(e){console.error('mods292 sugerencias',e);return _u.apply(this,arguments);}};}
+/* ---------------- junto al cliente ya agregado ---------------- */
+function ifcFieldSync(){try{const b=document.querySelector('.ifc-fb');if(!b)return;const i=document.getElementById('saleClient');const ok=ifcOn()&&!!i&&ifcByName(i.value).length>0;if(b.hidden===ok)b.hidden=!ok;}catch(_){}}
+{const _a=cliAddBtn;cliAddBtn=function(){const h=_a.apply(this,arguments);try{if(!ifcOn())return h;return '<button type="button" class="ifc-b ifc-fb" data-ifc="@field" hidden aria-label="'+exEsc(t('ifc_btn'))+'" title="'+exEsc(t('ifc_btn'))+'">'+svg(IFC_ICO)+'</button>'+h;}catch(_){return h;}};}
+{const _p=pickSaleClient;pickSaleClient=function(){const r=_p.apply(this,arguments);ifcFieldSync();return r;};}
+function ifcDeco(){try{if(!ifcOn())return;ifcFieldSync();let M=null;const dup=c=>{M=M||ifcDupMap();return M.get(ifcKey(c.name))>1;};
+  /* la ficha de la venta sin productos */
+  document.querySelectorAll('.fchip[data-act="clipick"]').forEach(ch=>{const nx=ch.nextElementSibling,has=!!(nx&&nx.classList&&nx.classList.contains('ifc-b'));const ok=!!state.saleClient&&ifcByName(state.saleClient).length>0;
+    if(ok&&!has)ch.insertAdjacentHTML('afterend',ifcBtnName(state.saleClient,'ifc-chip'));else if(ok&&has)nx.dataset.ifcname=state.saleClient;else if(!ok&&has)nx.remove();});
+  /* el buscador del Reporte Clientes */
+  document.querySelectorAll('.rps[data-act^="mrep:pick:clients:"]:not(.ifc-rps)').forEach(r=>{const c=ifcCli(r.dataset.act.slice('mrep:pick:clients:'.length));if(!c)return;r.classList.add('ifc-rps');
+    const mid=document.createElement('div');mid.className='ifc-mid';while(r.firstChild)mid.appendChild(r.firstChild);r.appendChild(mid);
+    mid.insertAdjacentHTML('beforeend',(dup(c)?ifcRep():'')+'<small class="ifc-s">'+ifcSubHTML(c)+'</small>');r.insertAdjacentHTML('beforeend',ifcBtn(c.id,'rep'));});
+  /* el cliente ya escogido en el Reporte Clientes (se guarda por su id: es ese cliente y ningún otro) */
+  {const rc=state.screen==='repview'&&state.repPick&&state.repPick.clients?ifcCli(state.repPick.clients):null,ln=rc?document.querySelector('.g8sum:not(.pv) > .g8sl.p'):null;
+    if(ln&&!ln.querySelector('.ifc-b')&&ifcTxt(ln.textContent).indexOf(ifcTxt(rc.name))===0){ln.classList.add('ifc-g8');ln.insertAdjacentHTML('beforeend',ifcBtn(rc.id,'','ifc-in'));}}
+  /* Rutas: «Buscar un cliente para agregar» y los clientes de la ruta */
+  document.querySelectorAll('.rt-row[data-rtf]:not(.ifc-ok),.rt-row[data-rtc]:not(.ifc-ok)').forEach(r=>{const f=r.hasAttribute('data-rtf');const c=ifcCli(f?r.dataset.rtf:r.dataset.rtc);if(!c)return;r.classList.add('ifc-ok');
+    const tx=r.querySelector('.tx');if(tx&&f){/* la fila ya trae el negocio y el barrio: se agregan la marca y el teléfono */const nb=tx.querySelector('b');if(nb&&dup(c))nb.insertAdjacentHTML('beforeend',ifcRep());const ph=ifcTxt(c.phone||c.phone2);tx.insertAdjacentHTML('beforeend','<span class="ifc-s">'+(ph?exEsc(ph):'<i>'+exEsc(t('ifc_no_tel'))+'</i>')+'</span>');}
+    const h=ifcBtn(c.id,f?'rt':'','ifc-rt');const mini=f?r.querySelector('button.rt-mini'):null;if(mini)mini.insertAdjacentHTML('beforebegin',h);else if(tx)tx.insertAdjacentHTML('afterend',h);else r.insertAdjacentHTML('beforeend',h);});
+  /* «Registrar pago · Venta #…» */
+  const ac=document.querySelector('#abBody .ab-cli');if(ac&&!ac.querySelector('.ifc-b')){const n=ifcTxt(ac.textContent);if(ifcByName(n).length){ac.classList.add('ifc-line');ac.insertAdjacentHTML('beforeend',ifcBtnName(n,'ifc-in'));}}
+ }catch(e){console.error('mods292 decorar',e);}}
+function ifcDecoSale(id){try{if(!ifcOn())return;const s=(state.sales||[]).find(x=>''+x.id===''+id),body=document.getElementById('saleBody');if(!s||!body||!ifcByName(s.client).length)return;
+  const el=body.querySelector('.g3rd-g1 + .g3pd-t')||body.querySelector('.sd-name');if(!el||el.querySelector('.ifc-b'))return;el.classList.add('ifc-line');el.insertAdjacentHTML('beforeend',ifcBtnName(ifcTxt(s.client),'ifc-in'));}catch(e){console.error('mods292 detalle',e);}}
+{const _r=render;render=function(){const r=_r.apply(this,arguments);ifcDeco();return r;};}
+if(typeof rtEditRender==='function'){const _e=rtEditRender;rtEditRender=function(){const r=_e.apply(this,arguments);ifcDeco();return r;};}
+if(typeof abDlgPaint==='function'){const _d=abDlgPaint;abDlgPaint=function(){const r=_d.apply(this,arguments);ifcDeco();return r;};}
+{const _od=openSaleDet;openSaleDet=async function(id){const r=await _od.apply(this,arguments);ifcDecoSale(id);return r;};}
+{const _or=openRecvDet;openRecvDet=async function(id){const r=await _or.apply(this,arguments);ifcDecoSale(id);return r;};}
+/* las listas que se vuelven a dibujar mientras se escribe (reportes, rutas) y la casilla «Cliente» */
+document.addEventListener('input',e=>{try{const el=e.target;if(!el||!ifcOn())return;if(el.id==='saleClient'){ifcFieldSync();return;}
+  if(el.id==='rtFind'||(el.classList&&el.classList.contains('rpsearch')))setTimeout(ifcDeco,0);}catch(_){}});
+(function(){try{
+  const css=document.createElement('style');css.id='ifcStyle';css.textContent=`
+  .ifc-b{flex:none;width:38px;height:38px;border-radius:50%;border:1.5px solid #2e7d4f;background:var(--card);color:#2e7d4f;display:inline-grid;place-items:center;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .ifc-b svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .ifc-b:active{background:var(--sel)}
+  .ifc-b[hidden]{display:none}
+  .ifc-fb{width:44px;height:44px;align-self:center}
+  .ifc-chip{margin-left:8px;vertical-align:middle}
+  .ifc-in{width:30px;height:30px;margin-left:8px;vertical-align:middle}
+  .ifc-in svg{width:18px;height:18px}
+  .rt-row .tx .ifc-rep{color:#8a5a00;font-size:11px}
+  html[data-theme="dark"] .rt-row .tx .ifc-rep{color:#f2c14e}
+  .rt-row .tx .ifc-s{display:block}
+  .g8sl.p.ifc-g8{display:flex;align-items:center;overflow:visible}
+  .g8sl.p.ifc-g8>span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .g8sl.p.ifc-g8 .ifc-b{width:28px;height:28px;margin:-4px 0 -4px 8px}
+  .g8sl.p.ifc-g8 .ifc-b svg{position:static;left:auto;top:auto;margin:0;width:18px;height:18px;color:inherit}
+  .ifc-rt{width:34px;height:34px;margin:0 6px}
+  .ifc-line{display:flex;align-items:center;flex-wrap:wrap}
+  .ifc-mid{flex:1;min-width:0}
+  .ifc-prow .ifc-b{margin-left:8px}
+  .ifc-prow .r{margin-left:8px}
+  .ifc-prow .s i,.ifc-ac span i,.ifc-s i{font-style:italic;opacity:.75}
+  .cliac-item.ifc-ac{display:flex;flex-direction:row;align-items:center;gap:8px}
+  .ifc-ac .ifc-mid>span:not(.ifc-rep){display:block}
+  .ifc-rps{display:flex;align-items:center;gap:8px}
+  .ifc-s{display:block;font-size:12px;font-weight:400;color:var(--muted);line-height:1.35;overflow-wrap:anywhere}
+  .ifc-rep{display:inline-block;font-size:11px;font-weight:700;line-height:1.5;color:#8a5a00;background:#fff3d6;border:1px solid #ecd08a;border-radius:8px;padding:0 7px;margin-left:6px;vertical-align:1px;white-space:nowrap}
+  html[data-theme="dark"] .ifc-rep{color:#f2c14e;background:rgba(242,193,78,.14);border-color:rgba(242,193,78,.45)}
+  #ifcdlg{position:absolute;inset:0;z-index:60;display:none;align-items:flex-end;background:rgba(0,0,0,.45)}
+  #ifcdlg.on{display:flex}
+  #ifcBody{width:100%;max-height:90%;overflow:auto;background:var(--card);color:var(--ink);border-radius:20px 20px 0 0;padding:16px 16px calc(14px + env(safe-area-inset-bottom,0px))}
+  .ifc-card+.ifc-card{border-top:6px solid var(--bg);margin-top:10px;padding-top:10px}
+  .ifc-h{font-weight:700;font-size:18.5px;line-height:1.25;overflow-wrap:anywhere}
+  .ifc-h2{font-size:14px;color:var(--muted);margin:2px 0 8px;overflow-wrap:anywhere}
+  .ifc-f{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:9px 0;border-top:1px solid var(--line);font-size:14.5px}
+  .ifc-f>span{color:var(--muted);flex:none}
+  .ifc-f>b{text-align:right;min-width:0;overflow-wrap:anywhere}
+  .ifc-sd{color:var(--muted)!important;font-weight:400!important;font-style:italic}
+  .ifc-due{color:#b3261e}
+  .ifc-call{color:#2e7d4f;text-decoration:underline;display:inline-flex;align-items:center;gap:6px;font-weight:700}
+  .ifc-call svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .ifc-warn,.ifc-note{font-size:13px;font-weight:700;color:#8a5a00;background:#fff3d6;border:1px solid #ecd08a;border-radius:10px;padding:7px 11px;margin-bottom:10px}
+  .ifc-note{font-weight:400;margin:0 0 4px}
+  html[data-theme="dark"] .ifc-warn,html[data-theme="dark"] .ifc-note{color:#f2c14e;background:rgba(242,193,78,.14);border-color:rgba(242,193,78,.45)}
+  .ifc-foot{margin-top:12px}
+  .ifc-b1{width:100%;min-height:50px;border-radius:12px;border:0;background:#2e7d4f;color:#fff;font:700 16px var(--ui);cursor:pointer}
+  .ifc-b2{width:100%;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 15.5px var(--ui);cursor:pointer;margin-top:8px}`;
+  document.head.appendChild(css);
+  Object.assign(I18N.es,{ifc_btn:'Información del cliente',ifc_rep:'Nombre repetido',ifc_no_biz:'Sin negocio',ifc_no_hood:'Sin barrio',ifc_no_tel:'Sin teléfono',ifc_sd:'Sin dato',
+    ifc_tag:'Etiqueta',ifc_tel:'Teléfono',ifc_addr:'Dirección',ifc_hood:'Barrio',ifc_route:'Localidad o ruta',ifc_due:'Saldo por cobrar',ifc_no_due:'Sin saldo',ifc_last:'Última venta',
+    ifc_sel:'Seleccionar este cliente',ifc_close:'Cerrar',ifc_many:'Hay {n} clientes con este nombre. La app no sabe cuál es: revisa los datos de cada uno.',
+    ifc_all_note:'El saldo y la última venta son de todos los clientes con este nombre.',ifc_none:'Ese nombre no está en la lista de clientes'});
+  Object.assign(I18N.en,{ifc_btn:'Customer information',ifc_rep:'Repeated name',ifc_no_biz:'No business',ifc_no_hood:'No neighborhood',ifc_no_tel:'No phone',ifc_sd:'No data',
+    ifc_tag:'Tag',ifc_tel:'Phone',ifc_addr:'Address',ifc_hood:'Neighborhood',ifc_route:'Town or route',ifc_due:'Balance due',ifc_no_due:'No balance',ifc_last:'Last sale',
+    ifc_sel:'Select this customer',ifc_close:'Close',ifc_many:'There are {n} customers with this name. The app cannot tell which one: check each one.',
+    ifc_all_note:'The balance and the last sale cover all customers with this name.',ifc_none:'That name is not in the customer list'});
+  const host=document.getElementById('device');
+  if(host&&!document.getElementById('ifcdlg'))host.insertAdjacentHTML('beforeend','<div class="sheetdlg" id="ifcdlg" role="dialog" aria-modal="true"><div id="ifcBody"></div></div>');
+  try{if(typeof BACK_CLOSE!=='undefined'&&BACK_CLOSE)BACK_CLOSE.ifcdlg=()=>ifcClose();}catch(_){}   /* con la clase sheetdlg, el botón Atrás la reconoce como la ventana de encima (topLayer) */
+}catch(e){console.error('mods292 arranque',e);}})();
 </script>

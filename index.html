@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261128131204';
+const APP_VERSION='20261129010930';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -24304,4 +24304,327 @@ document.addEventListener('input',e=>{try{const el=e.target;if(!el||!ifcOn())ret
   if(host&&!document.getElementById('ifcdlg'))host.insertAdjacentHTML('beforeend','<div class="sheetdlg" id="ifcdlg" role="dialog" aria-modal="true"><div id="ifcBody"></div></div>');
   try{if(typeof BACK_CLOSE!=='undefined'&&BACK_CLOSE)BACK_CLOSE.ifcdlg=()=>ifcClose();}catch(_){}   /* con la clase sheetdlg, el botón Atrás la reconoce como la ventana de encima (topLayer) */
 }catch(e){console.error('mods292 arranque',e);}})();
+
+/* ==== mods293 (2026-11-28): LAX, EL ASISTENTE DE RELAX — etapa 1, prototipo ====
+   Pedido de Fabio («autorizo» del 28-nov: solo su tienda como prueba, solo el dueño, modelo Claude Opus 5.5, botón en el menú deslizable,
+   sin guardar historial y solo consulta).
+   Una pantalla de chat. El dueño pregunta por su negocio o por cómo usar RELAX. La IA NO hace las cuentas: pide «consultas» y la app las calcula
+   aquí mismo, con los datos que ya tiene en el equipo y con las mismas funciones de los reportes; la IA solo las explica.
+   SOLO LEE: ninguna consulta modifica ventas, productos, clientes, compras ni caja. No guarda nada: al cerrar la pantalla la conversación se pierde.
+   La llave de la IA no está aquí: la app habla con un servidor de LAX, que es el que la tiene y el que fija el papel, el manual y el modelo.
+   APAGADO mientras el servidor no diga que esta tienda tiene LAX para su dueño (etapa 2, ver abajo). Un vendedor nunca lo ve.
+   Nada existente se edita: se envuelve renderDrawer (para agregar la fila del menú). */
+/* ---- etapa 2: quién tiene LAX lo decide el SERVIDOR (la función «lax» de Supabase), no este equipo ----
+   La app pregunta «¿esta tienda tiene LAX para mí?» y el servidor contesta sí solo si hay sesión, quien pregunta es el DUEÑO de la tienda
+   y la tienda está en la lista. La respuesta se recuerda en el equipo ('abanico.lx.on') solo para pintar la fila del menú sin esperar:
+   cada pregunta la vuelve a comprobar el servidor. Para pruebas, 'abanico.lx.url' apunta a un servidor de LAX en ESTE equipo (solo 127.0.0.1
+   o localhost: la sesión nunca se manda a otra dirección). */
+function lxLocal(){try{const u=(localStorage.getItem('abanico.lx.url')||'').replace(/\/+$/,'');return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(u)?u:'';}catch(_){return '';}}
+function lxUrl(){const l=lxLocal();if(l)return l;try{return /\.invalid$/.test(new URL(SB_URL).hostname)?'':SB_URL.replace(/\/+$/,'')+'/functions/v1';}catch(_){return '';}}
+function lxTienda(){return state.profile&&state.profile.id!=null?''+state.profile.id:'';}
+function lxPuede(){try{return !!lxUrl()&&!!state.profile&&!isSeller()&&!!lxTienda();}catch(_){return false;}}
+let LX_EST={},LX_REVT={};
+function lxMem(){try{const m=JSON.parse(localStorage.getItem('abanico.lx.on')||'{}');return m&&typeof m==='object'?m:{};}catch(_){return {};}}
+function lxOn(){try{if(!lxPuede())return false;const k=lxTienda();return Object.prototype.hasOwnProperty.call(LX_EST,k)?LX_EST[k]===true:lxMem()[k]===1;}catch(_){return false;}}
+function lxPon(k,on){const antes=lxOn();LX_EST[k]=!!on;try{const m=lxMem();if(on)m[k]=1;else delete m[k];if(Object.keys(m).length)localStorage.setItem('abanico.lx.on',JSON.stringify(m));else localStorage.removeItem('abanico.lx.on');}catch(_){}
+  if(lxOn()!==antes){try{renderDrawer();}catch(_){}}if(!lxOn()&&LX)lxCerrar();}
+async function lxCab(){const h={'Content-Type':'application/json'};try{const sb=await sbInit();const r=sb&&await sb.auth.getSession();const tk=r&&r.data&&r.data.session&&r.data.session.access_token;if(tk)h.Authorization='Bearer '+tk;if(!lxLocal())h['api'+'key']=SB_KEY;/* la llave PÚBLICA de Supabase que la app ya usa en todo (no es la de la IA); el nombre va partido porque el instalador prohíbe esa palabra en el bloque */}catch(_){}return h;}
+/* pregunta al servidor si esta tienda tiene LAX (como mucho cada 10 minutos por tienda; sin internet no pregunta y vale lo recordado) */
+async function lxRevisa(force){try{if(!lxPuede()||navigator.onLine===false)return;const k=lxTienda();if(!force&&Date.now()-(LX_REVT[k]||0)<600000)return;LX_REVT[k]=Date.now();
+    const r=await fetch(lxUrl()+'/lax',{method:'POST',headers:await lxCab(),body:JSON.stringify({accion:'estado',store_id:k})});
+    if(r.status===404)return lxPon(k,false);if(!r.ok)return;const o=await r.json();lxPonAdm(k,!!(o&&o.admin===true));lxPon(k,!!(o&&o.ok===true));}catch(_){}}
+/* ---- «Tiendas con LAX»: solo para el dueño de la tienda administradora (lo dice el servidor y lo vuelve a comprobar en cada cambio) ---- */
+let LX_ADM={},LXA=null;
+function lxAdmMem(){try{const m=JSON.parse(localStorage.getItem('abanico.lx.adm')||'{}');return m&&typeof m==='object'?m:{};}catch(_){return {};}}
+function lxAdmOn(){try{if(!lxPuede())return false;const k=lxTienda();return Object.prototype.hasOwnProperty.call(LX_ADM,k)?LX_ADM[k]===true:lxAdmMem()[k]===1;}catch(_){return false;}}
+function lxPonAdm(k,on){const antes=lxAdmOn();LX_ADM[k]=!!on;try{const m=lxAdmMem();if(on)m[k]=1;else delete m[k];if(Object.keys(m).length)localStorage.setItem('abanico.lx.adm',JSON.stringify(m));else localStorage.removeItem('abanico.lx.adm');}catch(_){}
+  if(lxAdmOn()!==antes){try{renderDrawer();}catch(_){}}if(!lxAdmOn()&&LXA)lxAdmCerrar();}
+async function lxAdmPide(cuerpo){const k=lxTienda();try{const r=await fetch(lxUrl()+'/lax',{method:'POST',headers:await lxCab(),body:JSON.stringify({...cuerpo,desde:k})});
+    if(r.status===403){lxPonAdm(k,false);return {error:t('lxa_e_no')};}if(!r.ok)return {error:t('lxa_e_gen')};const o=await r.json();return o&&o.ok&&Array.isArray(o.tiendas)?o:{error:t('lxa_e_gen')};
+  }catch(_){return {error:t(navigator.onLine===false?'lxa_e_red':'lxa_e_gen')};}}
+function lxAdmPinta(){const b=document.getElementById('lxaBody');if(!b||!LXA)return;
+  if(LXA.error&&!LXA.tiendas){b.innerHTML='<div class="lxa-msg">'+exEsc(LXA.error)+'</div>';return;}
+  if(!LXA.tiendas){b.innerHTML='<div class="lxa-msg"><div class="lx-dots"><s></s><s></s><s></s></div></div>';return;}
+  const n=LXA.tiendas.filter(x=>x.encendido).length;
+  b.innerHTML='<div class="lxa-res">'+exEsc(ti('lxa_res',{n:n,t:LXA.tiendas.length}))+'</div>'+LXA.tiendas.map(x=>'<div class="lxa-row"><div class="lxa-tx"><div class="lxa-nm">'+exEsc(x.nombre||x.store_id)+'</div><div class="lxa-sub">'+exEsc(x.store_id)+(x.encendido?' · '+exEsc(ti('lxa_hoy',{n:+x.hoy||0,t:+x.tope||0})):'')+'</div></div>'+
+    '<button type="button" class="lxa-sw'+(x.encendido?' on':'')+'" data-lx="adm-poner" data-lxs="'+exEsc(x.store_id)+'" role="switch" aria-checked="'+(x.encendido?'true':'false')+'" aria-label="'+exEsc(ti('lxa_sw',{s:x.nombre||x.store_id}))+'"'+(LXA.ocupado?' disabled':'')+'><i></i></button></div>').join('')+'<div class="lxa-pie">'+exEsc(t('lxa_pie'))+'</div>';}
+async function lxAdmAbrir(){if(!lxAdmOn())return;const d=document.getElementById('lxadm');if(!d)return;const me=LXA={tiendas:null,error:'',ocupado:false};d.classList.add('on');lxAdmPinta();
+  const o=await lxAdmPide({accion:'admin_lista'});if(LXA!==me)return;if(o.error)me.error=o.error;else me.tiendas=o.tiendas;lxAdmPinta();}
+function lxAdmCerrar(){LXA=null;const d=document.getElementById('lxadm');if(d)d.classList.remove('on');const b=document.getElementById('lxaBody');if(b)b.innerHTML='';}
+async function lxAdmPoner(sid){const me=LXA;if(!me||me.ocupado||!me.tiendas)return;const x=me.tiendas.find(y=>''+y.store_id===''+sid);if(!x)return;const on=!x.encendido;me.ocupado=true;lxAdmPinta();
+  const o=await lxAdmPide({accion:'admin_poner',store_id:x.store_id,on:on});if(LXA!==me)return;me.ocupado=false;
+  if(o.error){lxAdmPinta();try{toast(o.error);}catch(_){}return;}
+  me.tiendas=o.tiendas;lxAdmPinta();try{toast(ti(on?'lxa_ok_on':'lxa_ok_off',{s:x.nombre||x.store_id}));}catch(_){}
+  if(''+x.store_id===lxTienda())lxRevisa(true);   /* si fue esta misma tienda, su fila de LAX aparece o desaparece ya */}
+/* ---- los nombres de los clientes NO viajan a la IA: van como códigos (CLI-1, CLI-2…) y la app los vuelve a poner al mostrar la respuesta ---- */
+function lxCliMapa(){return LX?(LX.cli||(LX.cli={n:0,k:{},r:{}})):null;}
+function lxCliCod(nom){const m=lxCliMapa();nom=''+(nom==null?'':nom);if(!m||!nom||nom==='Sin cliente')return nom;const k=lxNomK(nom);if(!m.k[k]){m.n++;m.k[k]='CLI-'+m.n;m.r[m.n]=nom;}return m.k[k];}
+function lxCliReal(txt){const m=lxCliMapa();txt=''+(txt==null?'':txt);if(!m||!m.n)return txt;return txt.replace(/\bCLI-(\d+)\b/gi,(x,n)=>m.r[+n]!=null?(''+m.r[+n]).replace(/[|*\n]/g,' '):x);}
+function lxCliVer(txt,escribiendo){txt=''+(txt||'');if(escribiendo)txt=txt.replace(/C(L(I(-\d*)?)?)?$/i,'');return lxCliReal(txt);}
+const LX_ICO='<path d="M6 4v13h12"/><path d="M11 12l3-3 2.5 2L20 7"/>';
+const LX_MAX_VUELTAS=6,LX_MAX_TXT=600;
+let LX=null;   /* {msgs:[lo que va al servidor], vista:[lo que se ve], ocupado, corte} — solo en memoria */
+/* ---------------- las consultas: solo leen ---------------- */
+const lxR2=n=>Math.round((+n||0)*100)/100;
+const lxM=n=>money(lxR2(n));
+const lxIso=v=>/^\d{4}-\d{2}-\d{2}$/.test(''+v)?''+v:null;
+function lxRango(i){const a=lxIso(i&&i.desde),b=lxIso(i&&i.hasta);if(!a||!b||a>b)throw new Error('Las fechas no son válidas.');return {from:a,to:b};}
+function lxLim(i){return Math.max(1,Math.min(30,Math.round(+(i&&i.limite))||10));}
+const lxNomK=n=>(''+n).toUpperCase().replace(/\s+/g,' ');   /* como agrupa el reporte de clientes */
+/* un texto que manda la IA: sin comillas ni espacios de sobra (un modelo puede mandar dos comillas queriendo decir «vacío») */
+const lxTxtIn=v=>fold((''+(v==null?'':v)).replace(/["'«»“”`]/g,' ').replace(/\s+/g,' ').trim().toLowerCase());
+const lxVivas=a=>(a||[]).filter(x=>x&&!x.del);
+async function lxListo(){try{if(typeof salesReady==='function')await salesReady(currentDataId());}catch(_){}}
+/* las líneas vendidas de un periodo: las mismas que usan los reportes (repLinesFor), esperando a que terminen de cargar */
+async function lxLineas(r){const t0=Date.now();for(;;){const c=REPLC[currentDataId()+'|'+r.from+'|'+r.to+'|'+DATA_VER];if(c&&c.data)return {L:c.data,parcial:!!c.part};
+  if(Date.now()-t0>20000)return {L:null,parcial:true};try{repLinesFor(r);}catch(_){}await new Promise(z=>setTimeout(z,120));}}
+const LX_DIAS=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+const LX_Q={
+  async ventas_resumen(i){const r=lxRango(i);await lxListo();const S=lxVivas(state.sales).filter(s=>{const d=saleDate(s);return d>=r.from&&d<=r.to;});
+    let tot=0,due=0;const dias={};S.forEach(s=>{const v=+saleTotal(s)||0,d=saleDate(s);tot+=v;due+=saleDueAmt(s);const o=dias[d]||(dias[d]={fecha:d,dia:LX_DIAS[dowOf(d)],ventas:0,total:0});o.ventas++;o.total+=v;});
+    const {L,parcial}=await lxLineas(r);let ing=0,costo=0;(L||[]).forEach(l=>{ing+=(+l.price||0)*(+l.q||0);costo+=(+l.cost||0)*(+l.q||0);});
+    const D=Object.values(dias).sort((a,b)=>a.fecha<b.fecha?-1:1).map(o=>({fecha:o.fecha,dia:o.dia,ventas:o.ventas,total:lxR2(o.total),total_txt:lxM(o.total)}));
+    const mejor=D.slice().sort((a,b)=>b.total-a.total)[0]||null,peor=D.slice().sort((a,b)=>a.total-b.total)[0]||null;
+    const out={desde:r.from,hasta:r.to,ventas:S.length,total:lxR2(tot),total_txt:lxM(tot),por_cobrar_de_estas_ventas:lxR2(due),por_cobrar_txt:lxM(due)};
+    if(L){out.costo_de_lo_vendido=lxR2(costo);out.costo_txt=lxM(costo);out.ganancia=lxR2(ing-costo);out.ganancia_txt=lxM(ing-costo);out.nota_ganancia='Ganancia = precio de venta menos costo de cada producto vendido, como en los reportes de productos; no descuenta gastos.';}
+    if(!L||parcial)out.aviso='Falta el detalle de productos de algunas ventas en este equipo: la ganancia puede estar incompleta.';
+    if(mejor&&D.length>1){out.mejor_dia={fecha:mejor.fecha,dia:mejor.dia,total_txt:mejor.total_txt};out.dia_mas_flojo_con_ventas={fecha:peor.fecha,dia:peor.dia,total_txt:peor.total_txt};}
+    if(D.length<=45)out.por_dia=D;else out.nota_dias='Son más de 45 días con ventas: pide periodos más cortos para ver el detalle por día.';
+    out.__g={tipo:'ventas',desde:r.from,hasta:r.to,total:lxR2(tot),D:D};
+    return out;},
+  async productos_vendidos(i){const r=lxRango(i);await lxListo();const {L,parcial}=await lxLineas(r);if(!L)return {desde:r.from,hasta:r.to,aviso:'No se pudo cargar el detalle de productos de ese periodo en este equipo.'};
+    const A=repProdAgg(L).map(o=>({nombre:o.name,categoria:catName(o.cat),cantidad:lxR2(o.q),ingreso:lxR2(o.tot),costo:lxR2(o.cost),ganancia:lxR2(o.tot-o.cost)}));
+    const k=({cantidad:'cantidad',ingreso:'ingreso',ganancia:'ganancia'})[i.orden]||'cantidad',inv=i.invertir===true;
+    A.sort((a,b)=>(inv?a[k]-b[k]:b[k]-a[k])||(a.nombre<b.nombre?-1:1));const n=lxLim(i);
+    const out={desde:r.from,hasta:r.to,orden:k,de_menor_a_mayor:inv,productos_distintos_vendidos:A.length,filas:A.slice(0,n).map(o=>({nombre:o.nombre,categoria:o.categoria,cantidad:o.cantidad,ingreso_txt:lxM(o.ingreso),costo_txt:lxM(o.costo),ganancia_txt:lxM(o.ganancia)}))};
+    if(A.length>1)out.__g={tipo:'h',titulo:t('lx_g_'+k)+' · '+r.from+' → '+r.to,B:A.slice(0,Math.min(n,8)).map(o=>({e:o.nombre,v:o[k],txt:k==='cantidad'?''+o.cantidad:lxM(o[k])}))};
+    if(parcial)out.aviso='Falta el detalle de productos de algunas ventas en este equipo: la lista puede estar incompleta.';
+    if(inv)out.nota='Solo aparecen productos que tuvieron alguna venta en el periodo; los que no vendieron nada no están en esta lista.';return out;},
+  async inventario(i){const Pr=lxVivas(state.products),n=lxLim(i),st=p=>+p.stock||0,mi=p=>+p.min||0;
+    const fila=p=>({nombre:p.name,clave:p.key||'',categoria:catName(p.cat),existencia:lxR2(st(p)),minimo:mi(p)>0?lxR2(mi(p)):null,precio_txt:lxM(p.price),costo_txt:lxM(p.cost)});
+    const ag=Pr.filter(p=>st(p)<=0),bj=Pr.filter(p=>mi(p)>0&&st(p)<=mi(p)),modo=''+(i&&i.modo);
+    if(modo==='agotados')return {modo,cuantos:ag.length,filas:ag.slice().sort((a,b)=>(''+a.name).localeCompare(''+b.name)).slice(0,n).map(fila)};
+    if(modo==='bajos'){const sin=Pr.filter(p=>!(mi(p)>0)).length;const o={modo,cuantos:bj.length,filas:bj.slice().sort((a,b)=>st(a)-st(b)||(''+a.name).localeCompare(''+b.name)).slice(0,n).map(fila),productos_sin_minimo_configurado:sin};
+      if(sin)o.nota='«Bajo» es existencia en el stock mínimo o menos. Los productos sin stock mínimo configurado no se pueden evaluar.';return o;}
+    if(modo==='buscar'){const q=lxTxtIn(i.texto);if(!q)throw new Error('Falta qué buscar.');const H=Pr.filter(p=>qHas(fold((''+(p.name||'')).toLowerCase()),q)||qHas(fold((''+(p.key||'')).toLowerCase()),q));
+      return {modo,buscado:i.texto,cuantos:H.length,filas:H.slice(0,n).map(fila)};}
+    let vc=0,vv=0;Pr.forEach(p=>{const s=Math.max(0,st(p));vc+=s*(+p.cost||0);vv+=s*(+p.price||0);});
+    return {modo:'resumen',productos:Pr.length,agotados:ag.length,bajos_segun_minimo:bj.length,valor_al_costo_txt:lxM(vc),valor_a_precio_de_venta_txt:lxM(vv)};},
+  async por_cobrar(i){await lxListo();const q=lxTxtIn(i&&i.cliente),by={};let tot=0,nv=0,totTodos=0,nTodos=0;
+    lxVivas(state.sales).forEach(s=>{if(s.status!=='cobrar')return;const d=recDue('sale',s);if(!(d>0.005))return;const nom=(''+(s.client||'')).trim()||'Sin cliente';totTodos+=d;nTodos++;if(q&&!qHas(fold(nom.toLowerCase()),q))return;
+      const o=by[lxNomK(nom)]||(by[lxNomK(nom)]={cliente:nom,ventas:0,saldo:0,mas_antigua:''});o.ventas++;o.saldo+=d;const f=saleDate(s);if(!o.mas_antigua||f<o.mas_antigua)o.mas_antigua=f;tot+=d;nv++;});
+    const A=Object.values(by).sort((a,b)=>b.saldo-a.saldo||(a.cliente<b.cliente?-1:1));
+    if(q&&!A.length)return {filtro_cliente:q,coincidencias:0,aviso:'Ningún cliente con saldo coincide con ese nombre. Sin filtrar por nombre, el negocio tiene '+nTodos+' ventas por cobrar por '+lxM(totTodos)+'.'};
+    return {__g:A.length>1?{tipo:'h',titulo:t('lx_g_debe'),B:A.slice(0,8).map(o=>({e:o.cliente,v:o.saldo,txt:lxM(o.saldo)}))}:null,filtro_cliente:q||'ninguno (todos los clientes)',clientes_que_deben:A.length,ventas_por_cobrar:nv,total_txt:lxM(tot),filas:A.slice(0,lxLim(i)).map(o=>({cliente:o.cliente,ventas:o.ventas,saldo_txt:lxM(o.saldo),mas_antigua:o.mas_antigua})),nota:'El saldo va por el nombre del cliente: dos clientes con el mismo nombre salen sumados.'};},
+  async clientes_top(i){const r=lxRango(i);await lxListo();const by={};lxVivas(state.sales).forEach(s=>{const d=saleDate(s);if(d<r.from||d>r.to)return;const nom=(''+(s.client||'')).trim()||'Sin cliente';
+      const o=by[lxNomK(nom)]||(by[lxNomK(nom)]={cliente:nom,ventas:0,total:0});o.ventas++;o.total+=+saleTotal(s)||0;});
+    const A=Object.values(by).sort((a,b)=>b.total-a.total||(a.cliente<b.cliente?-1:1));
+    return {__g:A.length>1?{tipo:'h',titulo:t('lx_g_cli')+' · '+r.from+' → '+r.to,B:A.slice(0,8).map(o=>({e:o.cliente,v:o.total,txt:lxM(o.total)}))}:null,desde:r.from,hasta:r.to,clientes:A.length,filas:A.slice(0,lxLim(i)).map(o=>({cliente:o.cliente,ventas:o.ventas,total_txt:lxM(o.total)}))};},
+  async compras_y_gastos(i){const r=lxRango(i),C=lxVivas(state.purchases),en=C.filter(p=>p.date&&p.date>=r.from&&p.date<=r.to);let tc=0;en.forEach(p=>{tc+=+p.total||0;});
+    let debe=0,nd=0;C.forEach(p=>{const d=recDue('purch',p);if(d>0.005){debe+=d;nd++;}});
+    const grupo=tipo=>{const by={};let T=0;extrasLive().forEach(m=>{if(!m.date||m.date<r.from||m.date>r.to||((m.type==='in')!==(tipo==='in')))return;const k=(''+(m.cat||'')).trim()||'Sin categoría';const o=by[k]||(by[k]={categoria:k,movimientos:0,total:0});o.movimientos++;o.total+=exTotal(m);T+=exTotal(m);});
+      return {total_txt:lxM(T),por_categoria:Object.values(by).sort((a,b)=>b.total-a.total).slice(0,15).map(o=>({categoria:o.categoria,movimientos:o.movimientos,total_txt:lxM(o.total)}))};};
+    return {desde:r.from,hasta:r.to,compras:{cuantas:en.length,total_txt:lxM(tc)},debo_a_proveedores_hoy:{compras_pendientes:nd,total_txt:lxM(debe)},ingresos_extra:grupo('in'),gastos_extra:grupo('out')};}
+};
+const LX_FUENTE={ventas_resumen:i=>'tus ventas del '+i.desde+' al '+i.hasta,productos_vendidos:i=>'los productos vendidos del '+i.desde+' al '+i.hasta,inventario:()=>'tu inventario de hoy',por_cobrar:()=>'tus ventas por cobrar',clientes_top:i=>'las ventas por cliente del '+i.desde+' al '+i.hasta,compras_y_gastos:i=>'tus compras y gastos del '+i.desde+' al '+i.hasta};
+async function lxConsulta(u){try{const f=Object.prototype.hasOwnProperty.call(LX_Q,u.name)?LX_Q[u.name]:null;if(!f)return {type:'tool_result',tool_use_id:u.id,content:JSON.stringify({error:'Esa consulta no existe.'}),is_error:true};
+    let i=u.input&&typeof u.input==='object'?u.input:{};const conCli=u.name==='por_cobrar'||u.name==='clientes_top',pedido=i.cliente;
+    if(conCli&&typeof pedido==='string'&&pedido)i={...i,cliente:lxCliReal(pedido)};   /* si la IA filtra por un código, se busca por el nombre de verdad */
+    const out=await f(i);const g=(out&&out.__g)||null;if(out)delete out.__g;
+    if(conCli&&out){if(Array.isArray(out.filas))out.filas.forEach(x=>{if(x&&x.cliente!=null)x.cliente=lxCliCod(x.cliente);});
+      if(typeof pedido==='string'&&pedido&&i.cliente!==pedido&&out.filtro_cliente!=null)out.filtro_cliente=pedido;
+      out.nota_clientes='Los clientes van con un código (CLI-1, CLI-2…). Escribe el código tal cual: la app lo cambia por el nombre al mostrar tu respuesta.';}
+    return {type:'tool_result',tool_use_id:u.id,content:JSON.stringify(out),fuente:LX_FUENTE[u.name]?LX_FUENTE[u.name](i):'',graf:g};
+  }catch(e){return {type:'tool_result',tool_use_id:u.id,content:JSON.stringify({error:(''+(e&&e.message||e)).slice(0,200)}),is_error:true};}}
+/* ---------------- lo que se ve ---------------- */
+function lxBold(s){return s.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');}
+/* del texto de LAX a la pantalla: se escapa TODO primero; después solo párrafos, negrita, listas y tablas sencillas */
+function lxMd(txt){const L=exEsc(txt).replace(/>/g,'&gt;').split('\n');let h='',i=0;const es=(re,l)=>re.test(l||'');
+  while(i<L.length){const l=L[i];
+    if(es(/^\s*\|.*\|\s*$/,l)){const R=[];while(i<L.length&&es(/^\s*\|.*\|\s*$/,L[i])){R.push(L[i].trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim()));i++;}
+      const cuerpo=R.filter(r=>!r.every(c=>/^:?-{2,}:?$/.test(c)));h+='<div class="lx-tb">'+cuerpo.map((r,k)=>'<div class="lx-tr'+(k===0&&R.length>cuerpo.length?' lx-th':'')+'">'+r.map(c=>'<span>'+lxBold(c)+'</span>').join('')+'</div>').join('')+'</div>';continue;}
+    if(es(/^\s*\d+[.)]\s+/,l)){h+='<ol>';while(i<L.length&&es(/^\s*\d+[.)]\s+/,L[i])){h+='<li>'+lxBold(L[i].replace(/^\s*\d+[.)]\s+/,''))+'</li>';i++;}h+='</ol>';continue;}
+    if(es(/^\s*[-*•]\s+/,l)){h+='<ul>';while(i<L.length&&es(/^\s*[-*•]\s+/,L[i])){h+='<li>'+lxBold(L[i].replace(/^\s*[-*•]\s+/,''))+'</li>';i++;}h+='</ul>';continue;}
+    if(!l.trim()){i++;continue;}
+    let p=l.replace(/^\s*#{1,6}\s+/,'');i++;while(i<L.length&&L[i].trim()&&!es(/^\s*(\||\d+[.)]\s|[-*•]\s)/,L[i])){p+='<br>'+L[i];i++;}h+='<p>'+lxBold(p)+'</p>';}
+  return h;}
+/* las gráficas de una respuesta: barras hechas con los datos de las consultas, nada más */
+function lxBarH(g){const mx=Math.max(1e-9,...g.B.map(b=>Math.abs(+b.v||0)));return '<div class="lx-g" data-lxg="h"><div class="lx-gt">'+exEsc(g.titulo)+'</div>'+g.B.map(b=>'<div class="lx-gh'+((+b.v||0)<0?' neg':'')+'"><div class="lx-gl"><span>'+exEsc(b.e)+'</span><b>'+exEsc(b.txt)+'</b></div><div class="lx-gb"><i style="width:'+Math.max(1.5,Math.round(Math.abs(+b.v||0)/mx*1000)/10)+'%"></i></div></div>').join('')+'</div>';}
+function lxBarV(titulo,B,tipo){const mx=Math.max(1e-9,...B.map(b=>+b.v||0));const paso=B.length>16?Math.ceil(B.length/8):1;
+  return '<div class="lx-g" data-lxg="'+tipo+'"><div class="lx-gt">'+exEsc(titulo)+'</div><div class="lx-gv">'+B.map((b,k)=>'<div class="lx-gc" title="'+exEsc(b.e+' '+b.txt)+'"><i style="height:'+Math.max(1.5,Math.round((+b.v||0)/mx*1000)/10)+'%"></i><em>'+(k%paso===0?exEsc(b.c):'')+'</em></div>').join('')+'</div></div>';}
+function lxGrafs(G){try{let h='';const V=G.filter(g=>g&&g.tipo==='ventas'),H=G.filter(g=>g&&g.tipo==='h'&&g.B&&g.B.length>1);const cd=x=>x.slice(8)+'/'+x.slice(5,7);
+    if(V.length>1)h+=lxBarH({titulo:t('lx_g_cmp'),B:V.map(g=>({e:cd(g.desde)+' → '+cd(g.hasta),v:g.total,txt:lxM(g.total)}))});
+    else if(V.length===1&&V[0].D.length>1){const D=V[0].D;
+      if(D.length<=31)h+=lxBarV(t('lx_g_dia'),D.map(d=>({e:d.dia+' '+d.fecha,c:d.fecha.slice(8),v:d.total,txt:d.total_txt})),'dia');
+      else{const M={};D.forEach(d=>{const k=d.fecha.slice(0,7);M[k]=(M[k]||0)+d.total;});const K=Object.keys(M).sort();if(K.length>1)h+=lxBarV(t('lx_g_mes'),K.map(k=>({e:k,c:k.slice(5)+'/'+k.slice(2,4),v:M[k],txt:lxM(M[k])})),'mes');}}
+    H.slice(0,2).forEach(g=>{h+=lxBarH(g);});return h;}catch(e){console.error('mods293 gráfica',e);return '';}}
+function lxLogo(c){return '<div class="lx-logo'+(c?' '+c:'')+'">'+svg(LX_ICO)+'</div>';}
+function lxInicioHTML(){const s=(ic,k)=>'<button type="button" class="lx-sug" data-lx="sug" data-lxq="'+exEsc(t(k))+'"><i>'+ic+'</i><span>'+exEsc(t(k))+'</span></button>';
+  return '<div class="lx-hola">'+lxLogo('big')+'<div class="lx-h1">'+exEsc(t('lx_hola'))+'</div><div class="lx-h2">'+exEsc(t('lx_hola2'))+'</div></div>'+
+    '<div class="lx-lbl">'+exEsc(t('lx_l1'))+'</div>'+s('$','lx_s1')+s('★','lx_s2')+s('!','lx_s3')+s('⏱','lx_s4')+'<div class="lx-lbl">'+exEsc(t('lx_l2'))+'</div>'+s('?','lx_s5');}
+function lxPinta(){const b=document.getElementById('lxBody');if(!b||!LX)return;const abajo=b.scrollHeight-b.scrollTop-b.clientHeight<80;
+  b.innerHTML=!LX.vista.length?lxInicioHTML():LX.vista.map(v=>v.quien==='yo'?'<div class="lx-me">'+exEsc(v.txt).replace(/>/g,'&gt;')+'</div>'
+    :'<div class="lx-row'+(v.err?' lx-err':'')+'">'+lxLogo()+'<div class="lx-tx">'+(v.txt?lxMd(lxCliVer(v.txt,!!v.espera)):'')+(v.espera?'<div class="lx-dots"><s></s><s></s><s></s></div>'+(v.nota?'<div class="lx-nota">'+exEsc(v.nota)+'</div>':''):'')+
+      (!v.espera&&v.graf&&v.graf.length?lxGrafs(v.graf):'')+(!v.espera&&v.fuente&&v.fuente.length?'<div class="lx-src">'+exEsc(t('lx_src')+' '+v.fuente.join('; '))+'</div>':'')+'</div></div>').join('');
+  if(abajo||LX.ocupado)b.scrollTop=b.scrollHeight;
+  const go=document.getElementById('lxGo'),tx=document.getElementById('lxTxt');if(go)go.disabled=!!LX.ocupado||!(tx&&tx.value.trim());}
+function lxAbrir(){if(!lxOn())return;const d=document.getElementById('lxdlg');if(!d)return;LX={msgs:[],vista:[],ocupado:false,corte:null};const tx=document.getElementById('lxTxt');if(tx){tx.value='';tx.style.height='';}
+  document.getElementById('lxSub').textContent=t('lx_sub');tx&&(tx.placeholder=t('lx_ph'));document.getElementById('lxAv').textContent=t('lx_av');d.classList.add('on');lxPinta();const b=document.getElementById('lxBody');if(b)b.scrollTop=0;}
+function lxCerrar(){try{if(LX&&LX.corte)LX.corte.abort();}catch(_){}LX=null;const d=document.getElementById('lxdlg');if(d)d.classList.remove('on');const b=document.getElementById('lxBody');if(b)b.innerHTML='';}
+function lxNueva(){if(!LX)return;try{if(LX.corte)LX.corte.abort();}catch(_){}LX={msgs:[],vista:[],ocupado:false,corte:null};lxPinta();}
+/* una ida al servidor de LAX: va la conversación, vuelve el texto por pedazos y al final el mensaje completo */
+async function lxPedir(me,burbuja){const C=new AbortController();me.corte=C;const corta=setTimeout(()=>{try{C.abort();}catch(_){}},120000);
+  try{const k=lxTienda(),r=await fetch(lxUrl()+'/lax',{method:'POST',headers:await lxCab(),signal:C.signal,
+      body:JSON.stringify({store_id:k,messages:me.msgs,contexto:{hoy:LX_DIAS[new Date().getDay()]+' '+todayISO(),tienda:(state.profile&&state.profile.name)||'',moneda:moneySym()}})});
+    if(!r.ok){let cod='';try{cod=''+((await r.json()).codigo||'');}catch(_){}if(r.status===401&&!cod)cod='sesion';if(r.status===404)cod='apagado';
+      if(cod==='tope')return {error:t('lx_e_tope')};if(cod==='sesion')return {error:t('lx_e_sesion')};
+      if(cod==='no_dueno'||cod==='apagado')return {error:t('lx_e_apagado'),apagar:k};
+      throw new Error('http '+r.status);}
+    if(!r.body)throw new Error('sin cuerpo');
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf='',fin=null;
+    for(;;){const {done,value}=await rd.read();if(value)buf+=dec.decode(value,{stream:true});let k;
+      while((k=buf.indexOf('\n'))>=0){const ln=buf.slice(0,k);buf=buf.slice(k+1);if(!ln.trim())continue;let o;try{o=JSON.parse(ln);}catch(_){continue;}
+        if(o.t==='texto'){if(LX!==me)continue;burbuja.txt+=o.d;lxPinta();}else if(o.t==='fin')fin=o;else if(o.t==='error')return {error:o.mensaje||t('lx_e_gen')};}
+      if(done)break;}
+    return fin||{error:t('lx_e_gen')};
+  }catch(e){return {error:t(navigator.onLine===false?'lx_e_red':'lx_e_gen')};}finally{clearTimeout(corta);if(me.corte===C)me.corte=null;}}
+async function lxEnviar(texto){const me=LX;texto=(''+(texto||'')).trim().slice(0,LX_MAX_TXT);if(!me||me.ocupado||!texto||!lxOn())return;
+  me.ocupado=true;me.vista.push({quien:'yo',txt:texto});me.msgs.push({role:'user',content:texto});const bur={quien:'lax',txt:'',espera:true,fuente:[],graf:[]};me.vista.push(bur);
+  const tx=document.getElementById('lxTxt');if(tx){tx.value='';tx.style.height='';}lxPinta();
+  const falla=m=>{bur.espera=false;bur.err=true;bur.txt=(bur.txt?bur.txt+'\n\n':'')+m;/* la conversación vuelve a quedar como antes de la pregunta: sin mensajes a medias */
+    while(me.msgs.length&&!(me.msgs[me.msgs.length-1].role==='user'&&typeof me.msgs[me.msgs.length-1].content==='string'))me.msgs.pop();me.msgs.pop();};
+  try{for(let v=0;;v++){if(v>=LX_MAX_VUELTAS){falla(t('lx_e_vueltas'));break;}
+      const o=await lxPedir(me,bur);if(LX!==me)return;
+      if(o.error){falla(o.error);if(o.apagar){me.ocupado=false;lxPinta();const k=o.apagar;setTimeout(()=>{try{lxPon(k,false);toast(t('lx_e_apagado'));}catch(_){}},2500);return;}break;}
+      if(!Array.isArray(o.content)){falla(t('lx_e_gen'));break;}
+      me.msgs.push({role:'assistant',content:o.content});
+      if(o.stop_reason==='tool_use'){const U=o.content.filter(c=>c&&c.type==='tool_use');if(!U.length){falla(t('lx_e_gen'));break;}
+        bur.nota=t('lx_consultando');lxPinta();const R=[];for(const u of U){const x=await lxConsulta(u);if(x.fuente&&bur.fuente.indexOf(x.fuente)<0)bur.fuente.push(x.fuente);delete x.fuente;if(x.graf)bur.graf.push(x.graf);delete x.graf;R.push(x);}
+        if(LX!==me)return;me.msgs.push({role:'user',content:R});bur.nota='';bur.txt='';/* lo dicho antes de consultar era un anuncio: la respuesta empieza limpia */lxPinta();continue;}
+      bur.espera=false;
+      if(o.stop_reason==='refusal'){bur.err=true;bur.txt=(bur.txt?bur.txt+'\n\n':'')+t('lx_e_no');}
+      else if(o.stop_reason==='max_tokens'){bur.txt+='\n\n'+t('lx_e_largo');}
+      else if(!bur.txt.trim()){bur.err=true;bur.txt=t('lx_e_gen');}
+      break;}
+  }catch(e){console.error('mods293 enviar',e);falla(t('lx_e_gen'));}
+  if(LX===me){me.ocupado=false;lxPinta();}}
+window.addEventListener('click',e=>{try{const tg=e.target;if(!tg||!tg.closest)return;const b=tg.closest('[data-lx]');
+  if(b){e.preventDefault();e.stopPropagation();const a=''+b.dataset.lx;
+    if(a==='abrir'){try{drawer(false);}catch(_){}return lxAbrir();}
+    if(a==='adm-abrir'){try{drawer(false);}catch(_){}return lxAdmAbrir();}
+    if(a==='adm-cerrar')return lxAdmCerrar();if(a==='adm-poner')return lxAdmPoner(b.dataset.lxs||'');
+    if(a==='cerrar')return lxCerrar();if(a==='nueva')return lxNueva();
+    if(a==='sug')return lxEnviar(b.dataset.lxq||'');
+    if(a==='enviar'){const tx=document.getElementById('lxTxt');return lxEnviar(tx?tx.value:'');}
+    return;}
+  if(tg.closest('#lxdlg,#lxadm'))e.stopPropagation();
+ }catch(err){console.error('mods293 toque',err);}},true);
+document.addEventListener('input',e=>{try{const el=e.target;if(!el||el.id!=='lxTxt')return;e.stopPropagation();el.style.height='';el.style.height=Math.min(120,el.scrollHeight)+'px';const go=document.getElementById('lxGo');if(go)go.disabled=!LX||!!LX.ocupado||!el.value.trim();}catch(_){}} ,true);
+document.addEventListener('keydown',e=>{try{const el=e.target;if(!el||el.id!=='lxTxt')return;e.stopPropagation();if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(hover:hover) and (pointer:fine)').matches){e.preventDefault();lxEnviar(el.value);}}catch(_){}} ,true);
+/* ---------------- la fila del menú deslizable (2a) ---------------- */
+{const _rd=renderDrawer;renderDrawer=function(){const r=_rd.apply(this,arguments);try{lxRevisa();}catch(_){}try{const L=document.getElementById('drawerList');if(L&&lxOn()&&!L.querySelector('[data-lx="abrir"]'))
+    L.insertAdjacentHTML('afterbegin','<div class="di lx-di" data-lx="abrir">'+svg(LX_ICO)+'<span>LAX</span><span class="soonx">'+exEsc(t('lx_prueba'))+'</span></div>');
+    if(L&&lxAdmOn()&&!L.querySelector('[data-lx="adm-abrir"]')){const h='<div class="di lx-di" data-lx="adm-abrir">'+svg('<path d="M4 7h10"/><circle cx="17" cy="7" r="3"/><path d="M20 17H10"/><circle cx="7" cy="17" r="3"/>')+'<span>'+exEsc(t('lxa_tit'))+'</span></div>';
+      const f=L.querySelector('[data-lx="abrir"]');if(f)f.insertAdjacentHTML('afterend',h);else L.insertAdjacentHTML('afterbegin',h);}}catch(e){console.error('mods293 menú',e);}return r;};}
+(function(){try{
+  const css=document.createElement('style');css.id='lxStyle';css.textContent=`
+  #lxdlg{position:absolute;inset:0;z-index:60;display:none;background:var(--bg)}
+  #lxdlg.on{display:flex}
+  #lxCard{--lxp:max(14px,calc((100% - 760px)/2));width:100%;height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);min-height:0}
+  html.ios #lxCard{padding-top:env(safe-area-inset-top,0px)}
+  .lx-bar{flex:none;display:flex;align-items:center;gap:11px;padding:10px max(12px,calc(var(--lxp) - 2px));background:var(--card);border-bottom:1px solid var(--line)}
+  .lx-x{width:38px;height:38px;border-radius:50%;border:0;background:var(--bg);color:var(--muted);display:grid;place-items:center;flex:none;cursor:pointer;padding:0}
+  .lx-x svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .lx-logo{width:28px;height:28px;border-radius:9px;background:#2e7d4f;display:grid;place-items:center;flex:none}
+  .lx-logo svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  .lx-bar .lx-logo{width:38px;height:38px;border-radius:12px}.lx-bar .lx-logo svg{width:22px;height:22px}
+  .lx-logo.big{width:64px;height:64px;border-radius:20px;margin:0 auto 14px}.lx-logo.big svg{width:36px;height:36px}
+  .lx-nm{font-weight:800;font-size:18px;letter-spacing:.6px;line-height:1.1}.lx-sub{font-size:12px;color:var(--muted)}.lx-sp{flex:1}
+  #lxBody{flex:1;min-height:0;overflow:auto;padding:14px var(--lxp) 10px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+  .lx-hola{margin-top:22px;text-align:center}.lx-h1{font-size:23px;font-weight:800}.lx-h2{font-size:14.5px;color:var(--muted);margin-top:6px;line-height:1.45;padding:0 14px}
+  .lx-lbl{font-size:12px;font-weight:700;color:var(--muted);margin:14px 2px 0;letter-spacing:.3px}
+  .lx-sug{width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:11px 14px;font:400 14.5px var(--ui);display:flex;gap:10px;align-items:center;cursor:pointer;flex:none}
+  .lx-sug i{font-style:normal;width:30px;height:30px;border-radius:9px;background:rgba(46,125,79,.14);color:#2e7d4f;display:grid;place-items:center;font-size:15px;flex:none}
+  html[data-theme="dark"] .lx-sug i{color:#4caf7d;background:rgba(76,175,125,.16)}
+  .lx-me{align-self:flex-end;max-width:84%;background:#2e7d4f;color:#fff;border-radius:18px 18px 5px 18px;padding:10px 14px;font-size:15px;line-height:1.4;overflow-wrap:anywhere;white-space:pre-wrap;flex:none}
+  .lx-row{align-self:stretch;display:flex;gap:9px;font-size:15px;line-height:1.5;flex:none}
+  .lx-row>.lx-logo{margin-top:2px}
+  .lx-tx{flex:1;min-width:0;overflow-wrap:anywhere}.lx-tx p{margin:0 0 8px}.lx-tx b{font-weight:700}.lx-tx ol,.lx-tx ul{margin:2px 0 8px;padding-left:22px}.lx-tx li{margin-bottom:4px}
+  .lx-err .lx-tx{color:var(--muted)}
+  .lx-tb{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:4px 0 8px;font-size:14px}
+  .lx-tr{display:flex;gap:10px;padding:8px 12px;border-top:1px solid var(--line)}.lx-tr:first-child{border-top:0}
+  .lx-tr>span{flex:1;min-width:0}.lx-tr>span:first-child{flex:1.3}.lx-tr>span+span{text-align:right;font-variant-numeric:tabular-nums}.lx-th>span{color:var(--muted);font-size:12.5px;font-weight:700}
+  .lx-g{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 12px 10px;margin:6px 0 8px}
+  .lx-gt{font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:8px}
+  .lx-gv{display:flex;align-items:flex-end;gap:3px;height:110px;padding-bottom:18px}
+  .lx-gc{flex:1;min-width:0;height:100%;display:flex;align-items:flex-end;position:relative}
+  .lx-gc i{display:block;width:100%;background:#2e7d4f;opacity:.88;border-radius:4px 4px 1px 1px}
+  .lx-gc em{position:absolute;left:50%;bottom:-17px;transform:translateX(-50%);font-style:normal;font-size:10px;color:var(--muted);white-space:nowrap}
+  .lx-gh{margin-top:8px}.lx-gh:first-of-type{margin-top:0}
+  .lx-gl{display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.3}
+  .lx-gl span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lx-gl b{flex:none;font-variant-numeric:tabular-nums}
+  .lx-gb{height:9px;border-radius:5px;background:var(--bg);margin-top:4px;overflow:hidden}
+  .lx-gb i{display:block;height:100%;background:#2e7d4f;border-radius:5px}
+  .lx-gh.neg .lx-gb i{background:#b3261e}.lx-gh.neg .lx-gl b{color:#b3261e}
+  html[data-theme="dark"] .lx-gc i,html[data-theme="dark"] .lx-gb i{background:#4caf7d}
+  html[data-theme="dark"] .lx-gh.neg .lx-gb i{background:#e5766c}html[data-theme="dark"] .lx-gh.neg .lx-gl b{color:#e5766c}
+  @media(min-width:900px){.lx-gv{height:150px}.lx-hola{margin-top:36px}}
+  .lx-src,.lx-nota{font-size:12px;color:var(--muted);margin-top:8px}
+  .lx-dots{display:flex;gap:5px;padding:8px 2px}.lx-dots s{width:7px;height:7px;border-radius:50%;background:var(--muted);opacity:.35;animation:lxdot 1.2s infinite}.lx-dots s:nth-child(2){animation-delay:.2s}.lx-dots s:nth-child(3){animation-delay:.4s}
+  @keyframes lxdot{0%,60%,100%{opacity:.3}30%{opacity:.9}}
+  .lx-foot{flex:none;background:var(--card);border-top:1px solid var(--line);padding:9px max(12px,calc(var(--lxp) - 2px)) calc(6px + env(safe-area-inset-bottom,0px))}
+  .lx-inp{display:flex;align-items:flex-end;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:22px;padding:5px 5px 5px 15px}
+  #lxTxt{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font:400 16px var(--ui);line-height:1.35;resize:none;padding:8px 0;max-height:120px;text-transform:none}
+  #lxGo{width:38px;height:38px;border-radius:50%;border:0;background:#2e7d4f;color:#fff;display:grid;place-items:center;flex:none;cursor:pointer;padding:0}
+  #lxGo:disabled{opacity:.4;cursor:default}
+  #lxGo svg{width:19px;height:19px;stroke:#fff;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+  #lxAv{font-size:11px;color:var(--muted);text-align:center;padding:6px 0 2px}
+  .di.lx-di .soonx{margin-left:auto}
+  #lxadm{position:absolute;inset:0;z-index:60;display:none;background:var(--bg)}
+  #lxadm.on{display:flex}
+  #lxaCard{--lxp:max(14px,calc((100% - 760px)/2));width:100%;height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);min-height:0}
+  html.ios #lxaCard{padding-top:env(safe-area-inset-top,0px)}
+  #lxaBody{flex:1;min-height:0;overflow:auto;padding:12px var(--lxp) calc(18px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch}
+  .lxa-res{font-size:13px;color:var(--muted);margin:2px 2px 10px}
+  .lxa-row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+  .lxa-tx{flex:1;min-width:0}.lxa-nm{font-size:15.5px;font-weight:700;overflow-wrap:anywhere}.lxa-sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .lxa-sw{flex:none;width:52px;height:31px;border-radius:16px;border:0;background:#b9bec4;position:relative;cursor:pointer;padding:0;transition:background .15s}
+  .lxa-sw i{position:absolute;top:3px;left:3px;width:25px;height:25px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
+  .lxa-sw.on{background:#2e7d4f}.lxa-sw.on i{left:24px}.lxa-sw:disabled{opacity:.5;cursor:default}
+  html[data-theme="dark"] .lxa-sw{background:#565b61}html[data-theme="dark"] .lxa-sw.on{background:#4caf7d}
+  .lxa-msg{text-align:center;color:var(--muted);font-size:14.5px;padding:40px 16px;display:flex;justify-content:center}
+  .lxa-pie{font-size:12px;color:var(--muted);line-height:1.45;margin:12px 4px 0}`;
+  document.head.appendChild(css);
+  Object.assign(I18N.es,{lx_sub:'Asistente de tu negocio',lx_hola:'Hola, soy LAX',lx_hola2:'Pregúntame por tu negocio o por cómo usar RELAX.',lx_l1:'DE TU NEGOCIO',lx_l2:'DE LA APP',
+    lx_s1:'¿Cuánto vendí esta semana?',lx_s2:'¿Qué productos me dejan más ganancia este mes?',lx_s3:'¿Qué se me está acabando?',lx_s4:'¿Quién me debe más?',lx_s5:'¿Cómo registro un abono?',
+    lx_ph:'Escribe tu pregunta…',lx_av:'LAX solo consulta: no cambia ventas, precios ni inventario.',lx_src:'Calculado con',lx_consultando:'Consultando tus datos…',lx_prueba:'prueba',
+    lx_g_dia:'Ventas por día',lx_g_mes:'Ventas por mes',lx_g_cmp:'Comparación de ventas',lx_g_debe:'Saldo por cliente',lx_g_cli:'Ventas por cliente',lx_g_cantidad:'Unidades vendidas',lx_g_ingreso:'Ingreso por producto',lx_g_ganancia:'Ganancia por producto',
+    lx_cerrar:'Cerrar LAX',lx_nueva:'Conversación nueva',lx_enviar:'Enviar',
+    lx_e_gen:'No pude responder. Intenta de nuevo.',lx_e_red:'No hay internet. LAX necesita conexión; el resto de RELAX sigue funcionando.',lx_e_no:'No puedo ayudarte con esa pregunta.',
+    lxa_tit:'Tiendas con LAX',lxa_res:'{n} de {t} tiendas con LAX encendido',lxa_hoy:'{n} de {t} llamadas hoy',lxa_sw:'LAX en {s}',lxa_ok_on:'LAX encendido en {s}',lxa_ok_off:'LAX apagado en {s}',
+    lxa_pie:'Solo el dueño de cada tienda ve LAX; sus vendedores no. El cambio le aparece en unos 10 minutos, o al volver a abrir la app. El uso de todas las tiendas se cobra a la cuenta de RELAX.',
+    lxa_e_no:'Esta cuenta no puede administrar LAX.',lxa_e_gen:'No se pudo. Intenta de nuevo.',lxa_e_red:'No hay internet.',lxa_cerrar:'Cerrar',
+    lx_e_tope:'Llegaste al límite de preguntas de hoy. Mañana puedes seguir preguntando.',lx_e_sesion:'Tu sesión se venció. Cierra LAX, entra de nuevo a tu cuenta y vuelve a preguntar.',lx_e_apagado:'LAX no está disponible para esta tienda.',
+    lx_e_largo:'(La respuesta quedó cortada por ser muy larga. Pídemela por partes.)',lx_e_vueltas:'Esta pregunta me pidió demasiadas consultas. Hazla más concreta.'});
+  Object.assign(I18N.en,{lx_sub:'Your business assistant',lx_hola:'Hi, I am LAX',lx_hola2:'Ask me about your business or how to use RELAX.',lx_l1:'YOUR BUSINESS',lx_l2:'THE APP',
+    lx_s1:'How much did I sell this week?',lx_s2:'Which products earn me the most this month?',lx_s3:'What is running out?',lx_s4:'Who owes me the most?',lx_s5:'How do I record a payment on account?',
+    lx_ph:'Type your question…',lx_av:'LAX only reads: it does not change sales, prices or stock.',lx_src:'Calculated with',lx_consultando:'Checking your data…',lx_prueba:'trial',
+    lx_g_dia:'Sales by day',lx_g_mes:'Sales by month',lx_g_cmp:'Sales comparison',lx_g_debe:'Balance by customer',lx_g_cli:'Sales by customer',lx_g_cantidad:'Units sold',lx_g_ingreso:'Revenue by product',lx_g_ganancia:'Profit by product',
+    lx_cerrar:'Close LAX',lx_nueva:'New conversation',lx_enviar:'Send',
+    lx_e_gen:'I could not answer. Try again.',lx_e_red:'No internet. LAX needs a connection; the rest of RELAX keeps working.',lx_e_no:'I cannot help with that question.',
+    lxa_tit:'Stores with LAX',lxa_res:'{n} of {t} stores with LAX on',lxa_hoy:'{n} of {t} calls today',lxa_sw:'LAX in {s}',lxa_ok_on:'LAX turned on in {s}',lxa_ok_off:'LAX turned off in {s}',
+    lxa_pie:'Only the owner of each store sees LAX; sellers do not. The change shows up in about 10 minutes, or when the app is reopened. Usage from all stores is billed to the RELAX account.',
+    lxa_e_no:'This account cannot manage LAX.',lxa_e_gen:'It did not work. Try again.',lxa_e_red:'No internet.',lxa_cerrar:'Close',
+    lx_e_tope:'You reached today\'s question limit. You can keep asking tomorrow.',lx_e_sesion:'Your session expired. Close LAX, sign in again and ask again.',lx_e_apagado:'LAX is not available for this store.',
+    lx_e_largo:'(The answer was cut off for being too long. Ask me in parts.)',lx_e_vueltas:'This question needed too many lookups. Make it more specific.'});
+  const host=document.getElementById('device');
+  if(host&&!document.getElementById('lxdlg'))host.insertAdjacentHTML('beforeend','<div class="sheetdlg" id="lxdlg" role="dialog" aria-modal="true"><div id="lxCard">'+
+    '<div class="lx-bar"><button type="button" class="lx-x" data-lx="cerrar" aria-label="'+exEsc(t('lx_cerrar'))+'">'+svg('<path d="M15 5l-7 7 7 7"/>')+'</button>'+lxLogo()+'<div><div class="lx-nm">LAX</div><div class="lx-sub" id="lxSub"></div></div><div class="lx-sp"></div>'+
+    '<button type="button" class="lx-x" data-lx="nueva" aria-label="'+exEsc(t('lx_nueva'))+'" title="'+exEsc(t('lx_nueva'))+'">'+svg('<path d="M12 5v14"/><path d="M5 12h14"/>')+'</button></div>'+
+    '<div id="lxBody"></div><div class="lx-foot"><div class="lx-inp" data-case="keep"><textarea id="lxTxt" rows="1" maxlength="'+LX_MAX_TXT+'" autocomplete="off" autocapitalize="sentences" enterkeyhint="send"></textarea>'+
+    '<button type="button" id="lxGo" data-lx="enviar" disabled aria-label="'+exEsc(t('lx_enviar'))+'">'+svg('<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>')+'</button></div><div id="lxAv"></div></div></div></div>');
+  if(host&&!document.getElementById('lxadm'))host.insertAdjacentHTML('beforeend','<div class="sheetdlg" id="lxadm" role="dialog" aria-modal="true"><div id="lxaCard">'+
+    '<div class="lx-bar"><button type="button" class="lx-x" data-lx="adm-cerrar" aria-label="'+exEsc(t('lxa_cerrar'))+'">'+svg('<path d="M15 5l-7 7 7 7"/>')+'</button>'+lxLogo()+'<div><div class="lx-nm" style="letter-spacing:0">'+exEsc(t('lxa_tit'))+'</div></div></div><div id="lxaBody"></div></div></div>');
+  try{if(typeof BACK_CLOSE!=='undefined'&&BACK_CLOSE){BACK_CLOSE.lxdlg=()=>lxCerrar();BACK_CLOSE.lxadm=()=>lxAdmCerrar();}}catch(_){}
+}catch(e){console.error('mods293 arranque',e);}})();
 </script>

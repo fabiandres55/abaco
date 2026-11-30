@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261129010930';
+const APP_VERSION='20261129230511';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -24458,16 +24458,34 @@ function lxGrafs(G){try{let h='';const V=G.filter(g=>g&&g.tipo==='ventas'),H=G.f
       if(D.length<=31)h+=lxBarV(t('lx_g_dia'),D.map(d=>({e:d.dia+' '+d.fecha,c:d.fecha.slice(8),v:d.total,txt:d.total_txt})),'dia');
       else{const M={};D.forEach(d=>{const k=d.fecha.slice(0,7);M[k]=(M[k]||0)+d.total;});const K=Object.keys(M).sort();if(K.length>1)h+=lxBarV(t('lx_g_mes'),K.map(k=>({e:k,c:k.slice(5)+'/'+k.slice(2,4),v:M[k],txt:lxM(M[k])})),'mes');}}
     H.slice(0,2).forEach(g=>{h+=lxBarH(g);});return h;}catch(e){console.error('mods293 gráfica',e);return '';}}
-function lxLogo(c){return '<div class="lx-logo'+(c?' '+c:'')+'">'+svg(LX_ICO)+'</div>';}
+/* el personaje de LAX: el hombre del logo de RELAX sentado frente a su computador. Descansa recostado; cuando le preguntan se lanza al teclado a buscar; cuando encuentra, levanta la mano. Va dibujado aquí: sin imágenes ni internet */
+const LX_ESC='<path class="lxe-l lxe-s" d="M60 46 H114" stroke-width="2.4"/><path class="lxe-l lxe-s" d="M108 46 V62" stroke-width="2"/><path class="lxe-l lxe-s" d="M91 39 V45 M85 45.5 H97" stroke-width="2"/><rect class="lxe-l" x="76" y="15" width="30" height="24" rx="3" fill="#bfe8d2" stroke-width="1.8"/><rect class="lxe-pan" x="79" y="18" width="24" height="18" rx="1.5"/><g class="lxe-rn"><path d="M82 24 h12"/><path d="M82 28 h17"/><path d="M82 32 h9"/></g><g class="lxe-lup"><circle cx="97" cy="25" r="3.4"/><path d="M99.5 27.6 l3 3"/></g><path class="lxe-chk" d="M85 27 l4.5 4.5 l8-9"/><g class="lxe-zz"><path d="M84 26.5 h4 l-4 4.5 h4"/><path d="M91 22 h2.6 l-2.6 3 h2.6"/></g><rect class="lxe-l" x="62" y="42" width="17" height="3.2" rx="1.4" fill="#7fd1a0" stroke-width="1.4"/><path class="lxe-l lxe-s" d="M40 56 V62 M32 63 H48" stroke-width="2"/><circle class="lxe-rd" cx="32" cy="64" r="1.6"/><circle class="lxe-rd" cx="48" cy="64" r="1.6"/><rect class="lxe-l" x="30" y="52" width="22" height="4.6" rx="2.3" fill="#6fd0a0" stroke-width="1.6"/><path class="lxe-l" d="M42 50 H58 V60" stroke-width="8.6"/><path class="lxe-t" d="M42 50 H58 V60" stroke="#79cdbd" stroke-width="5.6"/><path class="lxe-t lxe-za" d="M55.5 62 h8.5" stroke-width="4.4"/><g class="lxe-cu"><path class="lxe-l" d="M27 30 L31 52" stroke-width="5"/><path class="lxe-t" d="M27 30 L31 52" stroke="#4fb886" stroke-width="2.4"/><path class="lxe-l lxe-bd" d="M38 36 L25 31 L31 22" stroke-width="6.4"/><path class="lxe-t lxe-bd" d="M38 36 L25 31 L31 22" stroke="#4caf7d" stroke-width="3.6"/><rect class="lxe-l" x="32" y="31" width="15" height="21" rx="7" fill="#5cc08c" stroke-width="1.8"/><circle class="lxe-l" cx="40" cy="21" r="10.5" fill="#f6d3b3" stroke-width="1.8"/><path class="lxe-pe" d="M29.6 22 C27.5 10 38 7 43 10.5 C48 9 51 13 50 17 C45 14.5 38 15 35 18 C33 19.6 31.6 21 29.6 22 Z"/><path class="lxe-l lxe-oc" d="M41.5 21.5 q2 1.8 4 0" stroke-width="1.5"/><circle class="lxe-oa" cx="44" cy="21.5" r="1.7"/><path class="lxe-l" d="M41 26.4 q3.4 2.4 6.2 -.6" stroke-width="1.5"/><circle cx="37.5" cy="25.5" r="1.9" fill="#f2a98f" opacity=".7"/><path class="lxe-l lxe-bd" d="M40 38 L27 27 L32 17" stroke-width="6.4"/><path class="lxe-t lxe-bd" d="M40 38 L27 27 L32 17" stroke="#4caf7d" stroke-width="3.6"/><g class="lxe-bt"><g class="lxe-b2"><path class="lxe-l" d="M43 37 L55 43 L66 42" stroke-width="6.4"/><path class="lxe-t" d="M43 37 L55 43 L66 42" stroke="#3f9d6e" stroke-width="3.6"/></g><g class="lxe-b1"><path class="lxe-l" d="M43 38 L54 45 L72 42" stroke-width="6.4"/><path class="lxe-t" d="M43 38 L54 45 L72 42" stroke="#4caf7d" stroke-width="3.6"/></g></g><g class="lxe-ba"><path class="lxe-l" d="M43 37 L54 28 L52 14" stroke-width="6.4"/><path class="lxe-t" d="M43 37 L54 28 L52 14" stroke="#4caf7d" stroke-width="3.6"/><circle class="lxe-l" cx="52" cy="12.5" r="2.8" fill="#f6d3b3" stroke-width="1.4"/></g></g>';
+/* la pantalla se vuelve a dibujar con cada pedazo de texto: este desfase hace que los movimientos sigan donde iban en vez de empezar de nuevo */
+function lxFase(){return '--lxd:-'+Math.round((typeof performance!=='undefined'&&performance.now?performance.now():Date.now())%600000)+'ms';}
+/* la escena completa (saludo y encima del cuadro de escribir) y la cara sola (barra y junto a cada respuesta): es el mismo dibujo, recortado */
+function lxEsc(e,c,id){return '<div class="lx-esc'+(c?' '+c:'')+' '+e+'"'+(id?' id="'+id+'"':'')+' style="'+lxFase()+'"><svg viewBox="18 2 104 66" aria-hidden="true">'+LX_ESC+'</svg>'+(id?'<span id="'+id+'T"></span>':'')+'</div>';}
+function lxLogo(c,e){if(c==='big')return lxEsc('des','big');return '<div class="lx-logo'+(c?' '+c:'')+(e?' '+e:'')+'" style="'+lxFase()+'"><svg viewBox="27 8 26 26" aria-hidden="true">'+LX_ESC+'</svg></div>';}
+/* la escena de encima del cuadro de escribir: descansa, atiende mientras se escribe, busca mientras hay una pregunta en curso y celebra un momento al responder */
+function lxEscena(){try{const s=document.getElementById('lxEsc');if(!s||!LX)return;const tx=document.getElementById('lxTxt'),u=LX.vista[LX.vista.length-1];
+  const e=LX.ocupado?'bus':(LX.fin&&Date.now()<LX.fin?'lis':(tx&&tx.value.trim()?'ate':'des'));if(s.getAttribute('data-e')!==e){s.setAttribute('data-e',e);s.className='lx-esc pie '+e;}s.style.display=LX.vista.length?'':'none';
+  const n=document.getElementById('lxEscT');if(n)n.textContent=e==='lis'?t('lx_listo'):'';}catch(_){}}
+/* la frase de la espera dice lo que de verdad está haciendo: qué consulta pidió la IA */
+function lxFrase(U){try{const n=U&&U.length===1&&U[0]&&U[0].name;if(n&&I18N.es['lx_c_'+n])return t('lx_c_'+n);}catch(_){}return t('lx_consultando');}
 function lxInicioHTML(){const s=(ic,k)=>'<button type="button" class="lx-sug" data-lx="sug" data-lxq="'+exEsc(t(k))+'"><i>'+ic+'</i><span>'+exEsc(t(k))+'</span></button>';
   return '<div class="lx-hola">'+lxLogo('big')+'<div class="lx-h1">'+exEsc(t('lx_hola'))+'</div><div class="lx-h2">'+exEsc(t('lx_hola2'))+'</div></div>'+
     '<div class="lx-lbl">'+exEsc(t('lx_l1'))+'</div>'+s('$','lx_s1')+s('★','lx_s2')+s('!','lx_s3')+s('⏱','lx_s4')+'<div class="lx-lbl">'+exEsc(t('lx_l2'))+'</div>'+s('?','lx_s5');}
 function lxPinta(){const b=document.getElementById('lxBody');if(!b||!LX)return;const abajo=b.scrollHeight-b.scrollTop-b.clientHeight<80;
-  b.innerHTML=!LX.vista.length?lxInicioHTML():LX.vista.map(v=>v.quien==='yo'?'<div class="lx-me">'+exEsc(v.txt).replace(/>/g,'&gt;')+'</div>'
-    :'<div class="lx-row'+(v.err?' lx-err':'')+'">'+lxLogo()+'<div class="lx-tx">'+(v.txt?lxMd(lxCliVer(v.txt,!!v.espera)):'')+(v.espera?'<div class="lx-dots"><s></s><s></s><s></s></div>'+(v.nota?'<div class="lx-nota">'+exEsc(v.nota)+'</div>':''):'')+
-      (!v.espera&&v.graf&&v.graf.length?lxGrafs(v.graf):'')+(!v.espera&&v.fuente&&v.fuente.length?'<div class="lx-src">'+exEsc(t('lx_src')+' '+v.fuente.join('; '))+'</div>':'')+'</div></div>').join('');
+  /* «entra» y «listo» se usan UNA vez: el mensaje se desliza al aparecer y la hoja celebra al terminar; al volver a dibujar ya no se repiten. Solo se mueve el personaje del último mensaje */
+  const F=lxFase(),ult=LX.vista.length-1;
+  b.innerHTML=!LX.vista.length?lxInicioHTML():LX.vista.map((v,k)=>{const en=v.entra?' lx-entra':'',li=v.listo?' lx-listo':'';if(li&&!v.err&&v.quien!=='yo'){LX.fin=Date.now()+2600;setTimeout(lxEscena,2700);}v.entra=false;v.listo=false;
+    return v.quien==='yo'?'<div class="lx-me'+en+'">'+exEsc(v.txt).replace(/>/g,'&gt;')+'</div>'
+    :'<div class="lx-row'+(v.err?' lx-err':'')+en+li+'">'+lxLogo(k<ult?'quieto':'',v.espera?'pensando':(li?'listo':''))+'<div class="lx-tx">'+(v.txt?lxMd(lxCliVer(v.txt,!!v.espera)):'')+
+      (v.espera?'<div class="lx-pz" style="'+F+'"><div class="lx-dots"><s></s><s></s><s></s></div><span class="lx-nota">'+exEsc(v.nota||t(v.txt?'lx_escribiendo':'lx_pensando'))+'</span></div>':'')+
+      (!v.espera&&v.graf&&v.graf.length?lxGrafs(v.graf):'')+(!v.espera&&v.fuente&&v.fuente.length?'<div class="lx-src">'+exEsc(t('lx_src')+' '+v.fuente.join('; '))+'</div>':'')+'</div></div>';}).join('');
   if(abajo||LX.ocupado)b.scrollTop=b.scrollHeight;
-  const go=document.getElementById('lxGo'),tx=document.getElementById('lxTxt');if(go)go.disabled=!!LX.ocupado||!(tx&&tx.value.trim());}
+  const sb=document.getElementById('lxSub'),lg=document.querySelector('#lxdlg .lx-bar .lx-logo');
+  if(sb){sb.textContent=t(LX.ocupado?'lx_pensando':'lx_sub');sb.classList.toggle('on',!!LX.ocupado);}if(lg)lg.classList.toggle('pensando',!!LX.ocupado);
+  const go=document.getElementById('lxGo'),tx=document.getElementById('lxTxt');if(go)go.disabled=!!LX.ocupado||!(tx&&tx.value.trim());lxEscena();}
 function lxAbrir(){if(!lxOn())return;const d=document.getElementById('lxdlg');if(!d)return;LX={msgs:[],vista:[],ocupado:false,corte:null};const tx=document.getElementById('lxTxt');if(tx){tx.value='';tx.style.height='';}
   document.getElementById('lxSub').textContent=t('lx_sub');tx&&(tx.placeholder=t('lx_ph'));document.getElementById('lxAv').textContent=t('lx_av');d.classList.add('on');lxPinta();const b=document.getElementById('lxBody');if(b)b.scrollTop=0;}
 function lxCerrar(){try{if(LX&&LX.corte)LX.corte.abort();}catch(_){}LX=null;const d=document.getElementById('lxdlg');if(d)d.classList.remove('on');const b=document.getElementById('lxBody');if(b)b.innerHTML='';}
@@ -24489,7 +24507,7 @@ async function lxPedir(me,burbuja){const C=new AbortController();me.corte=C;cons
     return fin||{error:t('lx_e_gen')};
   }catch(e){return {error:t(navigator.onLine===false?'lx_e_red':'lx_e_gen')};}finally{clearTimeout(corta);if(me.corte===C)me.corte=null;}}
 async function lxEnviar(texto){const me=LX;texto=(''+(texto||'')).trim().slice(0,LX_MAX_TXT);if(!me||me.ocupado||!texto||!lxOn())return;
-  me.ocupado=true;me.vista.push({quien:'yo',txt:texto});me.msgs.push({role:'user',content:texto});const bur={quien:'lax',txt:'',espera:true,fuente:[],graf:[]};me.vista.push(bur);
+  me.ocupado=true;me.vista.push({quien:'yo',txt:texto,entra:true});me.msgs.push({role:'user',content:texto});const bur={quien:'lax',txt:'',espera:true,fuente:[],graf:[],entra:true};me.vista.push(bur);
   const tx=document.getElementById('lxTxt');if(tx){tx.value='';tx.style.height='';}lxPinta();
   const falla=m=>{bur.espera=false;bur.err=true;bur.txt=(bur.txt?bur.txt+'\n\n':'')+m;/* la conversación vuelve a quedar como antes de la pregunta: sin mensajes a medias */
     while(me.msgs.length&&!(me.msgs[me.msgs.length-1].role==='user'&&typeof me.msgs[me.msgs.length-1].content==='string'))me.msgs.pop();me.msgs.pop();};
@@ -24499,9 +24517,9 @@ async function lxEnviar(texto){const me=LX;texto=(''+(texto||'')).trim().slice(0
       if(!Array.isArray(o.content)){falla(t('lx_e_gen'));break;}
       me.msgs.push({role:'assistant',content:o.content});
       if(o.stop_reason==='tool_use'){const U=o.content.filter(c=>c&&c.type==='tool_use');if(!U.length){falla(t('lx_e_gen'));break;}
-        bur.nota=t('lx_consultando');lxPinta();const R=[];for(const u of U){const x=await lxConsulta(u);if(x.fuente&&bur.fuente.indexOf(x.fuente)<0)bur.fuente.push(x.fuente);delete x.fuente;if(x.graf)bur.graf.push(x.graf);delete x.graf;R.push(x);}
+        bur.nota=lxFrase(U);lxPinta();const R=[];for(const u of U){const x=await lxConsulta(u);if(x.fuente&&bur.fuente.indexOf(x.fuente)<0)bur.fuente.push(x.fuente);delete x.fuente;if(x.graf)bur.graf.push(x.graf);delete x.graf;R.push(x);}
         if(LX!==me)return;me.msgs.push({role:'user',content:R});bur.nota='';bur.txt='';/* lo dicho antes de consultar era un anuncio: la respuesta empieza limpia */lxPinta();continue;}
-      bur.espera=false;
+      bur.espera=false;bur.listo=true;
       if(o.stop_reason==='refusal'){bur.err=true;bur.txt=(bur.txt?bur.txt+'\n\n':'')+t('lx_e_no');}
       else if(o.stop_reason==='max_tokens'){bur.txt+='\n\n'+t('lx_e_largo');}
       else if(!bur.txt.trim()){bur.err=true;bur.txt=t('lx_e_gen');}
@@ -24519,7 +24537,7 @@ window.addEventListener('click',e=>{try{const tg=e.target;if(!tg||!tg.closest)re
     return;}
   if(tg.closest('#lxdlg,#lxadm'))e.stopPropagation();
  }catch(err){console.error('mods293 toque',err);}},true);
-document.addEventListener('input',e=>{try{const el=e.target;if(!el||el.id!=='lxTxt')return;e.stopPropagation();el.style.height='';el.style.height=Math.min(120,el.scrollHeight)+'px';const go=document.getElementById('lxGo');if(go)go.disabled=!LX||!!LX.ocupado||!el.value.trim();}catch(_){}} ,true);
+document.addEventListener('input',e=>{try{const el=e.target;if(!el||el.id!=='lxTxt')return;e.stopPropagation();el.style.height='';el.style.height=Math.min(120,el.scrollHeight)+'px';const go=document.getElementById('lxGo');if(go)go.disabled=!LX||!!LX.ocupado||!el.value.trim();lxEscena();}catch(_){}} ,true);
 document.addEventListener('keydown',e=>{try{const el=e.target;if(!el||el.id!=='lxTxt')return;e.stopPropagation();if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&matchMedia('(hover:hover) and (pointer:fine)').matches){e.preventDefault();lxEnviar(el.value);}}catch(_){}} ,true);
 /* ---------------- la fila del menú deslizable (2a) ---------------- */
 {const _rd=renderDrawer;renderDrawer=function(){const r=_rd.apply(this,arguments);try{lxRevisa();}catch(_){}try{const L=document.getElementById('drawerList');if(L&&lxOn()&&!L.querySelector('[data-lx="abrir"]'))
@@ -24535,10 +24553,52 @@ document.addEventListener('keydown',e=>{try{const el=e.target;if(!el||el.id!=='l
   .lx-bar{flex:none;display:flex;align-items:center;gap:11px;padding:10px max(12px,calc(var(--lxp) - 2px));background:var(--card);border-bottom:1px solid var(--line)}
   .lx-x{width:38px;height:38px;border-radius:50%;border:0;background:var(--bg);color:var(--muted);display:grid;place-items:center;flex:none;cursor:pointer;padding:0}
   .lx-x svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-  .lx-logo{width:28px;height:28px;border-radius:9px;background:#2e7d4f;display:grid;place-items:center;flex:none}
-  .lx-logo svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-  .lx-bar .lx-logo{width:38px;height:38px;border-radius:12px}.lx-bar .lx-logo svg{width:22px;height:22px}
-  .lx-logo.big{width:64px;height:64px;border-radius:20px;margin:0 auto 14px}.lx-logo.big svg{width:36px;height:36px}
+  .lx-logo{width:34px;height:34px;flex:none;display:block;border-radius:50%;overflow:hidden;background:rgba(76,175,125,.22)}
+  .lx-logo svg{width:100%;height:100%;display:block;fill:none;stroke:none;animation:lxmece 5s ease-in-out var(--lxd,0ms) infinite}
+  .lx-bar .lx-logo{width:42px;height:42px}
+  .lx-esc{display:block}.lx-esc svg{display:block;width:100%;height:100%;overflow:visible;fill:none;stroke:none}
+  .lx-esc.big{width:196px;height:124px;margin:0 auto 8px}
+  .lx-esc.pie{display:flex;align-items:flex-end;gap:8px;height:50px;margin:-3px 0 -3px 10px;pointer-events:none}.lx-esc.pie svg{width:79px;height:50px;flex:none}
+  #lxEscT{font-size:12.5px;font-weight:600;color:#2e7d4f;padding-bottom:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}html[data-theme="dark"] #lxEscT{color:#4caf7d}
+  .lxe-l{stroke:#1f4f3a;stroke-linecap:round;stroke-linejoin:round}.lxe-t{stroke-linecap:round;stroke-linejoin:round}
+  .lxe-pan{fill:#24382f}.lxe-rd{fill:#1f4f3a}.lxe-pe{fill:#1f3d36}.lxe-oa{fill:#1f3d36;display:none}.lxe-za{stroke:#3d4f8a}
+  .lxe-rn{display:none;stroke:#2e7d4f;stroke-width:1.6;stroke-linecap:round}.lxe-lup{display:none;stroke:#1f4f3a;stroke-width:1.6;stroke-linecap:round}.lxe-lup circle{fill:rgba(255,255,255,.67)}
+  .lxe-chk{display:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.lxe-zz{display:none;stroke:#7fd1a0;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
+  .lxe-bd,.lxe-bt,.lxe-ba{display:none}.lxe-cu{transform-origin:40px 50px;transition:transform .3s}
+  html[data-theme="dark"] .lxe-l{stroke:#0f2a20}html[data-theme="dark"] .lxe-s{stroke:#9fe0bd}html[data-theme="dark"] .lxe-rd{fill:#9fe0bd}html[data-theme="dark"] .lxe-pe{fill:#2f5c4f;stroke:#9fe0bd;stroke-width:.9}
+  html[data-theme="dark"] .lxe-za{stroke:#8ea6dc}html[data-theme="dark"] .lxe-pan{fill:#0f1a15}
+  .lx-esc.des .lxe-cu{transform:rotate(-16deg);animation:lxresp 4s ease-in-out var(--lxd,0ms) infinite}.lx-esc.des .lxe-bd{display:block}.lx-esc.des .lxe-zz{display:block;animation:lxzz 2.6s ease-in-out var(--lxd,0ms) infinite}
+  .lx-esc.ate .lxe-bt{display:block}.lx-esc.ate .lxe-oc{display:none}.lx-esc.ate .lxe-oa{display:block}.lx-esc.ate .lxe-pan{fill:#dff7ea}
+  .lx-esc.bus .lxe-cu{transform:rotate(7deg);animation:lxtecl .5s ease-in-out var(--lxd,0ms) infinite}.lx-esc.bus .lxe-bt{display:block}.lx-esc.bus .lxe-oc{display:none}
+  .lx-esc.bus .lxe-oa{display:block;animation:lxmira 1.2s ease-in-out var(--lxd,0ms) infinite}
+  .lx-esc.bus .lxe-b1{transform-origin:45px 36px;animation:lxdedo .28s ease-in-out var(--lxd,0ms) infinite}.lx-esc.bus .lxe-b2{transform-origin:45px 36px;animation:lxdedo .28s ease-in-out calc(var(--lxd,0ms) - 140ms) infinite}
+  .lx-esc.bus .lxe-pan{fill:#dff7ea}.lx-esc.bus .lxe-rn{display:block}.lx-esc.bus .lxe-rn path{animation:lxcorre 1.1s linear var(--lxd,0ms) infinite}
+  .lx-esc.bus .lxe-rn path:nth-child(2){animation-delay:calc(var(--lxd,0ms) - 350ms)}.lx-esc.bus .lxe-rn path:nth-child(3){animation-delay:calc(var(--lxd,0ms) - 700ms)}
+  .lx-esc.bus .lxe-lup{display:block;animation:lxlupa 1.6s ease-in-out var(--lxd,0ms) infinite}
+  .lx-esc.lis .lxe-cu{transform:rotate(-4deg)}.lx-esc.lis .lxe-ba{display:block}.lx-esc.lis .lxe-oc{display:none}.lx-esc.lis .lxe-oa{display:block}
+  .lx-esc.lis .lxe-pan{fill:#2e7d4f}.lx-esc.lis .lxe-chk{display:block;transform-origin:91px 27px;animation:lxpop .5s cubic-bezier(.2,.9,.3,1.6) 1}
+  @keyframes lxmece{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+  @keyframes lxresp{0%,100%{transform:rotate(-16deg)}50%{transform:rotate(-13deg)}}
+  @keyframes lxzz{0%{opacity:0;transform:translate(0,3px)}40%{opacity:1}100%{opacity:0;transform:translate(3px,-6px)}}
+  @keyframes lxtecl{0%,100%{transform:rotate(7deg)}50%{transform:rotate(8.5deg) translateY(.4px)}}
+  @keyframes lxdedo{0%,100%{transform:rotate(0)}50%{transform:rotate(-7deg)}}
+  @keyframes lxmira{0%,100%{transform:translate(.6px,0)}50%{transform:translate(1.4px,.5px)}}
+  @keyframes lxcorre{0%{transform:translateY(5px);opacity:0}20%,80%{opacity:1}100%{transform:translateY(-5px);opacity:0}}
+  @keyframes lxlupa{0%,100%{transform:translate(0,0)}50%{transform:translate(-8px,3px)}}
+  @keyframes lxpop{0%{transform:scale(.3)}100%{transform:scale(1)}}
+  .lx-logo.pensando svg{animation-duration:1.4s}.lx-logo.pensando .lxe-oc,.lx-logo.listo .lxe-oc{display:none}.lx-logo.listo .lxe-oa{display:block}
+  .lx-logo.pensando .lxe-oa{display:block;animation:lxmira 1.2s ease-in-out var(--lxd,0ms) infinite}
+  .lx-logo.listo{animation:lxpop .6s cubic-bezier(.2,.9,.3,1.6) 1}
+  .lx-logo.quieto svg{animation:none}
+  @media(prefers-reduced-motion:reduce){.lx-esc *,.lx-logo,.lx-logo *{animation:none!important}}
+  .lx-entra{animation:lxentra .32s ease-out both}@keyframes lxentra{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .lx-listo .lx-gc i{transform-origin:bottom;animation:lxsube .6s cubic-bezier(.2,.9,.3,1.25) both}.lx-listo .lx-gb i{transform-origin:left;animation:lxlargo .6s ease-out both}
+  @keyframes lxsube{from{transform:scaleY(0)}to{transform:scaleY(1)}}@keyframes lxlargo{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  .lx-sub.on{color:#2e7d4f;font-weight:700}html[data-theme="dark"] .lx-sub.on{color:#4caf7d}
+  .lx-pz{display:inline-flex;align-items:center;gap:9px;background:rgba(76,175,125,.14);border-radius:14px;padding:8px 12px;margin-top:2px;max-width:100%}
+  .lx-pz .lx-nota{margin:0;font-size:12.5px;font-weight:600;color:#2e7d4f;min-width:0}html[data-theme="dark"] .lx-pz .lx-nota{color:#4caf7d}
+  .lx-tx>p+.lx-pz,.lx-tx>ol+.lx-pz,.lx-tx>ul+.lx-pz,.lx-tx>.lx-tb+.lx-pz{margin-top:6px}
+  @media(prefers-reduced-motion:reduce){#lxdlg *,#lxadm *{animation:none!important;transition:none!important}}
   .lx-nm{font-weight:800;font-size:18px;letter-spacing:.6px;line-height:1.1}.lx-sub{font-size:12px;color:var(--muted)}.lx-sp{flex:1}
   #lxBody{flex:1;min-height:0;overflow:auto;padding:14px var(--lxp) 10px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
   .lx-hola{margin-top:22px;text-align:center}.lx-h1{font-size:23px;font-weight:800}.lx-h2{font-size:14.5px;color:var(--muted);margin-top:6px;line-height:1.45;padding:0 14px}
@@ -24570,12 +24630,15 @@ document.addEventListener('keydown',e=>{try{const el=e.target;if(!el||el.id!=='l
   html[data-theme="dark"] .lx-gh.neg .lx-gb i{background:#e5766c}html[data-theme="dark"] .lx-gh.neg .lx-gl b{color:#e5766c}
   @media(min-width:900px){.lx-gv{height:150px}.lx-hola{margin-top:36px}}
   .lx-src,.lx-nota{font-size:12px;color:var(--muted);margin-top:8px}
-  .lx-dots{display:flex;gap:5px;padding:8px 2px}.lx-dots s{width:7px;height:7px;border-radius:50%;background:var(--muted);opacity:.35;animation:lxdot 1.2s infinite}.lx-dots s:nth-child(2){animation-delay:.2s}.lx-dots s:nth-child(3){animation-delay:.4s}
-  @keyframes lxdot{0%,60%,100%{opacity:.3}30%{opacity:.9}}
+  .lx-dots{display:flex;gap:5px;padding:4px 0;flex:none}.lx-dots s{width:7px;height:7px;border-radius:50%;background:#2e7d4f;opacity:.35;animation:lxdot 1.1s ease-in-out var(--lxd,0ms) infinite}
+  .lx-dots s:nth-child(2){animation-delay:calc(var(--lxd,0ms) + .15s)}.lx-dots s:nth-child(3){animation-delay:calc(var(--lxd,0ms) + .3s)}
+  html[data-theme="dark"] .lx-dots s{background:#4caf7d}
+  @keyframes lxdot{0%,60%,100%{transform:translateY(0);opacity:.35}30%{transform:translateY(-5px);opacity:1}}
   .lx-foot{flex:none;background:var(--card);border-top:1px solid var(--line);padding:9px max(12px,calc(var(--lxp) - 2px)) calc(6px + env(safe-area-inset-bottom,0px))}
   .lx-inp{display:flex;align-items:flex-end;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:22px;padding:5px 5px 5px 15px}
   #lxTxt{flex:1;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font:400 16px var(--ui);line-height:1.35;resize:none;padding:8px 0;max-height:120px;text-transform:none}
   #lxGo{width:38px;height:38px;border-radius:50%;border:0;background:#2e7d4f;color:#fff;display:grid;place-items:center;flex:none;cursor:pointer;padding:0}
+  #lxGo{transition:transform .12s}#lxGo:active{transform:scale(.9)}
   #lxGo:disabled{opacity:.4;cursor:default}
   #lxGo svg{width:19px;height:19px;stroke:#fff;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
   #lxAv{font-size:11px;color:var(--muted);text-align:center;padding:6px 0 2px}
@@ -24595,7 +24658,8 @@ document.addEventListener('keydown',e=>{try{const el=e.target;if(!el||el.id!=='l
   .lxa-msg{text-align:center;color:var(--muted);font-size:14.5px;padding:40px 16px;display:flex;justify-content:center}
   .lxa-pie{font-size:12px;color:var(--muted);line-height:1.45;margin:12px 4px 0}`;
   document.head.appendChild(css);
-  Object.assign(I18N.es,{lx_sub:'Asistente de tu negocio',lx_hola:'Hola, soy LAX',lx_hola2:'Pregúntame por tu negocio o por cómo usar RELAX.',lx_l1:'DE TU NEGOCIO',lx_l2:'DE LA APP',
+  Object.assign(I18N.es,{lx_sub:'Asistente de tu negocio',lx_hola:'Hola, soy LAX',lx_hola2:'Relájate: yo reviso los números. Pregúntame por tu negocio o por cómo usar RELAX.',lx_listo:'¡Listo!',lx_pensando:'Pensando…',lx_escribiendo:'Escribiendo…',
+    lx_c_ventas_resumen:'Abriendo tus ventas…',lx_c_productos_vendidos:'Revisando tus productos…',lx_c_inventario:'Mirando tu inventario…',lx_c_por_cobrar:'Revisando quién te debe…',lx_c_clientes_top:'Buscando tus mejores clientes…',lx_c_compras_y_gastos:'Sumando compras y gastos…',lx_l1:'DE TU NEGOCIO',lx_l2:'DE LA APP',
     lx_s1:'¿Cuánto vendí esta semana?',lx_s2:'¿Qué productos me dejan más ganancia este mes?',lx_s3:'¿Qué se me está acabando?',lx_s4:'¿Quién me debe más?',lx_s5:'¿Cómo registro un abono?',
     lx_ph:'Escribe tu pregunta…',lx_av:'LAX solo consulta: no cambia ventas, precios ni inventario.',lx_src:'Calculado con',lx_consultando:'Consultando tus datos…',lx_prueba:'prueba',
     lx_g_dia:'Ventas por día',lx_g_mes:'Ventas por mes',lx_g_cmp:'Comparación de ventas',lx_g_debe:'Saldo por cliente',lx_g_cli:'Ventas por cliente',lx_g_cantidad:'Unidades vendidas',lx_g_ingreso:'Ingreso por producto',lx_g_ganancia:'Ganancia por producto',
@@ -24606,7 +24670,8 @@ document.addEventListener('keydown',e=>{try{const el=e.target;if(!el||el.id!=='l
     lxa_e_no:'Esta cuenta no puede administrar LAX.',lxa_e_gen:'No se pudo. Intenta de nuevo.',lxa_e_red:'No hay internet.',lxa_cerrar:'Cerrar',
     lx_e_tope:'Llegaste al límite de preguntas de hoy. Mañana puedes seguir preguntando.',lx_e_sesion:'Tu sesión se venció. Cierra LAX, entra de nuevo a tu cuenta y vuelve a preguntar.',lx_e_apagado:'LAX no está disponible para esta tienda.',
     lx_e_largo:'(La respuesta quedó cortada por ser muy larga. Pídemela por partes.)',lx_e_vueltas:'Esta pregunta me pidió demasiadas consultas. Hazla más concreta.'});
-  Object.assign(I18N.en,{lx_sub:'Your business assistant',lx_hola:'Hi, I am LAX',lx_hola2:'Ask me about your business or how to use RELAX.',lx_l1:'YOUR BUSINESS',lx_l2:'THE APP',
+  Object.assign(I18N.en,{lx_sub:'Your business assistant',lx_hola:'Hi, I am LAX',lx_hola2:'Relax: I will check the numbers. Ask me about your business or how to use RELAX.',lx_listo:'Done!',lx_pensando:'Thinking…',lx_escribiendo:'Writing…',
+    lx_c_ventas_resumen:'Opening your sales…',lx_c_productos_vendidos:'Checking your products…',lx_c_inventario:'Looking at your stock…',lx_c_por_cobrar:'Checking who owes you…',lx_c_clientes_top:'Finding your best customers…',lx_c_compras_y_gastos:'Adding up purchases and expenses…',lx_l1:'YOUR BUSINESS',lx_l2:'THE APP',
     lx_s1:'How much did I sell this week?',lx_s2:'Which products earn me the most this month?',lx_s3:'What is running out?',lx_s4:'Who owes me the most?',lx_s5:'How do I record a payment on account?',
     lx_ph:'Type your question…',lx_av:'LAX only reads: it does not change sales, prices or stock.',lx_src:'Calculated with',lx_consultando:'Checking your data…',lx_prueba:'trial',
     lx_g_dia:'Sales by day',lx_g_mes:'Sales by month',lx_g_cmp:'Sales comparison',lx_g_debe:'Balance by customer',lx_g_cli:'Sales by customer',lx_g_cantidad:'Units sold',lx_g_ingreso:'Revenue by product',lx_g_ganancia:'Profit by product',
@@ -24621,7 +24686,7 @@ document.addEventListener('keydown',e=>{try{const el=e.target;if(!el||el.id!=='l
   if(host&&!document.getElementById('lxdlg'))host.insertAdjacentHTML('beforeend','<div class="sheetdlg" id="lxdlg" role="dialog" aria-modal="true"><div id="lxCard">'+
     '<div class="lx-bar"><button type="button" class="lx-x" data-lx="cerrar" aria-label="'+exEsc(t('lx_cerrar'))+'">'+svg('<path d="M15 5l-7 7 7 7"/>')+'</button>'+lxLogo()+'<div><div class="lx-nm">LAX</div><div class="lx-sub" id="lxSub"></div></div><div class="lx-sp"></div>'+
     '<button type="button" class="lx-x" data-lx="nueva" aria-label="'+exEsc(t('lx_nueva'))+'" title="'+exEsc(t('lx_nueva'))+'">'+svg('<path d="M12 5v14"/><path d="M5 12h14"/>')+'</button></div>'+
-    '<div id="lxBody"></div><div class="lx-foot"><div class="lx-inp" data-case="keep"><textarea id="lxTxt" rows="1" maxlength="'+LX_MAX_TXT+'" autocomplete="off" autocapitalize="sentences" enterkeyhint="send"></textarea>'+
+    '<div id="lxBody"></div><div class="lx-foot">'+lxEsc('des','pie','lxEsc')+'<div class="lx-inp" data-case="keep"><textarea id="lxTxt" rows="1" maxlength="'+LX_MAX_TXT+'" autocomplete="off" autocapitalize="sentences" enterkeyhint="send"></textarea>'+
     '<button type="button" id="lxGo" data-lx="enviar" disabled aria-label="'+exEsc(t('lx_enviar'))+'">'+svg('<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>')+'</button></div><div id="lxAv"></div></div></div></div>');
   if(host&&!document.getElementById('lxadm'))host.insertAdjacentHTML('beforeend','<div class="sheetdlg" id="lxadm" role="dialog" aria-modal="true"><div id="lxaCard">'+
     '<div class="lx-bar"><button type="button" class="lx-x" data-lx="adm-cerrar" aria-label="'+exEsc(t('lxa_cerrar'))+'">'+svg('<path d="M15 5l-7 7 7 7"/>')+'</button>'+lxLogo()+'<div><div class="lx-nm" style="letter-spacing:0">'+exEsc(t('lxa_tit'))+'</div></div></div><div id="lxaBody"></div></div></div>');

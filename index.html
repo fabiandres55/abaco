@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261129230511';
+const APP_VERSION='20261201154828';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -24427,7 +24427,19 @@ const LX_Q={
     return {desde:r.from,hasta:r.to,compras:{cuantas:en.length,total_txt:lxM(tc)},debo_a_proveedores_hoy:{compras_pendientes:nd,total_txt:lxM(debe)},ingresos_extra:grupo('in'),gastos_extra:grupo('out')};}
 };
 const LX_FUENTE={ventas_resumen:i=>'tus ventas del '+i.desde+' al '+i.hasta,productos_vendidos:i=>'los productos vendidos del '+i.desde+' al '+i.hasta,inventario:()=>'tu inventario de hoy',por_cobrar:()=>'tus ventas por cobrar',clientes_top:i=>'las ventas por cliente del '+i.desde+' al '+i.hasta,compras_y_gastos:i=>'tus compras y gastos del '+i.desde+' al '+i.hasta};
-async function lxConsulta(u){try{const f=Object.prototype.hasOwnProperty.call(LX_Q,u.name)?LX_Q[u.name]:null;if(!f)return {type:'tool_result',tool_use_id:u.id,content:JSON.stringify({error:'Esa consulta no existe.'}),is_error:true};
+/* mods294 («Mixto», Fabio 30-nov): estas cuatro NO las calcula la app sino la base de datos, con lo que ya subió al servidor. El servidor de LAX
+   manda el resultado hecho (R[id]) junto con la respuesta; la app solo lo pasa. Las consultas de LX_Q se siguen calculando SIEMPRE aquí:
+   lo que mande el servidor para ellas se ignora, así las cifras de LAX son las de los reportes. */
+const LX_SERV={ventas_por_vendedor:i=>'las ventas por vendedor del '+i.desde+' al '+i.hasta,mermas:i=>'las mermas del '+i.desde+' al '+i.hasta,cierre_de_caja:i=>i.fecha?'el cierre de caja del '+i.fecha:'el último cierre de caja',ventas_por_ruta:i=>'las ventas por ruta del '+i.desde+' al '+i.hasta};
+function lxDelServidor(u,R){const i=u.input&&typeof u.input==='object'?u.input:{};
+  const hay=R&&typeof R==='object'&&Object.prototype.hasOwnProperty.call(R,u.id)&&R[u.id]&&typeof R[u.id]==='object';
+  const out=hay?R[u.id]:{ok:false,error:'El servidor no devolvió ese dato. Intenta de nuevo.'};
+  const x={type:'tool_result',tool_use_id:u.id,content:JSON.stringify(out),fuente:'',graf:null};
+  if(out.ok===false)x.is_error=true;
+  else{let f='';try{f=LX_SERV[u.name](i);}catch(_){}x.fuente=f+(typeof out.sincronizado==='string'&&out.sincronizado?' (lo subido hasta '+out.sincronizado.slice(0,16)+')':'');}
+  return x;}
+async function lxConsulta(u,R){try{if(!Object.prototype.hasOwnProperty.call(LX_Q,u.name)&&Object.prototype.hasOwnProperty.call(LX_SERV,u.name))return lxDelServidor(u,R);
+    const f=Object.prototype.hasOwnProperty.call(LX_Q,u.name)?LX_Q[u.name]:null;if(!f)return {type:'tool_result',tool_use_id:u.id,content:JSON.stringify({error:'Esa consulta no existe.'}),is_error:true};
     let i=u.input&&typeof u.input==='object'?u.input:{};const conCli=u.name==='por_cobrar'||u.name==='clientes_top',pedido=i.cliente;
     if(conCli&&typeof pedido==='string'&&pedido)i={...i,cliente:lxCliReal(pedido)};   /* si la IA filtra por un código, se busca por el nombre de verdad */
     const out=await f(i);const g=(out&&out.__g)||null;if(out)delete out.__g;
@@ -24495,7 +24507,7 @@ async function lxPedir(me,burbuja){const C=new AbortController();me.corte=C;cons
   try{const k=lxTienda(),r=await fetch(lxUrl()+'/lax',{method:'POST',headers:await lxCab(),signal:C.signal,
       body:JSON.stringify({store_id:k,messages:me.msgs,contexto:{hoy:LX_DIAS[new Date().getDay()]+' '+todayISO(),tienda:(state.profile&&state.profile.name)||'',moneda:moneySym()}})});
     if(!r.ok){let cod='';try{cod=''+((await r.json()).codigo||'');}catch(_){}if(r.status===401&&!cod)cod='sesion';if(r.status===404)cod='apagado';
-      if(cod==='tope')return {error:t('lx_e_tope')};if(cod==='sesion')return {error:t('lx_e_sesion')};
+      if(cod==='tope')return {error:t('lx_e_tope')};if(cod==='tope_mes')return {error:t('lx_e_tope_mes')};if(cod==='sesion')return {error:t('lx_e_sesion')};
       if(cod==='no_dueno'||cod==='apagado')return {error:t('lx_e_apagado'),apagar:k};
       throw new Error('http '+r.status);}
     if(!r.body)throw new Error('sin cuerpo');
@@ -24517,7 +24529,7 @@ async function lxEnviar(texto){const me=LX;texto=(''+(texto||'')).trim().slice(0
       if(!Array.isArray(o.content)){falla(t('lx_e_gen'));break;}
       me.msgs.push({role:'assistant',content:o.content});
       if(o.stop_reason==='tool_use'){const U=o.content.filter(c=>c&&c.type==='tool_use');if(!U.length){falla(t('lx_e_gen'));break;}
-        bur.nota=lxFrase(U);lxPinta();const R=[];for(const u of U){const x=await lxConsulta(u);if(x.fuente&&bur.fuente.indexOf(x.fuente)<0)bur.fuente.push(x.fuente);delete x.fuente;if(x.graf)bur.graf.push(x.graf);delete x.graf;R.push(x);}
+        bur.nota=lxFrase(U);lxPinta();const R=[];for(const u of U){const x=await lxConsulta(u,o.resultados);if(x.fuente&&bur.fuente.indexOf(x.fuente)<0)bur.fuente.push(x.fuente);delete x.fuente;if(x.graf)bur.graf.push(x.graf);delete x.graf;R.push(x);}
         if(LX!==me)return;me.msgs.push({role:'user',content:R});bur.nota='';bur.txt='';/* lo dicho antes de consultar era un anuncio: la respuesta empieza limpia */lxPinta();continue;}
       bur.espera=false;bur.listo=true;
       if(o.stop_reason==='refusal'){bur.err=true;bur.txt=(bur.txt?bur.txt+'\n\n':'')+t('lx_e_no');}
@@ -24659,7 +24671,7 @@ document.addEventListener('keydown',e=>{try{const el=e.target;if(!el||el.id!=='l
   .lxa-pie{font-size:12px;color:var(--muted);line-height:1.45;margin:12px 4px 0}`;
   document.head.appendChild(css);
   Object.assign(I18N.es,{lx_sub:'Asistente de tu negocio',lx_hola:'Hola, soy LAX',lx_hola2:'Relájate: yo reviso los números. Pregúntame por tu negocio o por cómo usar RELAX.',lx_listo:'¡Listo!',lx_pensando:'Pensando…',lx_escribiendo:'Escribiendo…',
-    lx_c_ventas_resumen:'Abriendo tus ventas…',lx_c_productos_vendidos:'Revisando tus productos…',lx_c_inventario:'Mirando tu inventario…',lx_c_por_cobrar:'Revisando quién te debe…',lx_c_clientes_top:'Buscando tus mejores clientes…',lx_c_compras_y_gastos:'Sumando compras y gastos…',lx_l1:'DE TU NEGOCIO',lx_l2:'DE LA APP',
+    lx_c_ventas_resumen:'Abriendo tus ventas…',lx_c_productos_vendidos:'Revisando tus productos…',lx_c_inventario:'Mirando tu inventario…',lx_c_por_cobrar:'Revisando quién te debe…',lx_c_clientes_top:'Buscando tus mejores clientes…',lx_c_compras_y_gastos:'Sumando compras y gastos…',lx_c_ventas_por_vendedor:'Revisando a tus vendedores…',lx_c_mermas:'Revisando tus mermas…',lx_c_cierre_de_caja:'Abriendo tu cierre de caja…',lx_c_ventas_por_ruta:'Revisando tus rutas…',lx_l1:'DE TU NEGOCIO',lx_l2:'DE LA APP',
     lx_s1:'¿Cuánto vendí esta semana?',lx_s2:'¿Qué productos me dejan más ganancia este mes?',lx_s3:'¿Qué se me está acabando?',lx_s4:'¿Quién me debe más?',lx_s5:'¿Cómo registro un abono?',
     lx_ph:'Escribe tu pregunta…',lx_av:'LAX solo consulta: no cambia ventas, precios ni inventario.',lx_src:'Calculado con',lx_consultando:'Consultando tus datos…',lx_prueba:'prueba',
     lx_g_dia:'Ventas por día',lx_g_mes:'Ventas por mes',lx_g_cmp:'Comparación de ventas',lx_g_debe:'Saldo por cliente',lx_g_cli:'Ventas por cliente',lx_g_cantidad:'Unidades vendidas',lx_g_ingreso:'Ingreso por producto',lx_g_ganancia:'Ganancia por producto',
@@ -24668,10 +24680,10 @@ document.addEventListener('keydown',e=>{try{const el=e.target;if(!el||el.id!=='l
     lxa_tit:'Tiendas con LAX',lxa_res:'{n} de {t} tiendas con LAX encendido',lxa_hoy:'{n} de {t} llamadas hoy',lxa_sw:'LAX en {s}',lxa_ok_on:'LAX encendido en {s}',lxa_ok_off:'LAX apagado en {s}',
     lxa_pie:'Solo el dueño de cada tienda ve LAX; sus vendedores no. El cambio le aparece en unos 10 minutos, o al volver a abrir la app. El uso de todas las tiendas se cobra a la cuenta de RELAX.',
     lxa_e_no:'Esta cuenta no puede administrar LAX.',lxa_e_gen:'No se pudo. Intenta de nuevo.',lxa_e_red:'No hay internet.',lxa_cerrar:'Cerrar',
-    lx_e_tope:'Llegaste al límite de preguntas de hoy. Mañana puedes seguir preguntando.',lx_e_sesion:'Tu sesión se venció. Cierra LAX, entra de nuevo a tu cuenta y vuelve a preguntar.',lx_e_apagado:'LAX no está disponible para esta tienda.',
+    lx_e_tope:'Llegaste al límite de preguntas de hoy. Mañana puedes seguir preguntando.',lx_e_tope_mes:'Llegaste al límite de preguntas de este mes. El próximo mes puedes seguir preguntando.',lx_e_sesion:'Tu sesión se venció. Cierra LAX, entra de nuevo a tu cuenta y vuelve a preguntar.',lx_e_apagado:'LAX no está disponible para esta tienda.',
     lx_e_largo:'(La respuesta quedó cortada por ser muy larga. Pídemela por partes.)',lx_e_vueltas:'Esta pregunta me pidió demasiadas consultas. Hazla más concreta.'});
   Object.assign(I18N.en,{lx_sub:'Your business assistant',lx_hola:'Hi, I am LAX',lx_hola2:'Relax: I will check the numbers. Ask me about your business or how to use RELAX.',lx_listo:'Done!',lx_pensando:'Thinking…',lx_escribiendo:'Writing…',
-    lx_c_ventas_resumen:'Opening your sales…',lx_c_productos_vendidos:'Checking your products…',lx_c_inventario:'Looking at your stock…',lx_c_por_cobrar:'Checking who owes you…',lx_c_clientes_top:'Finding your best customers…',lx_c_compras_y_gastos:'Adding up purchases and expenses…',lx_l1:'YOUR BUSINESS',lx_l2:'THE APP',
+    lx_c_ventas_resumen:'Opening your sales…',lx_c_productos_vendidos:'Checking your products…',lx_c_inventario:'Looking at your stock…',lx_c_por_cobrar:'Checking who owes you…',lx_c_clientes_top:'Finding your best customers…',lx_c_compras_y_gastos:'Adding up purchases and expenses…',lx_c_ventas_por_vendedor:'Checking your sellers…',lx_c_mermas:'Checking your losses…',lx_c_cierre_de_caja:'Opening your cash closing…',lx_c_ventas_por_ruta:'Checking your routes…',lx_l1:'YOUR BUSINESS',lx_l2:'THE APP',
     lx_s1:'How much did I sell this week?',lx_s2:'Which products earn me the most this month?',lx_s3:'What is running out?',lx_s4:'Who owes me the most?',lx_s5:'How do I record a payment on account?',
     lx_ph:'Type your question…',lx_av:'LAX only reads: it does not change sales, prices or stock.',lx_src:'Calculated with',lx_consultando:'Checking your data…',lx_prueba:'trial',
     lx_g_dia:'Sales by day',lx_g_mes:'Sales by month',lx_g_cmp:'Sales comparison',lx_g_debe:'Balance by customer',lx_g_cli:'Sales by customer',lx_g_cantidad:'Units sold',lx_g_ingreso:'Revenue by product',lx_g_ganancia:'Profit by product',
@@ -24680,7 +24692,7 @@ document.addEventListener('keydown',e=>{try{const el=e.target;if(!el||el.id!=='l
     lxa_tit:'Stores with LAX',lxa_res:'{n} of {t} stores with LAX on',lxa_hoy:'{n} of {t} calls today',lxa_sw:'LAX in {s}',lxa_ok_on:'LAX turned on in {s}',lxa_ok_off:'LAX turned off in {s}',
     lxa_pie:'Only the owner of each store sees LAX; sellers do not. The change shows up in about 10 minutes, or when the app is reopened. Usage from all stores is billed to the RELAX account.',
     lxa_e_no:'This account cannot manage LAX.',lxa_e_gen:'It did not work. Try again.',lxa_e_red:'No internet.',lxa_cerrar:'Close',
-    lx_e_tope:'You reached today\'s question limit. You can keep asking tomorrow.',lx_e_sesion:'Your session expired. Close LAX, sign in again and ask again.',lx_e_apagado:'LAX is not available for this store.',
+    lx_e_tope:'You reached today\'s question limit. You can keep asking tomorrow.',lx_e_tope_mes:'You reached the question limit for this month. You can keep asking next month.',lx_e_sesion:'Your session expired. Close LAX, sign in again and ask again.',lx_e_apagado:'LAX is not available for this store.',
     lx_e_largo:'(The answer was cut off for being too long. Ask me in parts.)',lx_e_vueltas:'This question needed too many lookups. Make it more specific.'});
   const host=document.getElementById('device');
   if(host&&!document.getElementById('lxdlg'))host.insertAdjacentHTML('beforeend','<div class="sheetdlg" id="lxdlg" role="dialog" aria-modal="true"><div id="lxCard">'+

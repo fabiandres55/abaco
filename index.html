@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261201154828';
+const APP_VERSION='20261201233528';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -24704,4 +24704,127 @@ document.addEventListener('keydown',e=>{try{const el=e.target;if(!el||el.id!=='l
     '<div class="lx-bar"><button type="button" class="lx-x" data-lx="adm-cerrar" aria-label="'+exEsc(t('lxa_cerrar'))+'">'+svg('<path d="M15 5l-7 7 7 7"/>')+'</button>'+lxLogo()+'<div><div class="lx-nm" style="letter-spacing:0">'+exEsc(t('lxa_tit'))+'</div></div></div><div id="lxaBody"></div></div></div>');
   try{if(typeof BACK_CLOSE!=='undefined'&&BACK_CLOSE){BACK_CLOSE.lxdlg=()=>lxCerrar();BACK_CLOSE.lxadm=()=>lxAdmCerrar();}}catch(_){}
 }catch(e){console.error('mods293 arranque',e);}})();
+
+/* ==== mods295 (2026-11-30): PARTE A · EL DUEÑO PASA A MODO VENDEDOR CON UN TOQUE ====
+   Pedido de Fabio (documento «Cuatro integraciones» del 30-nov, Parte A; «Autorizo» al plan con las tres recomendaciones).
+   El dueño de una tienda escoge en la barra superior «Modo: Dueño / Vendedor TAT / Vendedor de vitrina / Vendedor e-commerce» y la app se le
+   muestra tal como a un vendedor de ese perfil: mismos menús, pantallas y flujos, sin costos, ganancias, ajustes de la tienda ni reportes.
+   ES UNA FORMA DE VER LA APP, NO UN CAMBIO DE CUENTA:
+   · la cuenta, la sesión y el perfil guardado siguen siendo los del dueño (abanico.profile no cambia; el servidor lo sigue viendo como dueño);
+   · el modo vive solo en este dispositivo (abanico.vmodo = {s: tienda, t: perfil}); los otros equipos del dueño no cambian;
+   · todo lo que la app pregunta con isSeller()/myTipo()/isTat() responde «vendedor de ese perfil» mientras el modo está puesto. Para eso el
+     perfil en memoria lleva un «seller» que NO se guarda ni se sincroniza (propiedad no enumerable): {id:'DM'+tienda, name, tipo, vm:1};
+   · lo que es de la CUENTA sigue como dueño: la revisión que saca al vendedor quitado, la membresía, el nombre y el ícono de la app instalada,
+     el aviso al cerrar sesión y el bloqueo por caja cerrada (al dueño el cierre de caja no lo bloquea).
+   CÓMO QUEDA FIRMADO: el servidor (relax_sale_confirm) quita «vend/vendN» de toda venta que no venga de una cuenta de vendedor («nadie firma
+   por otro»), así que la venta hecha en modo vendedor NO usa esos campos: lleva un dato opcional nuevo, vm:{id,n,t} (quién y con qué perfil),
+   que el servidor deja pasar tal cual. Las ventas ya guardadas no cambian. La etiqueta en recibos, historial y avisos es «NOMBRE · TAT».
+   Las cotizaciones en modo TAT usan lo de siempre (q.tat) y quedan «Por aprobar»; al aprobarlas (el dueño, en modo Dueño) la venta lleva vm.
+   Nombre con que firma: lo escribe el dueño la primera vez, queda en este dispositivo (abanico.vmn).
+   Venta a medias: antes de cambiar de modo la app pregunta; si se acepta, esa venta se descarta (no se cambia a escondidas).
+   Sin base de datos y sin cambios en el servidor. Volver atrás: localStorage abanico.vm=0 (la app queda como antes de este bloque). */
+function vmOn(){try{return localStorage.getItem('abanico.vm')!=='0';}catch(_){return true;}}
+let VM_RAW=0,VM_C,VM_N;   /* VM_RAW>0: se pregunta por el rol REAL de la cuenta · VM_C: el modo guardado en este dispositivo · VM_N: los nombres */
+function vmRaw(fn){return function(){VM_RAW++;try{return fn.apply(this,arguments);}finally{VM_RAW--;}};}
+function vmLoad(){if(VM_C!==undefined)return VM_C;let o=null;try{o=JSON.parse(localStorage.getItem('abanico.vmodo')||'null');}catch(_){o=null;}VM_C=(o&&typeof o==='object'&&PERF[o.t])?o:null;return VM_C;}
+function vmOwner(){const p=state.profile;return !!(p&&p.kind==='tienda'&&p.role!=='seller'&&p.id!=null&&!window.__CATADM);}
+function vmTipo(){if(VM_RAW>0||!vmOn()||!vmOwner())return null;const o=vmLoad();return o&&''+o.s===''+state.profile.id?o.t:null;}
+function vmKey(){return (''+((state.profile&&state.profile.id)||'')).replace(/[^0-9A-Za-z]/g,'').slice(0,24);}
+function vmId(){return 'DM'+vmKey();}
+function vmIsId(v){return typeof v==='string'&&v.length>2&&v.slice(0,2)==='DM';}
+function vmPerf(k){return PERF[k]?PERF[k].n:'';}
+function vmLbl(m){return (''+((m&&m.n)||'')).trim()+' · '+vmPerf(m&&m.t);}
+function vmNames(){if(VM_N!==undefined)return VM_N;let o=null;try{o=JSON.parse(localStorage.getItem('abanico.vmn')||'null');}catch(_){o=null;}VM_N=(o&&typeof o==='object')?o:{};return VM_N;}
+function vmName(){return (''+(vmNames()[vmKey()]||'')).trim();}
+function vmNameSet(n){const o=Object.assign({},vmNames());o[vmKey()]=n;VM_N=o;try{localStorage.setItem('abanico.vmn',JSON.stringify(o));}catch(_){}}
+/* el «seller» del perfil en memoria: no enumerable, así que ni saveProfile (JSON) ni una copia {...perfil} lo llevan */
+function vmLay(k){const p=state.profile;if(!p)return;const cur=Object.getOwnPropertyDescriptor(p,'seller'),v=cur&&cur.value;
+  if(k){const n=vmName();if(!v||!v.vm||v.tipo!==k||v.name!==n||v.id!==vmId())Object.defineProperty(p,'seller',{value:{id:vmId(),name:n,tipo:k,vm:1},enumerable:false,configurable:true,writable:true});}
+  else if(v&&v.vm)delete p.seller;}
+{const _f=isSeller;isSeller=function(){if(_f.apply(this,arguments))return true;if(VM_RAW>0)return false;const k=vmTipo();try{vmLay(k);}catch(_){}return !!k;};}
+/* ---- lo que es de la CUENTA sigue como dueño ---- */
+pfBrand=vmRaw(pfBrand);pfChip=vmRaw(pfChip);sbAddMember=vmRaw(sbAddMember);doLogout=vmRaw(doLogout);
+cjBlocked=vmRaw(cjBlocked);cjWatch=vmRaw(cjWatch);cjBanner=vmRaw(cjBanner);   /* el cierre de caja no bloquea al dueño */
+{const _f=sellerCheck;sellerCheck=function(){if(vmTipo())return Promise.resolve();return _f.apply(this,arguments);};}
+{const _f=sellerPrnOk;sellerPrnOk=function(){if(vmTipo())return true;return _f.apply(this,arguments);};}   /* la impresora es la suya */
+/* ---- la firma: vm en vez de vend/vendN (ver arriba) ---- */
+{const _f=sellerSign;sellerSign=function(){const r=_f.apply(this,arguments);
+  try{if(r&&vmIsId(r.vend))return {vm:{id:r.vend,n:(''+(r.vendN||'')).trim().slice(0,40),t:QT_SIGN?'tat':(vmTipo()||'vitrina')}};}catch(e){try{console.error('mods295 firma',e);}catch(_){}}
+  return r;};}
+{const _f=sellerMine;sellerMine=function(s){if(vmTipo())return !!s&&!!s.vm&&s.vm.id===vmId();return _f.apply(this,arguments);};}
+{const _f=saleVendLbl;saleVendLbl=function(s){try{if(s&&s.vm&&s.vm.n)return vmLbl(s.vm);}catch(_){}return _f.apply(this,arguments);};}
+/* el resumen por vendedor (Mi caja) busca por «vend»: para el dueño en modo vendedor se le presentan sus ventas vm con ese campo, solo durante el cálculo */
+{const _f=vdSummary;vdSummary=function(vid){if(!vmIsId(vid))return _f.apply(this,arguments);const S0=state.sales;
+  try{state.sales=(S0||[]).map(s=>s&&s.vm&&s.vm.id===vid&&s.vend==null?Object.assign({},s,{vend:vid}):s);return _f.apply(this,arguments);}finally{state.sales=S0;}};}
+/* el detalle de la venta muestra «Vendedor» si la venta trae vendN: se le pone uno que no se guarda (no enumerable) */
+{const _f=openSaleDet;openSaleDet=function(id){try{const s=(state.sales||[]).find(x=>x&&''+x.id===''+id);
+    if(s&&s.vm&&s.vm.n&&!s.vendN)Object.defineProperty(s,'vendN',{value:vmLbl(s.vm),enumerable:false,configurable:true,writable:true});}catch(_){}
+  return _f.apply(this,arguments);};}
+/* ---------------- el botón, el indicador y el cambio de modo ---------------- */
+function vmCan(){return vmOn()&&vmOwner();}
+function vmSync(){try{const can=vmCan(),k=can?vmTipo():null,lbl=ti('vm_btn',{m:k?vmPerf(k):t('vm_owner')});
+    ['vmBtn','vmDBtn'].forEach(id=>{const b=document.getElementById(id);if(!b)return;if(b.hidden!==!can)b.hidden=!can;if(b.textContent!==lbl)b.textContent=lbl;});
+    document.body.classList.toggle('vm-on',!!k);
+    const tx=document.querySelector('#vmBar .vm-tx'),w=k?ti('vm_in',{p:vmPerf(k)}):'';if(tx&&tx.textContent!==w)tx.textContent=w;
+    const bk=document.querySelector('#vmBar .vm-bk'),wb=t('vm_back');if(bk&&bk.textContent!==wb)bk.textContent=wb;
+  }catch(e){try{console.error('mods295 pintar',e);}catch(_){}}}
+let VM_BUSY=false;
+async function vmSet(k){if(VM_BUSY)return;VM_BUSY=true;try{
+    if(!vmCan())return;const cur=vmTipo();k=PERF[k]?k:null;if(k===cur)return;
+    if(state.editSale||state.quoteMode||state.poMode){await appAlert(t('vm_busy_edit'));return;}
+    if(saleHas()){if(!await appConfirm(t('vm_sale_q')))return;saleClearCart();try{saveCartDraft();}catch(_){}}
+    if(k&&!vmName()){const n=await appPrompt(t('vm_name_q'),'');if(n==null)return;const s=(''+n).trim().slice(0,40);if(!s){toast(t('vm_name_need'));return;}vmNameSet(s);}
+    if(!vmCan())return;
+    VM_C=k?{s:''+state.profile.id,t:k}:null;try{if(k)localStorage.setItem('abanico.vmodo',JSON.stringify(VM_C));else localStorage.removeItem('abanico.vmodo');}catch(_){}
+    try{vmLay(vmTipo());}catch(_){}
+    state.q='';state.screen=k==='tat'?'quotes':'nueva';try{drawer(false);}catch(_){}
+    try{renderDrawer();}catch(_){}render();vmSync();
+    toast(k?ti('vm_now',{p:vmPerf(k)}):t('vm_now_own'));
+  }catch(e){try{console.error('mods295 cambiar',e);}catch(_){}}finally{VM_BUSY=false;}}
+async function vmMenu(){try{if(!vmCan()||VM_BUSY)return;
+    if(typeof topLayer==='function'&&topLayer()){toast(t('vm_busy_win'));return;}
+    const K=['tat','vitrina','online',null],cur=vmTipo();
+    const L=[t('vm_o_tat'),t('vm_o_vit'),t('vm_o_onl'),t('vm_owner')].map((x,i)=>(K[i]===cur?'✓ ':'')+x);
+    const i=await appMenu(t('vm_pick'),L);if(typeof i!=='number'||i<0||i>=K.length)return;
+    return vmSet(K[i]);}catch(e){try{console.error('mods295 menú',e);}catch(_){}}}
+async function vmBack(){try{if(!vmTipo()||VM_BUSY)return;if(typeof topLayer==='function'&&topLayer()){toast(t('vm_busy_win'));return;}return vmSet(null);}catch(_){}}
+{const _f=render;render=function(){const x=_f.apply(this,arguments);vmSync();return x;};}
+{const _f=renderDrawer;renderDrawer=function(){const x=_f.apply(this,arguments);vmSync();return x;};}
+(function(){try{
+  const css=document.createElement('style');css.id='vmStyle';
+  css.textContent=':root{--vmh:calc(28px + env(safe-area-inset-top,0px))}'+
+    '.vm-btn{flex:none;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 12.5px var(--ui);color:#fff;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.65);border-radius:999px;padding:4px 10px;margin-right:2px;cursor:pointer;min-height:28px}'+
+    '.vm-btn[hidden],.vm-dbtn[hidden]{display:none}'+
+    '.vm-dbtn{display:inline-block;margin-top:6px;font:700 12.5px var(--ui);color:inherit;background:transparent;border:1px solid currentColor;border-radius:999px;padding:4px 12px;cursor:pointer;min-height:28px}'+
+    '#vmBar{display:none;position:fixed;top:0;left:0;right:0;z-index:90;height:var(--vmh);padding:env(safe-area-inset-top,0px) 10px 0;box-sizing:border-box;background:#b45309;color:#fff;align-items:center;justify-content:center;gap:10px;font:700 12.5px var(--ui)}'+
+    '#vmBar .vm-tx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'+
+    '#vmBar .vm-bk{flex:none;font:700 12px var(--ui);color:#b45309;background:#fff;border:0;border-radius:999px;padding:3px 10px;cursor:pointer;min-height:22px}'+
+    'body.vm-on #vmBar{display:flex}'+
+    'body.vm-on .device{margin-top:var(--vmh);height:calc(100vh - var(--vmh));height:calc(100dvh - var(--vmh));max-height:calc(100vh - var(--vmh));max-height:calc(100dvh - var(--vmh))}'+
+    'body.vm-on .device>.appbar{padding-top:0;height:56px}'+
+    'body.vm-on #pdfviewdlg{top:var(--vmh)}'+
+    '@media print{#vmBar{display:none!important}}';
+  document.head.appendChild(css);
+  Object.assign(I18N.es,{vm_btn:'Modo: {m}',vm_owner:'Dueño',vm_in:'Estás en modo Vendedor {p}',vm_back:'Volver a Dueño',vm_pick:'¿En qué modo quieres usar la app?',
+    vm_o_tat:'Vendedor TAT',vm_o_vit:'Vendedor de vitrina',vm_o_onl:'Vendedor e-commerce',
+    vm_busy_edit:'Termina o cancela lo que estás editando antes de cambiar de modo.',vm_busy_win:'Cierra la ventana abierta antes de cambiar de modo',
+    vm_sale_q:'Tienes una venta a medias. Si cambias de modo, esa venta se descarta. ¿Cambiar de modo?',
+    vm_name_q:'¿Con qué nombre quedan tus ventas y cotizaciones en modo vendedor? Se pide una sola vez en este dispositivo.',vm_name_need:'Escribe tu nombre para usar el modo vendedor',
+    vm_now:'Ahora estás en modo Vendedor {p}',vm_now_own:'Volviste a modo Dueño'});
+  Object.assign(I18N.en,{vm_btn:'Mode: {m}',vm_owner:'Owner',vm_in:'You are in Seller mode: {p}',vm_back:'Back to Owner',vm_pick:'Which mode do you want to use the app in?',
+    vm_o_tat:'TAT seller',vm_o_vit:'Counter seller',vm_o_onl:'E-commerce seller',
+    vm_busy_edit:'Finish or cancel what you are editing before changing mode.',vm_busy_win:'Close the open window before changing mode',
+    vm_sale_q:'You have a sale in progress. If you change mode, that sale is discarded. Change mode?',
+    vm_name_q:'Which name should your sales and quotes carry in seller mode? Asked only once on this device.',vm_name_need:'Type your name to use seller mode',
+    vm_now:'You are now in Seller mode: {p}',vm_now_own:'You are back in Owner mode'});
+  const bp=document.getElementById('barPerf');
+  if(bp&&!document.getElementById('vmBtn'))bp.insertAdjacentHTML('afterend','<button type="button" class="vm-btn" id="vmBtn" data-vm="menu" hidden></button>');
+  const dp=document.getElementById('drawerPerf');
+  if(dp&&!document.getElementById('vmDBtn'))dp.insertAdjacentHTML('afterend','<button type="button" class="vm-dbtn" id="vmDBtn" data-vm="menu" hidden></button>');
+  if(!document.getElementById('vmBar'))document.body.insertAdjacentHTML('beforeend','<div id="vmBar" role="status"><span class="vm-tx"></span><button type="button" class="vm-bk" data-vm="back"></button></div>');
+  document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-vm]');if(!el)return;e.preventDefault();e.stopPropagation();
+    if(el.dataset.vm==='menu')vmMenu();else if(el.dataset.vm==='back')vmBack();},true);
+  window.addEventListener('storage',e=>{try{if(e&&(e.key==='abanico.vmodo'||e.key==='abanico.vmn'||e.key==='abanico.vm')){VM_C=undefined;VM_N=undefined;if(state.profile){try{renderDrawer();}catch(_){}render();}}}catch(_){}});
+  vmSync();
+}catch(e){console.error('mods295 arranque',e);}})();
 </script>

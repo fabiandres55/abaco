@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261201233528';
+const APP_VERSION='20261202124548';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -24827,4 +24827,175 @@ async function vmBack(){try{if(!vmTipo()||VM_BUSY)return;if(typeof topLayer==='f
   window.addEventListener('storage',e=>{try{if(e&&(e.key==='abanico.vmodo'||e.key==='abanico.vmn'||e.key==='abanico.vm')){VM_C=undefined;VM_N=undefined;if(state.profile){try{renderDrawer();}catch(_){}render();}}}catch(_){}});
   vmSync();
 }catch(e){console.error('mods295 arranque',e);}})();
+
+/* ==== mods296 (2026-12-02): PARTE B · EL ADMINISTRADOR DECIDE QUÉ DATOS DEL CLIENTE PUEDE EDITAR CADA VENDEDOR ====
+   Pedido de Fabio (documento «Cuatro integraciones» del 30-nov, Parte B; «Autorizo» al plan el 2-dic).
+   · VENDEDORES (dueño): en la tarjeta de cada vendedor, «Puede editar de los clientes», con un interruptor por dato: Dirección, Barrio,
+     Localidad o ruta, Teléfono, Ubicación (GPS), Foto de la fachada, Nombre del negocio y Etiqueta. Todos apagados al empezar.
+     Se guardan en el registro del vendedor (documento 'sellers'), campo opcional cli = {address:true, hood:true, …}.
+   · VENDEDOR: con al menos un permiso ve «Editar datos» en la ventana de información del cliente (ⓘ) y en «Mi ruta». Abre una ventana
+     propia con lo permitido editable y lo demás en lectura. No elimina clientes ni cambia el nombre.
+   · FOTO DE LA FACHADA: una por cliente, de la cámara o la galería, reducida antes de subir (máx. 1280 px, JPEG). NO va dentro del cliente:
+     va en su propia fila, clave 'cimg:<id del cliente>' (igual que 'img:<clave>' de los productos); el cliente solo lleva la marca fph
+     (cuándo se puso). Se ve en la ficha (dueño) y en ⓘ; al tocarla se abre en grande (el visor de mods289).
+   · HISTORIAL: lo escribe el SERVIDOR (cambios/mods296/sql/clientes_permisos.sql) con cada cambio hecho por un vendedor; el dueño lo ve en la
+     ficha del cliente. El servidor también deja como estaba lo que un vendedor mande sin permiso, por cualquier vía.
+   · El dueño en modo vendedor (mods295) queda como un vendedor con todo apagado: ve, no edita.
+   Volver atrás (solo la pantalla): localStorage abanico.kq=0. */
+function kqOn(){try{return localStorage.getItem('abanico.kq')!=='0';}catch(_){return true;}}
+const KQ_F=[['address','kq_f_address'],['hood','kq_f_hood'],['route','kq_f_route'],['phone','kq_f_phone'],['loc','kq_f_loc'],['fph','kq_f_fph'],['biz','kq_f_biz'],['tag','kq_f_tag']];
+const KQ_CAM='<path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13.5" r="3.5"/>';
+const KQ_IMG={};let KQ_ED=null,KQ_FL=false;
+/* permisos de quien usa la app COMO VENDEDOR: null = no es vendedor (el dueño, en modo Dueño); {} = nada permitido */
+function kqMine(){if(!isSeller())return null;if(typeof vmTipo==='function'&&vmTipo())return {};
+  const v=state.profile&&state.profile.seller;const r=v?sellersLive().find(x=>x.id===v.id):null;return (r&&r.cli&&typeof r.cli==='object')?r.cli:{};}
+function kqCan(f){const m=kqMine();return !!(m&&m[f]===true);}
+function kqAny(){const m=kqMine();return !!m&&KQ_F.some(x=>m[x[0]]===true);}
+/* ---- VENDEDORES: los interruptores en la tarjeta de cada vendedor ---- */
+function kqVend(){try{if(!kqOn()||state.screen!=='vendedores'||isSeller())return;
+  document.querySelectorAll('#body [data-act^="vendprn:"]').forEach(row=>{const vid=row.getAttribute('data-act').slice(8),card=row.closest('.empcard');if(!card||card.querySelector('.kq-box'))return;
+    const v=sellersLive().find(x=>x.id===vid);if(!v)return;const c=(v.cli&&typeof v.cli==='object')?v.cli:{};
+    row.insertAdjacentHTML('afterend','<div class="kq-box"><div class="kq-h">'+exEsc(t('kq_title'))+'</div><div class="kq-g">'+KQ_F.map(x=>'<div class="cfg-row kq-row" data-kq="perm:'+exEsc(vid)+':'+x[0]+'"><span class="cfg-cb '+(c[x[0]]===true?'on':'')+'">'+(c[x[0]]===true?svg('<path d="M5 12l5 5L20 7"/>'):'')+'</span><span>'+exEsc(t(x[1]))+'</span></div>').join('')+'</div></div>');});
+  }catch(e){try{console.error('mods296 vendedores',e);}catch(_){}}}
+function kqToggle(vid,f){if(isSeller()||!KQ_F.some(x=>x[0]===f))return;const v=sellersLive().find(x=>x.id===vid);if(!v)return;
+  const c=Object.assign({},(v.cli&&typeof v.cli==='object')?v.cli:{});if(c[f]===true)delete c[f];else c[f]=true;
+  if(Object.keys(c).length)v.cli=c;else delete v.cli;persist();render();}
+/* ---- la foto: caché de este equipo, subida y bajada ---- */
+function kqKey(cid){return 'cimg:'+currentDataId()+':'+cid;}
+async function kqImgGet(c){if(!c||!c.fph)return null;const m=KQ_IMG[c.id];if(m&&m.t===c.fph)return m.b;
+  let k=null;try{k=await idbKvGet(kqKey(c.id));}catch(_){}
+  if(k&&k.b&&k.t===c.fph){KQ_IMG[c.id]=k;return k.b;}
+  try{const sb=await sbInit(),id=currentDataId();if(sb&&id){const r=await sb.from('store_docs').select('doc_key,data').eq('store_id',id).in('doc_key',['cimg:'+c.id]);
+      const row=r&&!r.error&&(r.data||[])[0],b=row&&row.data&&row.data.b;if(b){const o={b,t:c.fph};KQ_IMG[c.id]=o;try{idbKvPut(kqKey(c.id),o);}catch(_){}return b;}}}catch(_){}
+  return (k&&k.b)||(m&&m.b)||null;}   /* sin conexión: la última que tenga este equipo */
+function kqPendGet(){try{const o=JSON.parse(localStorage.getItem('abanico.kq.pend')||'{}');return (o&&typeof o==='object')?o:{};}catch(_){return {};}}
+function kqPendSet(o){try{localStorage.setItem('abanico.kq.pend',JSON.stringify(o));}catch(_){}}
+async function kqImgPut(cid,b,t0){const id=currentDataId();if(!id)return;const o={b,t:t0};KQ_IMG[cid]=o;try{await idbKvPut(kqKey(cid),o);}catch(_){}
+  const p=kqPendGet();(p[id]||(p[id]={}))[cid]=t0;kqPendSet(p);kqFlush();}
+/* sube lo pendiente (al guardar, al volver la conexión y al abrir la app) */
+async function kqFlush(){if(KQ_FL)return;KQ_FL=true;try{const id=currentDataId();if(!id)return;const mine=Object.assign({},kqPendGet()[id]||{});const ids=Object.keys(mine);if(!ids.length)return;
+    const sb=await sbInit();if(!sb)return;const by=(state.profile&&state.profile.role==='seller'&&state.profile.seller&&state.profile.seller.id)||'';const hechas=[];
+    for(const cid of ids){let o=KQ_IMG[cid];if(!o||o.t!==mine[cid]){try{o=await idbKvGet('cimg:'+id+':'+cid);}catch(_){o=null;}}
+      if(!o||!o.b){hechas.push(cid);continue;}
+      const r=await sb.from('store_docs').upsert([{store_id:id,doc_key:'cimg:'+cid,data:{b:o.b,at:new Date().toISOString(),by},updated_at:new Date().toISOString()}],{onConflict:'store_id,doc_key'});
+      if(r&&!r.error)hechas.push(cid);else break;}
+    const q=kqPendGet(),now=Object.assign({},q[id]||{});hechas.forEach(cid=>{if(now[cid]===mine[cid])delete now[cid];});
+    if(Object.keys(now).length)q[id]=now;else delete q[id];kqPendSet(q);}catch(_){}finally{KQ_FL=false;}}
+function kqShrink(file){return new Promise((res,rej)=>{let u='';try{u=URL.createObjectURL(file);const im=new Image();
+    im.onload=()=>{try{const M=1280;let w=im.naturalWidth,h=im.naturalHeight;if(!w||!h)throw new Error('img');const k=Math.min(1,M/Math.max(w,h));w=Math.max(1,Math.round(w*k));h=Math.max(1,Math.round(h*k));
+        const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);
+        const b=c.toDataURL('image/jpeg',0.72);try{URL.revokeObjectURL(u);}catch(_){}res({b,w,h});}catch(e){rej(e);}};
+    im.onerror=()=>{try{URL.revokeObjectURL(u);}catch(_){}rej(new Error('img'));};im.src=u;}catch(e){rej(e);}});}
+/* dibuja la foto (o «Sin foto») en una caja; al tocarla se abre en grande */
+function kqPhDraw(elId,c,b0){const el=document.getElementById(elId);if(!el)return;
+  const put=b=>{const e=document.getElementById(elId);if(!e)return;e.innerHTML=b?'<img class="kq-ph" alt="" data-kq="ver:'+exEsc(c.id)+'" src="'+exEsc(b)+'">':'<span class="kq-nph">'+exEsc(t('kq_ph_none'))+'</span>';};
+  if(b0){put(b0);return;}if(!c||!c.fph){put(null);return;}el.innerHTML='<span class="kq-nph">'+exEsc(t('kq_hist_wait'))+'</span>';
+  kqImgGet(c).then(put).catch(()=>put(null));}
+function kqView(cid){const c=cliById(cid);if(!c)return;const e=KQ_ED&&KQ_ED.id===cid&&KQ_ED.ph;if(e){ixOpen(e);return;}kqImgGet(c).then(b=>{if(b)ixOpen(b);}).catch(()=>{});}
+/* ---- VENDEDOR: la ventana «Editar datos del cliente» ---- */
+function kqDlg(){let d=document.getElementById('kqdlg');if(d)return d;const host=document.getElementById('device')||document.body;
+  host.insertAdjacentHTML('beforeend','<div class="sheetdlg" id="kqdlg" role="dialog" aria-modal="true"><div id="kqBody"></div></div>');d=document.getElementById('kqdlg');
+  try{BACK_CLOSE.kqdlg=kqClose;}catch(_){}return d;}
+function kqClose(){const d=document.getElementById('kqdlg');if(d)d.classList.remove('on');KQ_ED=null;try{navSync();}catch(_){}}
+function kqOpen(cid){try{if(!kqOn()||!kqAny())return;const c=cliById(cid);if(!c)return;try{ifcClose();}catch(_){}
+    KQ_ED={id:cid,loc:null,ph:null};const d=kqDlg(),b=document.getElementById('kqBody');const val=v=>(''+(v==null?'':v)).replace(/"/g,'&quot;');
+    const ro=(k,v)=>'<div class="ifc-f kq-ro"><span>'+exEsc(t(k))+'</span><b'+((''+(v||'')).trim()?'':' class="ifc-sd"')+'>'+exEsc((''+(v||'')).trim()||t('ifc_sd'))+'</b></div>';
+    const locTx=l=>(l&&isFinite(+l.lat)&&isFinite(+l.lng))?t('kq_loc_has'):t('kq_loc_none');
+    const fld=f=>{const k=(KQ_F.find(x=>x[0]===f)||[])[1];
+      if(f==='loc')return kqCan(f)?'<div class="fld"><span class="fl">'+exEsc(t(k))+'</span><div class="kq-lr"><span id="kqLocTx">'+exEsc(locTx(c.loc))+'</span><button type="button" class="btn ghost kq-sb" data-kq="loc">'+exEsc(t('kq_loc_btn'))+'</button></div></div>':ro(k,locTx(c.loc));
+      if(f==='fph')return '<div class="fld"><span class="fl">'+exEsc(t(k))+'</span><div class="kq-phw" id="kqEdPh"></div>'+(kqCan(f)?'<label class="btn ghost kq-phb">'+svg(KQ_CAM)+'<span>'+exEsc(t(c.fph?'kq_ph_chg':'kq_ph_add'))+'</span><input type="file" accept="image/*" id="kqFile" hidden></label><div class="kq-note" id="kqPhTx"></div>':'')+'</div>';
+      if(!kqCan(f))return ro(k,f==='route'&&typeof ifcRouteTxt==='function'?ifcRouteTxt(c):c[f]);
+      if(f==='tag'){const L=cgTags().slice();const cur=(''+(c.tag||'')).trim();if(cur&&L.indexOf(cur)<0)L.push(cur);
+        return '<div class="fld"><span class="fl">'+exEsc(t(k))+'</span><select class="inp" id="kqf_tag"><option value=""></option>'+L.map(x=>'<option value="'+val(x)+'"'+(x===cur?' selected':'')+'>'+exEsc(x)+'</option>').join('')+'</select></div>';}
+      return '<div class="fld"><span class="fl">'+exEsc(t(k))+'</span><input autocomplete="off" class="inp" id="kqf_'+f+'"'+(f==='phone'?' type="tel"':'')+' value="'+val(c[f])+'"></div>';};
+    b.innerHTML='<div class="kq-tt">'+exEsc(t('kq_ed_title'))+'</div>'+ro('kq_name',c.name)+'<div class="kq-form">'+KQ_F.map(x=>fld(x[0])).join('')+'</div>'+
+      '<div class="ifc-foot"><button type="button" class="ifc-b1" data-kq="save">'+exEsc(t('kq_save'))+'</button><button type="button" class="ifc-b2" data-kq="close">'+exEsc(t('kq_close'))+'</button></div>';
+    kqPhDraw('kqEdPh',c);d.classList.add('on');b.scrollTop=0;try{navSync();}catch(_){}
+  }catch(e){try{console.error('mods296 editar',e);}catch(_){}}}
+function kqLoc(){const E=KQ_ED;if(!E||!kqCan('loc'))return;const out=()=>document.getElementById('kqLocTx');const say=k=>{const o=out();if(o)o.textContent=k;};
+  if(!navigator.geolocation){say(t('kq_loc_no'));return;}say(t('kq_loc_wait'));
+  navigator.geolocation.getCurrentPosition(p=>{if(KQ_ED!==E)return;E.loc={lat:+(+p.coords.latitude).toFixed(6),lng:+(+p.coords.longitude).toFixed(6),acc:Math.round(+p.coords.accuracy||0),at:new Date().toISOString()};say(ti('kq_loc_ok',{a:E.loc.acc}));},
+    e=>{if(KQ_ED!==E)return;say(t(e&&e.code===1?'kq_loc_den':'kq_loc_err'));},{enableHighAccuracy:true,timeout:20000,maximumAge:0});}
+async function kqPickEd(file){const E=KQ_ED;if(!E||!file||!kqCan('fph'))return;const say=k=>{const o=document.getElementById('kqPhTx');if(o)o.textContent=k;};
+  try{const r=await kqShrink(file);if(KQ_ED!==E)return;E.ph=r.b;const c=cliById(E.id);kqPhDraw('kqEdPh',c||{id:E.id},r.b);say(t('kq_ph_ok'));}catch(_){say(t('kq_ph_err'));}}
+function kqSave(){const E=KQ_ED;if(!E)return;const c=cliById(E.id);if(!c){kqClose();return;}const N={};let n=0;
+  for(const f of ['address','hood','route','phone','biz','tag']){if(!kqCan(f))continue;const el=document.getElementById('kqf_'+f);if(!el)continue;
+    const v=(f==='address'||f==='phone')?(''+el.value).trim():cgUp(el.value);if((''+(c[f]==null?'':c[f])).trim()===v)continue;
+    if(f==='biz'&&!v){toast(t('kq_need_biz'));return;}N[f]=v;n++;}
+  if(kqCan('loc')&&E.loc){N.loc=E.loc;n++;}
+  if(!n&&!(kqCan('fph')&&E.ph)){toast(t('kq_nochg'));return;}
+  Object.keys(N).forEach(f=>{c[f]=N[f];});
+  if(kqCan('fph')&&E.ph){const t0=Date.now();c.fph=t0;kqImgPut(c.id,E.ph,t0);}
+  persist();kqClose();render();toast(t('kq_saved'));try{ifcOpen([c.id],'');}catch(_){}}
+/* ---- la ventana de información (ⓘ): la foto y, para el vendedor con permiso, «Editar datos» ---- */
+function kqIfc(){if(!kqOn()||typeof IFC==='undefined'||!IFC)return;const b=document.getElementById('ifcBody');if(!b)return;
+  b.querySelectorAll('.ifc-card[data-ifccard]').forEach(card=>{const c=cliById(card.getAttribute('data-ifccard'));if(!c||!c.fph||card.querySelector('.kq-if'))return;
+    const id='kqIf_'+(''+c.id).replace(/[^0-9A-Za-z_-]/g,'');card.insertAdjacentHTML('beforeend','<div class="ifc-f kq-if"><span>'+exEsc(t('kq_f_fph'))+'</span><div class="kq-phw" id="'+id+'"></div></div>');kqPhDraw(id,c);});
+  if(IFC.ids.length===1&&kqAny()&&!b.querySelector('[data-kq^="edit:"]')){const f=b.querySelector('.ifc-foot');
+    if(f)f.insertAdjacentHTML('afterbegin','<button type="button" class="ifc-b2 kq-edb" data-kq="edit:'+exEsc(IFC.ids[0])+'">'+exEsc(t('kq_edit'))+'</button>');}}
+{const _f=ifcPaint;ifcPaint=function(){const r=_f.apply(this,arguments);try{kqIfc();}catch(e){try{console.error('mods296 info',e);}catch(_){}}return r;};}
+/* ---- «Mi ruta»: «Editar datos» debajo de los botones de cada cliente (fuera de la fila de botones, que queda como estaba) ---- */
+function kqRuta(){try{if(!kqOn()||!kqAny())return;const bot=document.getElementById('rjBottom');if(!bot)return;
+  bot.querySelectorAll('.rj-cli[data-rjc]').forEach(el=>{const cid=el.getAttribute('data-rjc');if(el.querySelector('.kq-rja')||!cliById(cid))return;
+    el.insertAdjacentHTML('beforeend','<div class="kq-rja"><button type="button" class="rt-mini kq-rjb" data-kq="edit:'+exEsc(cid)+'">'+exEsc(t('kq_edit'))+'</button></div>');});}catch(e){try{console.error('mods296 ruta',e);}catch(_){}}}
+{const _f=rjRender;rjRender=function(){const r=_f.apply(this,arguments);kqRuta();return r;};}
+/* ---- la ficha del cliente (dueño): la foto y el historial de cambios de los vendedores ---- */
+function kqOwnerBox(id){if(!kqOn()||isSeller()||!id)return;const c=cliById(id),b=document.getElementById('cliBody');if(!c||!b||document.getElementById('kqOwn'))return;
+  const sv=b.querySelector('[data-act="cli:save"]');if(!sv)return;
+  sv.insertAdjacentHTML('beforebegin','<div class="kq-sec" id="kqOwn"><div class="fld"><span class="fl">'+exEsc(t('kq_f_fph'))+'</span><div class="kq-phw" id="kqOwnPh"></div><label class="btn ghost kq-phb">'+svg(KQ_CAM)+'<span id="kqOwnBt">'+exEsc(t(c.fph?'kq_ph_chg':'kq_ph_add'))+'</span><input type="file" accept="image/*" id="kqFileO" hidden></label></div>'+
+    '<div class="fld"><span class="fl">'+exEsc(t('kq_hist'))+'</span><div id="kqHist" class="kq-hist"><div class="kq-he">'+exEsc(t('kq_hist_wait'))+'</div></div></div></div>');
+  kqPhDraw('kqOwnPh',c);kqHistLoad(c.id);}
+async function kqPickOwner(file){const id=state.cliEdit;if(!id||!file||isSeller())return;const c=cliById(id);if(!c)return;
+  try{const r=await kqShrink(file);if(state.cliEdit!==id)return;const t0=Date.now();c.fph=t0;await kqImgPut(c.id,r.b,t0);persist();kqPhDraw('kqOwnPh',c,r.b);const bt=document.getElementById('kqOwnBt');if(bt)bt.textContent=t('kq_ph_chg');toast(t('kq_ph_saved'));}
+  catch(_){toast(t('kq_ph_err'));}}
+function kqVal(f,v){if(v==null||v==='')return t('kq_empty');if(f==='loc')return (v&&typeof v==='object'&&isFinite(+v.lat)&&isFinite(+v.lng))?(+v.lat).toFixed(5)+', '+(+v.lng).toFixed(5):t('kq_empty');return ''+v;}
+function kqHistRow(h){const d=new Date(h.at),z=n=>String(n).padStart(2,'0');const when=isNaN(d)?'':d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+' '+z(d.getHours())+':'+z(d.getMinutes());
+  const k=(KQ_F.find(x=>x[0]===h.field)||[])[1];
+  return '<div class="kq-hr"><div class="kq-hw"><b data-case="keep">'+exEsc(h.who||t('kq_seller'))+'</b><span>'+exEsc(when)+'</span></div><div class="kq-hd" data-case="keep">'+exEsc(k?t(k):h.field)+': '+
+    (h.field==='fph'?'<b>'+exEsc(t('kq_ph_new'))+'</b>':'<s>'+exEsc(kqVal(h.field,h.old))+'</s> → <b>'+exEsc(kqVal(h.field,h.new))+'</b>')+'</div></div>';}
+async function kqHistLoad(cid){const put=h=>{const e=document.getElementById('kqHist');if(e&&state.cliEdit===cid)e.innerHTML=h;};
+  try{const sb=await sbInit(),id=currentDataId();if(!sb||!id)throw new Error('sin');const r=await sb.rpc('relax_cli_hist_read',{p_store:id,p_client:cid,p_limit:100});if(!r||r.error)throw new Error('rpc');
+    const L=(r.data&&r.data.rows)||[];put(L.length?L.map(kqHistRow).join(''):'<div class="kq-he">'+exEsc(t('kq_hist_none'))+'</div>');}
+  catch(_){put('<div class="kq-he">'+exEsc(t('kq_hist_err'))+'</div>');}}
+{const _f=openCliForm;openCliForm=function(id){const r=_f.apply(this,arguments);try{kqOwnerBox(id);}catch(e){try{console.error('mods296 ficha',e);}catch(_){}}return r;};}
+{const _f=render;render=function(){const x=_f.apply(this,arguments);kqVend();return x;};}
+/* SEGURIDAD: el servidor deja como estaba lo que un vendedor manda sin permiso, pero su equipo avisa a los demás ANTES de subir («cambio adelantado», mods204) y los
+   demás lo aplicaban sin leer el servidor. Para los clientes y la lista de vendedores ese adelanto no se usa: cada equipo lee lo que de verdad quedó guardado. */
+{const _f=sbDeltaIn;sbDeltaIn=function(id,D){const r=_f.apply(this,arguments);try{if(D&&(D.k==='clients'||D.k==='sellers')){delete SB_DIN[id+'|'+D.k];delete PROV[id+'|'+D.k];}}catch(_){}return r;};}
+Object.assign(I18N.es,{kq_title:'Puede editar de los clientes',kq_f_address:'Dirección',kq_f_hood:'Barrio',kq_f_route:'Localidad o ruta',kq_f_phone:'Teléfono',kq_f_loc:'Ubicación (tomar el punto GPS)',kq_f_fph:'Foto de la fachada',kq_f_biz:'Nombre del negocio',kq_f_tag:'Etiqueta del cliente',
+  kq_edit:'Editar datos',kq_ed_title:'Editar datos del cliente',kq_name:'Nombre del cliente',kq_save:'Guardar',kq_close:'Cerrar',kq_saved:'Datos del cliente guardados',kq_nochg:'No cambiaste nada',kq_need_biz:'El nombre del negocio no puede quedar vacío',
+  kq_loc_btn:'Tomar ubicación',kq_loc_wait:'Buscando tu ubicación…',kq_loc_ok:'Ubicación tomada (± {a} m). Se guarda al tocar Guardar.',kq_loc_den:'No diste permiso de ubicación',kq_loc_err:'No se pudo tomar la ubicación',kq_loc_no:'Este equipo no da la ubicación',kq_loc_has:'Con ubicación',kq_loc_none:'Sin ubicación',
+  kq_ph_add:'Tomar o elegir foto',kq_ph_chg:'Cambiar la foto',kq_ph_none:'Sin foto',kq_ph_new:'Foto nueva',kq_ph_err:'No se pudo leer la foto',kq_ph_ok:'Foto lista. Se guarda al tocar Guardar.',kq_ph_saved:'Foto de la fachada guardada',
+  kq_hist:'Cambios hechos por vendedores',kq_hist_wait:'Cargando…',kq_hist_none:'Ningún vendedor ha cambiado datos de este cliente.',kq_hist_err:'No se pudo cargar el historial (necesita internet).',kq_empty:'(vacío)',kq_seller:'Vendedor'});
+Object.assign(I18N.en,{kq_title:'Can edit on customers',kq_f_address:'Address',kq_f_hood:'Neighborhood',kq_f_route:'Area or route',kq_f_phone:'Phone',kq_f_loc:'Location (take GPS point)',kq_f_fph:'Storefront photo',kq_f_biz:'Business name',kq_f_tag:'Customer tag',
+  kq_edit:'Edit details',kq_ed_title:'Edit customer details',kq_name:'Customer name',kq_save:'Save',kq_close:'Close',kq_saved:'Customer details saved',kq_nochg:'Nothing changed',kq_need_biz:'The business name cannot be empty',
+  kq_loc_btn:'Take location',kq_loc_wait:'Finding your location…',kq_loc_ok:'Location taken (± {a} m). It is saved when you tap Save.',kq_loc_den:'You did not allow location',kq_loc_err:'Could not get the location',kq_loc_no:'This device has no location',kq_loc_has:'With location',kq_loc_none:'No location',
+  kq_ph_add:'Take or choose photo',kq_ph_chg:'Change photo',kq_ph_none:'No photo',kq_ph_new:'New photo',kq_ph_err:'Could not read the photo',kq_ph_ok:'Photo ready. It is saved when you tap Save.',kq_ph_saved:'Storefront photo saved',
+  kq_hist:'Changes made by sellers',kq_hist_wait:'Loading…',kq_hist_none:'No seller has changed this customer.',kq_hist_err:'Could not load the history (needs internet).',kq_empty:'(empty)',kq_seller:'Seller'});
+(function kqBoot(){try{
+  const st=document.createElement('style');st.id='kqStyle';st.textContent=
+    '.kq-box{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}.kq-h{font:700 13px var(--ui);color:var(--mut,#6b7075);margin-bottom:2px}'+
+    '.kq-g{display:grid;grid-template-columns:1fr 1fr;column-gap:10px}.kq-row{cursor:pointer;margin-top:6px;min-width:0}.kq-row>span:last-child{min-width:0;overflow-wrap:anywhere;font-size:13.5px}'+
+    '#kqdlg{align-items:flex-end}#kqBody{width:100%;max-height:92%;overflow:auto;background:var(--card);color:var(--ink);border-radius:20px 20px 0 0;padding:16px 16px calc(14px + env(safe-area-inset-bottom,0px));box-sizing:border-box}'+
+    '.kq-tt{font:800 18px var(--ui);margin-bottom:6px}.kq-form{display:flex;flex-direction:column;gap:12px;margin-top:10px}.kq-ro b{text-align:right;overflow-wrap:anywhere}'+
+    '.kq-lr{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14.5px}.kq-sb{flex:none;min-height:40px;padding:0 14px}'+
+    '.kq-phw{margin:4px 0 6px}.kq-ph{display:block;max-width:100%;max-height:220px;border-radius:12px;border:1px solid var(--line);cursor:zoom-in;object-fit:contain}.kq-nph{font-size:14px;color:var(--mut,#6b7075)}'+
+    '.kq-phb{display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}.kq-phb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.kq-note{font-size:13px;color:var(--mut,#6b7075);margin-top:4px}'+
+    '.kq-if{align-items:flex-start}.kq-if .kq-ph{max-height:150px}.kq-edb{margin-bottom:8px}.kq-rja{display:flex;justify-content:flex-end;margin-top:6px}'+
+    '.kq-sec{display:flex;flex-direction:column;gap:12px}.kq-hist{border:1px solid var(--line);border-radius:12px;background:var(--card);max-height:260px;overflow:auto}'+
+    '.kq-hr{padding:9px 12px;border-top:1px solid var(--line);font-size:13.5px}.kq-hr:first-child{border-top:0}.kq-hw{display:flex;justify-content:space-between;gap:10px}.kq-hw span{color:var(--mut,#6b7075);white-space:nowrap}'+
+    '.kq-hd{margin-top:2px;overflow-wrap:anywhere}.kq-hd s{color:var(--mut,#6b7075)}.kq-he{padding:12px;font-size:13.5px;color:var(--mut,#6b7075)}';
+  document.head.appendChild(st);
+  /* en la ventana (y no en el documento): la ventana ⓘ de mods292 detiene ahí mismo los toques que caen dentro de ella */
+  window.addEventListener('click',e=>{const tg=e.target;if(!tg||!tg.closest)return;const el=tg.closest('[data-kq]');
+    if(!el){const d=tg.closest('#kqdlg');if(d){if(tg===d){e.preventDefault();kqClose();}e.stopPropagation();}return;}
+    if(tg.closest('#kqdlg'))e.stopPropagation();const a=el.getAttribute('data-kq')||'',i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1);
+    try{if(k==='perm'){const j=v.lastIndexOf(':');kqToggle(v.slice(0,j),v.slice(j+1));}
+      else if(k==='edit'){e.preventDefault();e.stopPropagation();kqOpen(v);}
+      else if(k==='ver'){e.preventDefault();e.stopPropagation();kqView(v);}
+      else if(k==='loc')kqLoc();else if(k==='save')kqSave();else if(k==='close')kqClose();}catch(x){try{console.error('mods296 clic',x);}catch(_){}}},true);
+  document.addEventListener('change',e=>{const el=e.target;if(!el||!el.files||!el.files[0])return;const f=el.files[0];
+    if(el.id==='kqFile'){kqPickEd(f);try{el.value='';}catch(_){}}else if(el.id==='kqFileO'){kqPickOwner(f);try{el.value='';}catch(_){}}});
+  addEventListener('online',()=>{try{kqFlush();}catch(_){}});setTimeout(()=>{try{kqFlush();}catch(_){}},8000);
+}catch(e){console.error('mods296 arranque',e);}})();
 </script>

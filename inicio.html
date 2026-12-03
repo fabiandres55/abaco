@@ -65,7 +65,7 @@ h1{font-size:46px;line-height:1.1;margin:0 0 14px;letter-spacing:-.01em}
 .pfila em{font-style:normal;color:#5f656a}
 .pbot{margin-top:auto;padding:12px}
 .pbot div{background:#2f8f62;color:#fff;border-radius:8px;text-align:center;padding:10px;font-size:12px;font-weight:600;letter-spacing:.04em}
-section.bloque{padding:52px 0}
+section.bloque{padding:52px 0;scroll-margin-top:calc(63px + env(safe-area-inset-top))}   /* el encabezado fijo no tapa el título al bajar con «Entrar»/«Instalar» */
 section.banda{background:var(--band);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 section.bloque h2{font-size:30px;margin:0 0 8px;line-height:1.2}
 section.bloque p.lead{color:var(--muted);margin:0 0 28px;font-size:17px;max-width:640px}
@@ -191,7 +191,7 @@ footer .wrap{display:flex;align-items:center;justify-content:space-between;gap:1
   <div class="login">
     <div class="top"><img src="relax-icon-256.png" alt=""><b>Relax</b><span id="loginSub">Ingresa a tu cuenta para continuar</span></div>
     <form id="auForm" method="post" action="#" autocomplete="on" novalidate>
-      <label class="fld"><span>Usuario o correo</span><input id="auUser" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="usuario o tucorreo@…"></label>
+      <label class="fld"><span>Usuario o correo</span><input id="auUser" name="username" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="usuario o tucorreo@…"></label>
       <label class="fld"><span>Contraseña</span><input id="auPass" name="password" type="password" autocomplete="current-password" placeholder="Contraseña"></label>
       <button class="btn gris" type="submit" id="auBtn">Entrar</button>
     </form>
@@ -245,7 +245,7 @@ footer .wrap{display:flex;align-items:center;justify-content:space-between;gap:1
   function guardado(k){try{return localStorage.getItem(k);}catch(_){return null;}}
   /* Este equipo ya tiene Relax con una cuenta o un negocio: no se ofrece el formulario (no se reemplaza esa sesión) */
   function yaAdentro(email){
-    $('auForm').hidden=true;$('auPide').hidden=true;$('yaBox').hidden=false;msg('');
+    $('auForm').hidden=true;$('auPide').hidden=true;$('loginSub').hidden=true;$('yaBox').hidden=false;msg('');
     var u=verUsuario(email);
     if(u){$('yaTxt').textContent='';$('yaTxt').appendChild(document.createTextNode('Ya entraste como '));var b=document.createElement('b');b.textContent=u;$('yaTxt').appendChild(b);$('yaTxt').appendChild(document.createTextNode('.'));}
     else $('yaTxt').textContent='Este equipo ya tiene Relax abierto.';}

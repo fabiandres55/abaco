@@ -21,10 +21,12 @@ self.addEventListener('fetch',e=>{
   // La app: primero la red (así llegan las actualizaciones); sin red o si tarda más de 6 s, la que está guardada
   // mods230: la página de instalación de Relax Catálogo se guarda APARTE (antes, toda navegación se guardaba como la app: abrir
   // catalogo.html habría reemplazado la copia de Relax para usar sin internet)
-  if(req.mode==='navigate'&&url.origin===location.origin&&/\/catalogo\.html$/.test(url.pathname)){
+  // pagina_web: la página de presentación (inicio.html) también se guarda APARTE, por la misma razón
+  const apart=req.mode==='navigate'&&url.origin===location.origin&&(url.pathname.match(/\/(catalogo|inicio)\.html$/)||[])[1];
+  if(apart){const K='./'+apart+'.html';
     e.respondWith(caches.open(CACHE).then(async c=>{
-      try{const r=await Promise.race([fetch(req,{cache:'no-cache'}),wait(6000)]);if(r&&r.ok){c.put('./catalogo.html',r.clone());return r;}}catch(_){}
-      return (await c.match('./catalogo.html'))||Response.error();}));
+      try{const r=await Promise.race([fetch(req,{cache:'no-cache'}),wait(6000)]);if(r&&r.ok){c.put(K,r.clone());return r;}}catch(_){}
+      return (await c.match(K))||Response.error();}));
     return;
   }
   if(req.mode==='navigate'||(url.origin===location.origin&&/\/(index\.html)?$/.test(url.pathname))){

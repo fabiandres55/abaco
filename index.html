@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261202124548';
+const APP_VERSION='20261202213117';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -24998,4 +24998,103 @@ Object.assign(I18N.en,{kq_title:'Can edit on customers',kq_f_address:'Address',k
     if(el.id==='kqFile'){kqPickEd(f);try{el.value='';}catch(_){}}else if(el.id==='kqFileO'){kqPickOwner(f);try{el.value='';}catch(_){}}});
   addEventListener('online',()=>{try{kqFlush();}catch(_){}});setTimeout(()=>{try{kqFlush();}catch(_){}},8000);
 }catch(e){console.error('mods296 arranque',e);}})();
+
+/* ==== mods297 (2026-12-02): PARTE C · CATÁLOGO Y VISITAS EN EL PERFIL DEL VENDEDOR TAT ====
+   Pedido de Fabio (documento «Cuatro integraciones» del 30-nov, Parte C; «Autorizo» al plan con sus 5 recomendaciones el 2-dic).
+   · CATÁLOGO: el vendedor TAT tiene «Catálogo» en su menú = la MISMA ventana del dueño (openCatalog). Como vendedor nunca ve el costo:
+     sin la casilla «Precio de compra», sin el «Catálogo Simple» (es la hoja de inventario y trae el precio de compra) y las filas del PDF
+     se arman siempre sin costo. Solo ve y comparte: no hay nada que edite productos ni precios (y el servidor no se lo deja: mods297/sql).
+   · ENVIAR POR WHATSAPP (dueño y vendedor): una fila nueva en la ventana del catálogo; abre WhatsApp con el catálogo escrito (nombre y precio de
+     venta de los productos con existencias). «Compartir» es el PDF de siempre por el menú del celular.
+   · CLIENTES (vendedor TAT): pantalla nueva con todos los clientes de la tienda, buscador, la marca «Visitado hoy», los filtros «Visitados hoy» y
+     «Pendientes» y «Marcar visitado». Tocar un cliente abre su ficha (ⓘ), que para el TAT trae «Marcar visitado» y, si tiene teléfono,
+     «Enviar catálogo por WhatsApp» (abre el chat de ese cliente).
+   · VISITAS: las de siempre (vsRegister / state.visits): una por cliente y por día, aparecen en «Control de clientes» y en Rutas. «Mi ruta» queda igual.
+   Volver atrás (solo la pantalla): localStorage abanico.zv=0. */
+function zvOn(){try{return localStorage.getItem('abanico.zv')!=='0';}catch(_){return true;}}
+function zvTat(){try{return zvOn()&&isTat();}catch(_){return false;}}
+const ZV_WA='<path d="M12 3.2a8.7 8.7 0 0 0-7.5 13.1L3.3 20.8l4.6-1.2A8.7 8.7 0 1 0 12 3.2z"/><path d="M9 8.6c.2-.5.5-.5.8-.5h.5c.2 0 .4 0 .6.4l.8 1.8c.1.2.1.4 0 .6l-.5.7c-.1.2-.1.3 0 .5.5.9 1.4 1.8 2.4 2.3.2.1.3.1.5-.1l.6-.7c.2-.2.4-.2.6-.1l1.7.8c.2.1.3.2.3.4 0 .6-.3 1.3-.9 1.6-.6.4-1.6.5-3.3-.2a9.6 9.6 0 0 1-4.3-4.1c-.6-1.2-.4-2.4.2-3.4z"/>';
+const ZV_CHK='<path d="M5 12l5 5L20 7"/>';
+const ZV_TXT_MAX=6000;   /* largo máximo del catálogo escrito (WhatsApp corta los mensajes muy largos) */
+let ZV_F='all',ZV_Q='',ZV_LIM=80;
+/* ---- catálogo: como vendedor, nunca el costo ---- */
+/* (esto NO depende del interruptor abanico.zv: un vendedor nunca ve el costo, con la pantalla nueva encendida o apagada) */
+{const _f=catCustomRows;catCustomRows=function(o,ids){try{if(isSeller())o=Object.assign({},o||state.catOpts||{},{cost:false});}catch(_){}return _f.call(this,o,ids);};}
+{const _f=catToggle;catToggle=function(k){try{if(isSeller()&&k==='cost')return;}catch(_){}return _f.apply(this,arguments);};}
+{const _f=catPdf;catPdf=function(kind){try{if(isSeller()&&kind==='simple')return;}catch(_){}return _f.apply(this,arguments);};}
+function zvCatFix(){const b=document.getElementById('catalogBody');if(!b)return;
+  if(isSeller()){const s=b.querySelector('[data-act="catpdf:simple"]');if(s){const r=s.closest('.catrow');if(r){const n=r.nextElementSibling;if(n&&n.classList.contains('catsep'))n.remove();r.remove();}}
+    const c=b.querySelector('[data-act="cattoggle:cost"]');if(c)c.remove();}
+  if(zvOn()&&!b.querySelector('[data-zv="wa:"]'))b.insertAdjacentHTML('afterbegin','<div class="catrow zv-warow"><div class="catrow-l"><span class="catrow-t">'+exEsc(t('zv_wa'))+'</span><div class="catdesc">'+exEsc(t('zv_wa_sub'))+'</div></div><button type="button" class="catpdfbtn zv-wab" data-zv="wa:" aria-label="'+exEsc(t('zv_wa'))+'">'+svg(ZV_WA)+'</button></div><div class="catsep"></div>');}
+{const _f=fillCatalog;fillCatalog=function(){const r=_f.apply(this,arguments);try{zvCatFix();}catch(e){try{console.error('mods297 catálogo',e);}catch(_){}}return r;};}
+/* el catálogo escrito: nombre y precio de venta de los productos con existencias, en el orden del catálogo */
+function zvCatText(hi){const L=(state.products||[]).filter(p=>p&&!p.del&&(+p.stock||0)>0&&(+p.price||0)>0).sort(prodCmp);if(!L.length)return null;
+  const nm=(''+((state.profile&&state.profile.name)||'')).trim();const out=[];if(hi)out.push(hi,'');out.push((nm?'*'+nm+'*\n':'')+t('zv_wa_head'),'');
+  let len=out.join('\n').length,k=0;for(const p of L){const l='• '+pNmV(p)+' — '+money(+p.price||0);if(len+l.length+1>ZV_TXT_MAX)break;out.push(l);len+=l.length+1;k++;}
+  if(k<L.length)out.push('',ti('zv_wa_more',{n:L.length-k}));return out.join('\n');}
+function zvWa(cid){try{let url='https://wa.me/',hi='';if(cid){const c=cliById(cid);if(!c)return;if(!c.phone){toast(t('zv_nophone'));return;}url=waHref(c.phone);hi=ti('zv_wa_hi',{n:(''+(c.name||'')).trim()});}
+  const txt=zvCatText(hi);if(!txt){toast(t('zv_wa_empty'));return;}window.open(url+'?text='+encodeURIComponent(txt),'_blank');}catch(e){try{console.error('mods297 whatsapp',e);}catch(_){}}}
+/* ---- visitas: las de siempre ---- */
+function zvVisMap(){const IX=vsIndex(),d=todayISO(),m=new Set();IX.forEach((L,cid)=>{if((L||[]).some(e=>e.day===d))m.add(cid);});return m;}
+function zvVisToday(cid){return zvVisMap().has(cid);}
+async function zvMark(cid){if(!cliById(cid))return;if(zvVisToday(cid)){toast(t('vs_already'));return;}
+  let ok=false;try{ok=await vsRegister(cid);}catch(e){try{console.error('mods297 visita',e);}catch(_){}}
+  if(ok){try{zvListPaint();}catch(_){}try{const x=document.querySelector('#ifcBody .zv-ifb');if(x){x.remove();zvIfc();}}catch(_){}}}
+/* ---- la ficha (ⓘ) del vendedor TAT: «Marcar visitado» y «Enviar catálogo por WhatsApp» ---- */
+function zvIfc(){if(!zvTat()||typeof IFC==='undefined'||!IFC||IFC.ids.length!==1)return;const b=document.getElementById('ifcBody');if(!b||b.querySelector('.zv-ifb'))return;
+  const c=cliById(IFC.ids[0]);if(!c)return;const f=b.querySelector('.ifc-foot');if(!f)return;const v=zvVisToday(c.id);
+  f.insertAdjacentHTML('afterbegin','<div class="zv-ifb">'+(v?'<button type="button" class="ifc-b2 zv-done" disabled>'+svg(ZV_CHK)+'<span>'+exEsc(t('zv_vis'))+'</span></button>':'<button type="button" class="ifc-b2 zv-mkb" data-zv="mark:'+exEsc(c.id)+'">'+svg(ZV_CHK)+'<span>'+exEsc(t('zv_mark'))+'</span></button>')+
+    (c.phone?'<button type="button" class="ifc-b2 zv-wcb" data-zv="wacli:'+exEsc(c.id)+'">'+svg(ZV_WA)+'<span>'+exEsc(t('zv_wa_cli'))+'</span></button>':'')+'</div>');}
+{const _f=ifcPaint;ifcPaint=function(){const r=_f.apply(this,arguments);try{zvIfc();}catch(e){try{console.error('mods297 ficha',e);}catch(_){}}return r;};}
+/* ---- la pantalla «Clientes» del vendedor TAT ---- */
+function zvList(){let L=(state.clients||[]).filter(c=>c&&c.id&&!c.del);const q=fold((ZV_Q||'').toLowerCase().trim());
+  if(q)L=L.filter(c=>qHas(fold(''+(c.name||'')),q)||qHas(fold(''+(c.biz||'')),q)||qHas(fold(''+(c.hood||'')),q));
+  const V=zvVisMap(),nV=L.filter(c=>V.has(c.id)).length,all=L.length;
+  if(ZV_F==='vis')L=L.filter(c=>V.has(c.id));else if(ZV_F==='pend')L=L.filter(c=>!V.has(c.id));
+  L.sort((a,b)=>(''+(a.name||'')).localeCompare(''+(b.name||'')));return {L,V,nV,all};}
+function zvListHTML(){const {L,V,nV,all}=zvList();
+  const ch=(k,lbl,n)=>'<button type="button" class="zv-ch'+(ZV_F===k?' on':'')+'" data-zv="flt:'+k+'">'+exEsc(lbl)+' <b>'+n+'</b></button>';
+  const chips='<div class="zv-chs">'+ch('all',t('zv_all'),all)+ch('vis',t('zv_fvis'),nV)+ch('pend',t('zv_fpend'),all-nV)+'</div>';
+  if(!L.length)return chips+'<div class="empty" style="margin-top:30px">'+exEsc(t((state.clients||[]).length?'zv_nomatch':'zv_none'))+'</div>';
+  const rows=L.slice(0,ZV_LIM).map(c=>{const v=V.has(c.id),sub=[(''+(c.biz||'')).trim(),(''+(c.hood||'')).trim()].filter(Boolean).join(' · ');
+    return '<div class="clicard zv-c'+(v?' zv-cv':'')+'" data-zvc="'+exEsc(c.id)+'"><div class="cli-main" data-zv="info:'+exEsc(c.id)+'"><div class="cli-ic">'+svg(CLI_ICO)+'</div><div class="cli-tx"><div class="cli-n">'+exEsc(c.name||'—')+'</div>'+(sub?'<div class="cli-a">'+exEsc(sub)+'</div>':'')+
+      (v?'<span class="zv-ok">'+svg(ZV_CHK)+exEsc(t('zv_vis'))+'</span>':'')+'</div></div><div class="cli-actions">'+(v?'':'<button type="button" class="zv-mk" data-zv="mark:'+exEsc(c.id)+'">'+exEsc(t('zv_mark'))+'</button>')+'</div></div>';}).join('');
+  const more=L.length>ZV_LIM?'<div class="loadmore" data-zv="more:">'+exEsc(ti('zv_more',{n:L.length-ZV_LIM}))+'</div>':'';
+  return chips+'<div class="list clilist zv-list">'+rows+'</div>'+more;}
+function zvListPaint(){const e=document.getElementById('zvList');if(e&&state.screen==='zvcli')e.innerHTML=zvListHTML();}
+function scZvCli(){if(!zvTat())return '<div class="empty" style="margin-top:30px">'+exEsc(t('vd_no'))+'</div>';
+  return '<div class="stickhead"><div class="invhead"><div class="isearch">'+svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3-3"/>')+'<input autocomplete="off" id="zvSearch" placeholder="'+exEsc(t('zv_search'))+'" value="'+exEsc(ZV_Q)+'"></div></div></div><div id="zvList">'+zvListHTML()+'</div>';}
+{const _f=go;go=function(s){if(s==='zvcli'&&!zvTat())s='quotes';return _f.apply(this,[s].concat([].slice.call(arguments,1)));};}
+/* ---- el menú del vendedor TAT: «Clientes» y «Catálogo» después de «Cotizaciones» ---- */
+{const _f=currentDrawer;currentDrawer=function(){const L=_f.apply(this,arguments);try{if(zvTat()&&Array.isArray(L)&&!L.some(x=>x&&x.id==='zvcli')){const N=L.slice(),i=N.findIndex(x=>x&&x.id==='quotes');N.splice(i<0?0:i+1,0,{id:'zvcli'},{id:'zvcat'});return N;}}catch(_){}return L;};}
+(function zvBoot(){try{
+  SCREENS.zvcli=scZvCli;secKey.zvcli='m_zvcli';TAT_OK.add('zvcli');
+  IC.zvcli='<circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M16 11.5l1.8 1.8L21 10"/>';
+  IC.zvcat='<path d="M4 5.5A1.5 1.5 0 015.5 4H10l2 2h6.5A1.5 1.5 0 0120 7.5v11a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18.5z"/><path d="M8 12h8M8 15.5h5"/>';
+  Object.assign(I18N.es,{m_zvcli:'Clientes',m_zvcat:'Catálogo',zv_wa:'Enviar por WhatsApp',zv_wa_sub:'Abre WhatsApp con el catálogo escrito: nombre y precio de venta de los productos con existencias.',
+    zv_wa_cli:'Enviar catálogo por WhatsApp',zv_wa_head:'Catálogo de productos',zv_wa_hi:'Hola {n}, te comparto nuestro catálogo:',zv_wa_more:'… y {n} productos más. Pídenos el catálogo completo en PDF.',
+    zv_wa_empty:'No hay productos con existencias para enviar.',zv_nophone:'Este cliente no tiene teléfono.',zv_mark:'Marcar visitado',zv_vis:'Visitado hoy',
+    zv_all:'Todos',zv_fvis:'Visitados hoy',zv_fpend:'Pendientes',zv_search:'Buscar cliente, negocio o barrio',zv_none:'La tienda todavía no tiene clientes.',zv_nomatch:'Ningún cliente coincide con la búsqueda.',zv_more:'Ver {n} más'});
+  Object.assign(I18N.en,{m_zvcli:'Customers',m_zvcat:'Catalog',zv_wa:'Send by WhatsApp',zv_wa_sub:'Opens WhatsApp with the catalog as text: name and sale price of the products in stock.',
+    zv_wa_cli:'Send catalog by WhatsApp',zv_wa_head:'Product catalog',zv_wa_hi:'Hi {n}, here is our catalog:',zv_wa_more:'… and {n} more products. Ask us for the full PDF catalog.',
+    zv_wa_empty:'There are no products in stock to send.',zv_nophone:'This customer has no phone.',zv_mark:'Mark as visited',zv_vis:'Visited today',
+    zv_all:'All',zv_fvis:'Visited today',zv_fpend:'Pending',zv_search:'Search customer, business or neighborhood',zv_none:'The store has no customers yet.',zv_nomatch:'No customer matches the search.',zv_more:'Show {n} more'});
+  const st=document.createElement('style');st.id='zvStyle';st.textContent=
+    '.zv-wab svg,.zv-ifb svg,.zv-ok svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.zv-wab{color:#1f9d55}.zv-wab svg{width:28px;height:28px}'+
+    '.zv-chs{display:flex;gap:8px;flex-wrap:wrap;padding:10px 16px 4px}.zv-ch{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 12px;font:600 13.5px var(--ui);min-height:36px}'+
+    '.zv-ch b{font-weight:800;margin-left:2px}.zv-ch.on{background:var(--ink);color:var(--card);border-color:var(--ink)}'+
+    '.zv-ok{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:2px 8px;border-radius:999px;background:#e3f4e9;color:#1d6b3a;font:700 12px var(--ui)}.zv-ok svg{width:14px;height:14px}'+
+    '.zv-mk{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:0 12px;min-height:40px;font:600 13px var(--ui);white-space:nowrap}'+
+    '.zv-c .cli-actions{align-items:center}.zv-ifb{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}.zv-ifb button{display:flex;align-items:center;justify-content:center;gap:8px}.zv-ifb svg{width:20px;height:20px}'+
+    '.zv-done{opacity:.75;color:#1d6b3a}.zv-wcb svg{color:#1f9d55}';
+  document.head.appendChild(st);
+  /* en la ventana (y no en el documento): la ventana ⓘ de mods292 detiene ahí mismo los toques que caen dentro de ella */
+  window.addEventListener('click',e=>{const tg=e.target;if(!tg||!tg.closest||!zvOn())return;
+    const di=tg.closest('[data-di="zvcat"],[data-di="zvcli"]');if(di){e.preventDefault();e.stopPropagation();drawer(false);if(di.getAttribute('data-di')==='zvcat')openCatalog();else{ZV_LIM=80;go('zvcli');}return;}
+    const el=tg.closest('[data-zv]');if(!el)return;const a=el.getAttribute('data-zv')||'',i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1);
+    e.preventDefault();e.stopPropagation();
+    try{if(k==='wa')zvWa('');else if(k==='wacli')zvWa(v);else if(k==='mark')zvMark(v);else if(k==='info')ifcOpen([v],'');
+      else if(k==='flt'){ZV_F=v;ZV_LIM=80;zvListPaint();}else if(k==='more'){ZV_LIM+=200;zvListPaint();}}catch(x){try{console.error('mods297 clic',x);}catch(_){}}},true);
+  document.addEventListener('input',e=>{const el=e.target;if(el&&el.id==='zvSearch'){ZV_Q=el.value||'';ZV_LIM=80;zvListPaint();}});
+}catch(e){console.error('mods297 arranque',e);}})();
 </script>

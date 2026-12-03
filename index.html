@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261203121942';
+const APP_VERSION='20261203182151';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -25211,8 +25211,11 @@ async function xqSave(){if(!XQ||XQ.busy||!xqCan())return;const X=XQ;X.busy=true;
 function xqScan(){const d=document.getElementById('xqdlg');if(d)d.classList.remove('on');openScanner('xqkey');}
 /* ---- pintar: el botón y la fila «Crear «…»» en Ventas, la marca en el Inventario, el interruptor en Vendedores ---- */
 function xqPaint(){try{if(!xqOn())return;const sc=state.screen;
-    if(sc==='nueva'&&!state.editSale&&xqCan()){const head=document.querySelector('#body .invhead');
-      if(head&&!head.querySelector('[data-xq="new"]')){const s=head.querySelector('[data-act="scan:sale"]');if(s)s.insertAdjacentHTML('afterend','<button type="button" class="round xq-new" data-xq="new" title="'+exEsc(t('xq_btn'))+'" aria-label="'+exEsc(t('xq_btn'))+'">'+svg(XQ_ICO)+'</button>');}
+    if(sc==='nueva'&&!state.editSale&&xqCan()){/* (3-dic, Fabio: «debe ir al lado de cotización») el botón va en la fila de «Historial de Ventas» y «Cotización», no en la del buscador;
+         solo el «+» (Fabio eligió esto al ver que en el A54 no cabe «+ Producto»); «Crear producto» va en el título y la etiqueta de accesibilidad */
+      const ch=document.querySelector('#body .vchips .chips');
+      if(ch&&!ch.querySelector('[data-xq="new"]')){const qb=ch.querySelector('[data-nav="quotes"]');if(qb){
+        qb.insertAdjacentHTML('afterend','<span class="fchip xq-new" data-xq="new" role="button" tabindex="0" title="'+exEsc(t('xq_btn'))+'" aria-label="'+exEsc(t('xq_btn'))+'">'+svg(XQ_ICO)+'</span>');}}
       const dr=document.querySelector('#body .sdrop'),q=(state.q||'').trim();
       if(dr&&q){const em=dr.querySelector(':scope > .empty');const mk=dr.querySelector('[data-xq="newq"]');const tx=ti('xq_new_q',{q:q.slice(0,50)});
         if(em&&!mk)em.insertAdjacentHTML('afterend','<button type="button" class="xq-mk" data-xq="newq">'+svg(XQ_ICO)+'<span>'+exEsc(tx)+'</span></button>');
@@ -25287,8 +25290,8 @@ function xqUpBusy(id){try{return !!SB_PENDING[id+'|products']||(WRITING.products
     '.xq-perm{margin-top:6px}#xqdlg .ifc-foot{padding:8px 16px 16px}'+
     /* la ventana a pantalla completa (regla de Fabio para estas ventanas), con su fondo */
     '#xqBody{width:100%;height:100%;overflow:auto;background:var(--card);color:var(--ink);padding:env(safe-area-inset-top,0px) 0 calc(14px + env(safe-area-inset-bottom,0px))}'+
-    /* el botón «Crear producto» un poco más pequeño que los demás para que el buscador no se angoste tanto */
-    '.invhead .xq-new{width:36px;height:36px}.invhead .xq-new svg{width:18px;height:18px}';
+    /* el botón «Crear producto» es una pastilla más de la fila de «Historial de Ventas» y «Cotización» (3-dic) */
+    '.vchips .xq-new{cursor:pointer;padding-left:12px;padding-right:12px}';
   document.head.appendChild(st);
   /* en la ventana (y no en el documento), como mods297: las ventanas de encima detienen los toques en el documento */
   window.addEventListener('click',e=>{const tg=e.target;if(!tg||!tg.closest||!xqOn())return;

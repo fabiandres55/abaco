@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261202213117';
+const APP_VERSION='20261203121942';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -25097,4 +25097,210 @@ function scZvCli(){if(!zvTat())return '<div class="empty" style="margin-top:30px
       else if(k==='flt'){ZV_F=v;ZV_LIM=80;zvListPaint();}else if(k==='more'){ZV_LIM+=200;zvListPaint();}}catch(x){try{console.error('mods297 clic',x);}catch(_){}}},true);
   document.addEventListener('input',e=>{const el=e.target;if(el&&el.id==='zvSearch'){ZV_Q=el.value||'';ZV_LIM=80;zvListPaint();}});
 }catch(e){console.error('mods297 arranque',e);}})();
+
+/* ==== mods298 (2026-12-02): PARTE D · CREAR UN PRODUCTO RÁPIDO DESDE VENTAS ====
+   Pedido de Fabio (documento «Cuatro integraciones» del 30-nov, Parte D; «Autorizo» al plan con sus 7 recomendaciones el 2-dic).
+   · VENTAS (no en Cotizaciones): junto al buscador, el botón pequeño «Crear producto»; si la búsqueda no encuentra nada, además «Crear «texto»».
+   · VENTANA CORTA, sin salir de la venta: nombre (con lo buscado), precio de venta, cantidad (1 o más), código de barras (opcional, con el lector),
+     precio de compra (opcional, SOLO el dueño) y categoría (opcional). Si el código o el nombre ya existen, avisa y ofrece usar el existente.
+   · AL GUARDAR: el producto se crea como en la creación normal (los mismos datos, la misma clave al azar si no hay código, el mismo registro del
+     inventario) y entra de una vez a la venta en curso, que no pierde nada. Queda «Por completar» (dato nuevo y opcional pc = quién y cuándo):
+     marca en el Inventario, filtro «Por completar», aviso en la campana del dueño cuando lo crea un vendedor y, en el historial del producto,
+     «Creación rápida desde ventas». La marca se quita sola cuando el dueño guarda el producto desde su formulario con precio de compra.
+   · PERMISOS: el dueño siempre (en modo Dueño); un vendedor de vitrina o e-commerce solo con «Puede crear productos desde ventas» encendido en su
+     tarjeta (dato nuevo y opcional qp en su registro de vendedores; apagado al empezar); el vendedor nunca ve ni escribe el precio de compra.
+     El dueño en modo vendedor no ve el botón (como un vendedor con el interruptor apagado). El servidor lo valida también (mods298/sql).
+   · LA VENTA ESPERA AL PRODUCTO: una venta con un producto «Por completar» no se envía al servidor mientras el inventario de este equipo esté
+     subiendo; si aun así el servidor no lo tenía todavía, se vuelve a intentar sola (unas veces) en vez de quedar «Requiere revisión».
+   Volver atrás (solo la pantalla): localStorage abanico.xq=0. */
+function xqOn(){try{return localStorage.getItem('abanico.xq')!=='0';}catch(_){return true;}}
+const XQ_ICO='<path d="M12 5v14M5 12h14"/>',XQ_CHK='<path d="M5 12l5 5L20 7"/>';
+const XQ_SCAN='<path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2"/><path d="M7 12h10"/>';
+let XQ=null,XQ_MO=null,XQ_PT=0;
+/* ¿quien usa la app puede crear productos desde Ventas? */
+function xqMeSeller(){const v=state.profile&&state.profile.seller;return v?sellersLive().find(x=>x.id===v.id)||null:null;}
+function xqCan(){try{if(!xqOn()||state.quoteMode)return false;
+    if(!isSeller())return true;                                       /* el dueño, en modo Dueño */
+    if(typeof vmTipo==='function'&&vmTipo())return false;              /* el dueño en modo vendedor: como un vendedor con el interruptor apagado */
+    if(isTat())return false;                                           /* solo en Ventas */
+    const r=xqMeSeller();return !!(r&&r.qp===true);}catch(_){return false;}}
+function xqPend(p){return !!(p&&p.pc&&typeof p.pc==='object');}
+/* ---- la ventana ---- */
+function xqDlg(){let d=document.getElementById('xqdlg');if(d)return d;const host=document.getElementById('device')||document.body;
+  host.insertAdjacentHTML('beforeend','<div class="sheetdlg" id="xqdlg" role="dialog" aria-modal="true"><div id="xqBody"></div></div>');d=document.getElementById('xqdlg');
+  try{BACK_CLOSE.xqdlg=xqClose;}catch(_){}return d;}
+function xqClose(){const d=document.getElementById('xqdlg');if(d)d.classList.remove('on');XQ=null;try{navSync();}catch(_){}}
+/* la MISMA estructura del formulario «Agregar producto» del Inventario (formHTML): campos obligatorios (clave con lector y «Generar», nombre,
+   precio de compra y de venta lado a lado) y campos opcionales (imagen con Galería, Cámara, Quitar y Girar; categoría), con sus mismas piezas.
+   Diferencias pedidas en la Parte D: la cantidad es obligatoria (1 o más), la clave puede quedar vacía (se genera sola) y el vendedor no ve el precio de compra. */
+function xqImgHTML(){const s=XQ&&XQ.img;
+  const box=s?'<div class="imgdrop has"><img src="'+s+'" alt=""></div>':'<label class="imgdrop">'+svg(ICO_GAL)+'<span class="ph">'+exEsc(t('f_upload'))+'</span><input autocomplete="off" type="file" accept="image/*" data-xqimg="1"></label>';
+  const acts='<div class="fimgacts"><label class="pd-ib" aria-label="'+exEsc(t('pd_gallery'))+'">'+svg(ICO_GAL)+'<input type="file" accept="image/*" data-xqimg="1"></label><label class="pd-ib" aria-label="'+exEsc(t('pd_camera'))+'">'+svg(ICO_CAM)+'<input type="file" accept="image/*" capture="environment" data-xqimg="1"></label>'+
+    '<button type="button" class="pd-ib" data-xq="imgrm" aria-label="'+exEsc(t('remove'))+'">'+svg(ICO_X)+'</button><button type="button" class="pd-ib" data-xq="imgrot" aria-label="'+exEsc(t('pd_rotate'))+'">'+svg(ICO_ROT)+'</button></div>';
+  return box+acts;}
+function xqImgPaint(){const w=document.getElementById('xqImgW');if(w)w.innerHTML=xqImgHTML();}
+async function xqImgFile(file){const X=XQ;if(!X||!file)return;let d=null;try{d=await imgMasterUrl(file);}catch(_){}   /* como el formulario normal: la copia maestra, reducida */
+  if(!d)d=await new Promise(r=>{const fr=new FileReader();fr.onload=e=>r(e.target.result);fr.onerror=()=>r(null);fr.readAsDataURL(file);});
+  if(XQ!==X||!d)return;X.img=d;xqImgPaint();}
+async function xqImgRot(){const X=XQ;if(!X||!X.img){toast(t('pd_noimg'));return;}const r=await imgRotate(X.img);if(r&&XQ===X){X.img=r;xqImgPaint();}}
+function xqOpen(q){try{if(!xqCan())return;XQ={busy:false,img:null};const d=xqDlg(),b=document.getElementById('xqBody');const own=!isSeller();
+    const val=v=>(''+(v==null?'':v)).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+    const req=' <span class="req">*</span>',opt=' <span class="opt">'+exEsc(t('optional'))+'</span>';
+    const fld=(id,lb,extra)=>'<div class="fld"><span class="fl">'+lb+'</span><input autocomplete="off" class="inp'+(/decimal|numeric/.test(extra||'')?' num':'')+'" id="'+id+'"'+(extra||'')+'></div>';
+    const cats=allCats();
+    b.innerHTML='<div class="xq-tt">'+exEsc(t('xq_title'))+'</div><div class="xq-note">'+exEsc(t('xq_note'))+'</div><div class="xq-form">'+
+      '<div class="freq">'+exEsc(t('req_fields'))+'</div>'+
+      '<div class="fld"><span class="fl">'+exEsc(t('f_key'))+opt+'</span><div class="keyrow"><input autocomplete="off" class="inp" id="xqf_key" maxlength="18" spellcheck="false" placeholder="'+exEsc(t('xq_key_ph'))+'">'+
+        '<button type="button" class="genbtn" data-xq="scan" title="'+exEsc(t('scan_title'))+'" style="flex:none;padding:0 11px">'+svg(ICO_SCAN)+'</button><button type="button" class="genbtn" data-xq="gen">'+svg('<path d="M4 4v6h6M20 20v-6h-6M20 4l-7 7M4 20l7-7"/>')+exEsc(t('f_generate'))+'</button></div></div>'+
+      fld('xqf_name',exEsc(t('f_name'))+req,' maxlength="50" value="'+val((''+(q||'')).trim().slice(0,50))+'" placeholder="'+exEsc(t('namePh'))+'"')+
+      (own?'<div class="two">'+fld('xqf_cost',exEsc(t('f_purchase')),' type="text" inputmode="decimal" placeholder="0"')+fld('xqf_price',exEsc(t('f_sale'))+req,' type="text" inputmode="decimal" placeholder="0"')+'</div>'
+          :fld('xqf_price',exEsc(t('f_sale'))+req,' type="text" inputmode="decimal" placeholder="0"'))+
+      fld('xqf_qty',exEsc(t('f_qty'))+req,' type="text" inputmode="numeric"')+
+      '<div class="freq">'+exEsc(t('opt_fields'))+'</div>'+
+      '<div class="fld"><span class="fl">'+exEsc(t('f_image'))+opt+'</span><div id="xqImgW">'+xqImgHTML()+'</div></div>'+
+      fld('xqf_cat',exEsc(t('f_category')),' list="xqCats" placeholder="'+exEsc(t('f_category_ph'))+'"')+'<datalist id="xqCats">'+cats.map(c=>'<option value="'+val(c)+'">').join('')+'</datalist></div>'+
+      '<div class="ifc-foot"><button type="button" class="ifc-b1" data-xq="save">'+exEsc(t('xq_save'))+'</button><button type="button" class="ifc-b2" data-xq="close">'+exEsc(t('xq_cancel'))+'</button></div>';
+    d.classList.add('on');b.scrollTop=0;try{navSync();}catch(_){}
+    setTimeout(()=>{try{const el=document.getElementById((''+(q||'')).trim()?'xqf_price':'xqf_name');if(el)el.focus();}catch(_){}},60);
+  }catch(e){try{console.error('mods298 abrir',e);}catch(_){}}}
+function xqGen(){const el=document.getElementById('xqf_key');if(!el)return;let k,n=0;do{k=keyRand(12);}while(dupKey(k)&&++n<50);el.value=k;}
+async function xqBad(msg,id){await appAlert(msg);const el=document.getElementById(id);if(el){try{el.focus();}catch(_){}}return false;}
+/* usar el producto que ya existe: entra a la venta y la ventana se cierra */
+function xqUse(pid){xqClose();saleSearchAdd(pid);}
+async function xqSave(){if(!XQ||XQ.busy||!xqCan())return;const X=XQ;X.busy=true;
+  try{const g=id=>{const el=document.getElementById(id);return el?''+(el.value||''):'';};
+    const name=g('xqf_name').trim().replace(/\s+/g,' '),pr=g('xqf_price').trim(),qy=g('xqf_qty').trim(),cat=g('xqf_cat').trim().replace(/\s+/g,' ');let key=g('xqf_key').trim();
+    const own=!isSeller(),cost=own?fNum(g('xqf_cost')):0,price=fNum(pr),qty=fNum(qy);
+    if(!pvNameOk(name))return await xqBad(t('pv_name'),'xqf_name');
+    if(!pr||!(price>0))return await xqBad(t('xq_need_price'),'xqf_price');
+    if(!qy||!(qty>=1)||Math.abs(qty-Math.round(qty))>1e-9)return await xqBad(t('xq_need_qty'),'xqf_qty');
+    if(key&&!pvKeyOk(key))return await xqBad(t('pv_key'),'xqf_key');
+    /* ya existe: avisar y ofrecer el existente (por código y por nombre, como la creación normal) */
+    if(key&&dupKey(key)){const ex=state.products.find(p=>(''+(p.key||'')).trim().toLowerCase()===key.toLowerCase());
+      if(ex&&XQ===X){if(await appConfirmL(ti('xq_dup_key',{n:pNmV(ex)}),t('xq_cancel'),t('xq_use'))){if(XQ===X)xqUse(ex.id);}return false;}
+      return await xqBad(t('dup_key'),'xqf_key');}
+    const f0={unit:''};try{unitDefApply(f0);}catch(_){}
+    const unit=canonUnit((f0.unit||'').trim()),mn=pvMnName(name,unit),nm2=mn||name;
+    if(dupNameMN(name)||(mn&&dupName(mn))){const lo=s=>(''+(s||'')).trim().toLowerCase();const ex=state.products.find(p=>lo(p.name)===lo(name)||lo(p.name)===lo(nm2)||lo(pNmV(p))===lo(name));
+      if(ex){if(await appConfirmL(ti('xq_dup_name',{n:pNmV(ex)}),t('xq_cancel'),t('xq_use'))){if(XQ===X)xqUse(ex.id);}return false;}
+      return await xqBad(t('dup_name'),'xqf_name');}
+    if(XQ!==X)return false;
+    if(!key){let k,n=0;do{k=keyRand(12);}while(dupKey(k)&&++n<50);key=k;}   /* sin código: la misma clave al azar del botón «Generar» */
+    if(own&&cat&&!(state.cats||[]).includes(cat))state.cats=[...(state.cats||[]),cat];
+    /* los mismos datos que arma saveProduct para un producto nuevo */
+    let imgKey=null;
+    if(X.img&&typeof X.img==='string'&&X.img.indexOf('data:')===0){const ik=(key||'IMG')+'-'+Date.now().toString(36);   /* lo mismo que saveProduct para una foto nueva */
+      const thumb=await imgStoreAll(X.img,ik,null)||await dataUrlToThumb(X.img,256);
+      if(thumb){if(!IMGCACHE['img:'+ik]){IMGCACHE['img:'+ik]=thumb;try{await idbPut('img:'+ik,thumb);}catch(e){}}imgKey=ik;sbUploadOne(ik);}else toast(t('copy_noimg'));}
+    if(XQ!==X)return false;
+    const data={key,name,cat,unit,cost,price,addSale:0,xprices:[],stock:qty,reserve:0,img:null,imgKey,exps:[],expiry:null,desc:'',min:0,max:0,loc:'',lot:'',med:'u'};
+    if(mn){data.name=mn;data.unit='';}
+    const v=own?null:(state.profile&&state.profile.seller)||null;
+    const np={id:nid(),...data,pc:{by:v?''+v.id:'own',n:v?''+(v.name||''):'',at:new Date().toISOString()}};
+    state.products.push(np);invLogAdd(1,np);
+    try{const e=(state.invLog||[])[0];if(e&&e.h&&''+e.h.pid===''+np.id)e.h.d={qc:1};}catch(_){}   /* el historial lo dirá: «Creación rápida desde ventas» */
+    persist();xqClose();saleSearchAdd(np.id);
+    try{ccTrack({what:ti('cc_w_prod',{n:ccNm(np)}),checks:[{key:'products',m:{id:np.id}}],fallback:ti('xq_added',{n:pNmV(np)})});}catch(_){toast(ti('xq_added',{n:pNmV(np)}));}
+    return true;
+  }catch(e){try{console.error('mods298 guardar',e);}catch(_){}return false;}
+  finally{X.busy=false;}}
+/* el lector de códigos llena el campo «Código de barras» de la ventana (destino nuevo 'xqkey'); la ventana se aparta mientras está abierto */
+{const _f=onScan;onScan=function(code){if(SCAN_TARGET!=='xqkey')return _f.apply(this,arguments);
+  if(SCAN_BUSY)return;SCAN_BUSY=true;closeScanner();const el=document.getElementById('xqf_key');if(el)el.value=(''+(code||'')).trim().slice(0,18);};}
+{const _f=closeScanner;closeScanner=function(){const r=_f.apply(this,arguments);try{if(SCAN_TARGET==='xqkey'&&XQ){const d=document.getElementById('xqdlg');if(d)d.classList.add('on');}}catch(_){}return r;};}
+function xqScan(){const d=document.getElementById('xqdlg');if(d)d.classList.remove('on');openScanner('xqkey');}
+/* ---- pintar: el botón y la fila «Crear «…»» en Ventas, la marca en el Inventario, el interruptor en Vendedores ---- */
+function xqPaint(){try{if(!xqOn())return;const sc=state.screen;
+    if(sc==='nueva'&&!state.editSale&&xqCan()){const head=document.querySelector('#body .invhead');
+      if(head&&!head.querySelector('[data-xq="new"]')){const s=head.querySelector('[data-act="scan:sale"]');if(s)s.insertAdjacentHTML('afterend','<button type="button" class="round xq-new" data-xq="new" title="'+exEsc(t('xq_btn'))+'" aria-label="'+exEsc(t('xq_btn'))+'">'+svg(XQ_ICO)+'</button>');}
+      const dr=document.querySelector('#body .sdrop'),q=(state.q||'').trim();
+      if(dr&&q){const em=dr.querySelector(':scope > .empty');const mk=dr.querySelector('[data-xq="newq"]');const tx=ti('xq_new_q',{q:q.slice(0,50)});
+        if(em&&!mk)em.insertAdjacentHTML('afterend','<button type="button" class="xq-mk" data-xq="newq">'+svg(XQ_ICO)+'<span>'+exEsc(tx)+'</span></button>');
+        else if(mk&&!em)mk.remove();else if(mk){const sp=mk.querySelector('span');if(sp&&sp.textContent!==tx)sp.textContent=tx;}}}
+    if(sc==='inventario'){document.querySelectorAll('#body .pcard[data-edit]').forEach(c=>{if(c.querySelector('.xq-pc'))return;const p=P(+c.getAttribute('data-edit'));if(!xqPend(p))return;
+        const id=c.querySelector('.pc-id');if(id)id.insertAdjacentHTML('beforeend','<span class="xq-pc">'+exEsc(t('xq_pc'))+'</span>');});
+      if(state.filterPc){const ch=document.querySelector('#invChips [data-act="filter"]');if(ch&&!ch.classList.contains('act'))ch.classList.add('act');}}
+    if(sc==='vendedores'&&!isSeller())xqVend();
+  }catch(e){try{console.error('mods298 pintar',e);}catch(_){}}}
+function xqVend(){document.querySelectorAll('#body [data-act^="vendprn:"]').forEach(row=>{const vid=row.getAttribute('data-act').slice(8),card=row.closest('.empcard');if(!card||card.querySelector('.xq-perm'))return;
+    const v=sellersLive().find(x=>x.id===vid);if(!v||sellerTipo(v)==='tat')return;const on=v.qp===true;
+    const at=card.querySelector('.kq-box')||row;at.insertAdjacentHTML('afterend','<div class="cfg-row xq-perm" data-xq="perm:'+exEsc(vid)+'"><span class="cfg-cb '+(on?'on':'')+'">'+(on?svg(XQ_CHK):'')+'</span><span>'+exEsc(t('xq_perm'))+'</span></div>');});}
+function xqToggle(vid){if(isSeller())return;const v=sellersLive().find(x=>x.id===vid);if(!v||sellerTipo(v)==='tat')return;if(v.qp===true)delete v.qp;else v.qp=true;persist();render();}
+{const _f=render;render=function(){const x=_f.apply(this,arguments);xqPaint();return x;};}
+/* ---- el filtro «Por completar» del Inventario ---- */
+{const _f=fillFilterMenu;fillFilterMenu=function(){const r=_f.apply(this,arguments);try{if(xqOn()&&!isSeller()){const b=document.getElementById('filterBody');const on=!!state.filterPc;
+      if(b&&!b.querySelector('[data-xq="flt"]'))b.insertAdjacentHTML('beforeend','<div class="catopt '+(on?'sel':'')+'" data-xq="flt"><span class="ck">'+(on?svg(XQ_CHK):'')+'</span><span>'+exEsc(t('xq_flt'))+'</span></div>');}}catch(_){}return r;};}
+{const _f=prodHit;prodHit=function(p){const r=_f.apply(this,arguments);if(r&&state.filterPc&&state.screen==='inventario'&&!xqPend(p))return false;return r;};}
+{const _f=invFltBar;invFltBar=function(n){if(!state.filterPc)return _f.apply(this,arguments);
+  const c=state.filterCat,lb=[c?(c==='__none__'?t('cat_none'):c):'',t('xq_flt')].filter(Boolean).join(' · '),f=x=>(+x||0).toLocaleString(numLoc());
+  return '<div class="invflt"><span class="if-l">'+svg(ICO_CAT)+'<span>'+exEsc(lb)+'</span></span><span class="if-n num">'+ti('inv_flt_n',{n:f(n),t:f(state.products.length)})+'</span><button class="if-x" data-act="fltall" aria-label="'+exEsc(t('flt_all'))+'">'+svg('<path d="M6 6l12 12M18 6L6 18"/>')+'</button></div>';};}
+{const _f=pickFilterValue;pickFilterValue=function(){state.filterPc=null;return _f.apply(this,arguments);};}
+function xqFilter(){state.filterPc=state.filterPc?null:true;if(state.filterPc){state.filterUnit=null;state.filterInfo=null;}state.invLimit=INV_PAGE;closeFilter();render();}
+/* ---- «Por completar» se quita sola cuando el dueño guarda el producto desde su formulario con precio de compra ---- */
+{const _f=saveProduct;saveProduct=async function(){const eid=state.form&&state.form.editId;const r=await _f.apply(this,arguments);
+  try{if(eid!=null&&!isSeller()){const p=P(eid);const dv=document.getElementById('device'),cerrado=!(dv&&dv.classList.contains('form-open'));   /* se guardó de verdad: el formulario se cerró */
+      if(xqPend(p)&&(+p.cost||0)>0&&cerrado){delete p.pc;persist();render();}}}catch(e){try{console.error('mods298 completar',e);}catch(_){}}
+  return r;};}
+/* ---- el historial del producto: «Creación rápida desde ventas» ---- */
+{const _f=phKindTxt;phKindTxt=function(r){if(r&&r.kind==='crea'&&r.det&&r.det.qc)return t('xq_ph');return _f.apply(this,arguments);};}
+/* ---- aviso al dueño (en su campana) cuando un vendedor crea un producto así ---- */
+function xqSeenK(id){return 'abanico.xq.seen.'+id;}
+function xqWatch(){try{if(!xqOn()||isSeller())return;const id=currentDataId();if(!id)return;let S=[];try{S=JSON.parse(localStorage.getItem(xqSeenK(id))||'[]')||[];}catch(_){}
+    const seen=new Set(S.map(String)),now=Date.now(),nw=[];
+    (state.products||[]).forEach(p=>{if(!xqPend(p)||p.pc.by==='own'||seen.has(''+p.id))return;seen.add(''+p.id);const at=Date.parse(p.pc.at||'');if(isFinite(at)&&now-at<7*864e5)nw.push(p);});
+    if(!nw.length&&seen.size===S.length)return;
+    try{localStorage.setItem(xqSeenK(id),JSON.stringify([...seen].slice(-500)));}catch(_){}
+    nw.slice(0,10).forEach(p=>{try{pushNotif(id,{kind:'xq',pid:p.id,...nt('xq_n_new',{v:p.pc.n||'—',p:pNmV(p)})});}catch(_){}});
+    if(nw.length){toast(ti('xq_n_new',{v:nw[0].pc.n||'—',p:pNmV(nw[0])}));const bd=document.getElementById('bellDot');if(bd)bd.hidden=false;}
+  }catch(e){try{console.error('mods298 aviso',e);}catch(_){}}}
+{const _f=setStateDoc;setStateDoc=function(key){const r=_f.apply(this,arguments);if(key==='products')setTimeout(xqWatch,0);return r;};}
+/* ---- la venta espera al producto: no se envía mientras el inventario de este equipo sube; si el servidor aún no lo tenía, se reintenta ---- */
+function xqSaleIds(sale){const L=[];((sale&&sale.items)||[]).forEach(i=>{const p=P(+i.id);if(xqPend(p))L.push(+i.id);});return L;}
+function xqUpBusy(id){try{return !!SB_PENDING[id+'|products']||(WRITING.products||0)>0||FLUSHING_KEY==='products'||sbIsDirty(id,'products');}catch(_){return false;}}
+{const _f=sqSend;sqSend=async function(id,x){
+  try{if(xqOn()&&x&&xqSaleIds(x.sale).length){try{await lgPreFlush(id);}catch(_){}
+      if(xqUpBusy(id)&&sbOnline()){lgPendPut(id,{...x,st:'cola',err:'',next:Date.now()+4000});return 'net';}}}catch(_){}
+  const r=await _f.apply(this,arguments);
+  try{if(r==='rev'&&xqOn()){const q=xqSaleIds(x.sale),y=lgPend(id).find(z=>z&&z.op===x.op),w=(y&&y.why)||[];
+      if(q.length&&y&&y.st==='revision'&&(y.xqn||0)<5&&w.length&&w.every(e=>e&&e.code==='product_missing'&&q.indexOf(+e.id)>=0)){
+        lgPendPut(id,{...y,st:'cola',why:undefined,err:'',next:Date.now()+15000,xqn:(y.xqn||0)+1});return 'net';}}}catch(_){}
+  return r;};}
+/* ---- arranque ---- */
+(function(){try{
+  Object.assign(I18N.es,{xq_btn:'Crear producto',xq_new_q:'Crear «{q}»',xq_title:'Crear producto',xq_note:'Se crea en el inventario y se agrega a esta venta. Queda «Por completar» para terminar sus datos después. Si dejas la clave vacía, se genera sola.',
+    xq_key_ph:'Código de barras',
+    xq_save:'Crear y agregar',xq_cancel:'Cancelar',xq_use:'Usar el existente',xq_need_price:'Escribe el precio de venta.',xq_need_qty:'Escribe la cantidad que hay en la tienda: 1 o más, sin decimales.',
+    xq_dup_key:'Ya existe «{n}» con ese código de barras.\n\n¿Agregar ese producto a la venta en vez de crear otro?',xq_dup_name:'Ya existe un producto llamado «{n}».\n\n¿Agregar ese producto a la venta en vez de crear otro?',
+    xq_added:'«{n}» creado y agregado a la venta',xq_pc:'Por completar',xq_flt:'Por completar',xq_perm:'Puede crear productos desde ventas',xq_ph:'Creación rápida desde ventas',
+    xq_n_new:'{v} creó «{p}» desde Ventas: está «Por completar»'});
+  Object.assign(I18N.en,{xq_btn:'Create product',xq_new_q:'Create «{q}»',xq_title:'Create product',xq_note:'It is created in the inventory and added to this sale. It stays «To complete» so you can finish its data later. If you leave the code empty, it is generated.',
+    xq_key_ph:'Barcode',
+    xq_save:'Create and add',xq_cancel:'Cancel',xq_use:'Use the existing one',xq_need_price:'Enter the sale price.',xq_need_qty:'Enter the quantity in the store: 1 or more, no decimals.',
+    xq_dup_key:'«{n}» already has that barcode.\n\nAdd that product to the sale instead of creating another one?',xq_dup_name:'A product called «{n}» already exists.\n\nAdd that product to the sale instead of creating another one?',
+    xq_added:'«{n}» created and added to the sale',xq_pc:'To complete',xq_flt:'To complete',xq_perm:'Can create products from sales',xq_ph:'Quick creation from sales',
+    xq_n_new:'{v} created «{p}» from Sales: it is «To complete»'});
+  const st=document.createElement('style');st.id='xqStyle';st.textContent=
+    '.xq-new svg,.xq-mk svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}'+
+    '.xq-mk{display:flex;align-items:center;gap:8px;width:100%;border:0;border-top:1px solid var(--line);background:var(--card);color:var(--ink);padding:13px 16px;font:700 15px var(--ui);text-align:left;min-height:48px}.xq-mk svg{width:20px;height:20px;flex:none}'+
+    '.xq-pc{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;background:#fff1d6;color:#8a5300;font:700 12px var(--ui)}'+
+    '.xq-tt{font:800 18px var(--ui);padding:16px 16px 4px}.xq-note{color:var(--muted);font-size:13.5px;padding:0 16px 8px;line-height:1.35}.xq-form{padding:4px 16px 8px;display:flex;flex-direction:column;gap:15px}'+
+    '.xq-perm{margin-top:6px}#xqdlg .ifc-foot{padding:8px 16px 16px}'+
+    /* la ventana a pantalla completa (regla de Fabio para estas ventanas), con su fondo */
+    '#xqBody{width:100%;height:100%;overflow:auto;background:var(--card);color:var(--ink);padding:env(safe-area-inset-top,0px) 0 calc(14px + env(safe-area-inset-bottom,0px))}'+
+    /* el botón «Crear producto» un poco más pequeño que los demás para que el buscador no se angoste tanto */
+    '.invhead .xq-new{width:36px;height:36px}.invhead .xq-new svg{width:18px;height:18px}';
+  document.head.appendChild(st);
+  /* en la ventana (y no en el documento), como mods297: las ventanas de encima detienen los toques en el documento */
+  window.addEventListener('click',e=>{const tg=e.target;if(!tg||!tg.closest||!xqOn())return;
+    const fa=tg.closest('[data-act="fltall"]');if(fa){state.filterPc=null;return;}   /* «Todos» y la ✕ del filtro también quitan «Por completar» (lo demás lo hace la app) */
+    const el=tg.closest('[data-xq]');if(!el)return;const a=el.getAttribute('data-xq')||'',i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1);
+    e.preventDefault();e.stopPropagation();
+    try{if(k==='new')xqOpen('');else if(k==='newq')xqOpen(state.q||'');else if(k==='save')xqSave();else if(k==='close')xqClose();else if(k==='scan')xqScan();
+      else if(k==='perm')xqToggle(v);else if(k==='flt')xqFilter();
+      else if(k==='gen')xqGen();else if(k==='imgrm'){if(XQ){XQ.img=null;xqImgPaint();}}else if(k==='imgrot')xqImgRot();}catch(x){try{console.error('mods298 clic',x);}catch(_){}}},true);
+  document.addEventListener('change',e=>{const el=e.target;if(el&&el.matches&&el.matches('#xqdlg input[data-xqimg]')){const fl=el.files&&el.files[0];if(fl)xqImgFile(fl);}});
+  /* la lista de la búsqueda de Ventas se repinta sola al escribir (sin render): se mira el cuerpo para poner la fila «Crear «…»» */
+  const host=document.getElementById('body');if(host&&window.MutationObserver){XQ_MO=new MutationObserver(()=>{if(XQ_PT)return;XQ_PT=requestAnimationFrame(()=>{XQ_PT=0;xqPaint();});});XQ_MO.observe(host,{childList:true,subtree:true});}
+  setTimeout(xqWatch,3000);
+}catch(e){console.error('mods298 arranque',e);}})();
 </script>

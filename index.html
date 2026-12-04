@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261203182151';
+const APP_VERSION='20261204005735';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -25306,4 +25306,58 @@ function xqUpBusy(id){try{return !!SB_PENDING[id+'|products']||(WRITING.products
   const host=document.getElementById('body');if(host&&window.MutationObserver){XQ_MO=new MutationObserver(()=>{if(XQ_PT)return;XQ_PT=requestAnimationFrame(()=>{XQ_PT=0;xqPaint();});});XQ_MO.observe(host,{childList:true,subtree:true});}
   setTimeout(xqWatch,3000);
 }catch(e){console.error('mods298 arranque',e);}})();
+/* ==== mods299 (2026-12-03): LA PRESENTACIÓN QUITADA CONSERVA SUS NÚMEROS ====
+   Error en producción (SUESCUN, 3-dic 4:58 pm): en la ficha → Presentaciones, al quitar una presentación YA guardada, la app copiaba antes
+   lo que había en las cajas como TEXTO («12» en vez de 12) y la guardaba así, desactivada (off). El servidor exige números en toda
+   presentación (private.relax_pres_err, mods239/245) y rechazaba entero el documento de productos de ese equipo: ningún producto de ese
+   equipo subía y sus ventas con un producto nuevo quedaban «Requiere revisión».
+   Arreglo («Autorizo» de Fabio, 3-dic noche), solo en la app; el servidor y la nube no cambian:
+   · al quitar una presentación guardada se conserva TAL CUAL estaba guardada (sus números), solo que desactivada;
+   · toda presentación desactivada se guarda con números (lo que valide el servidor: factor > 0, hasta 3 decimales, entero si no es Metro);
+   · REPARACIÓN en este equipo: si ya quedó alguna desactivada con números en texto, se convierte a número (o se toma la de la última copia
+     de la nube); solo esas, nada más. Así el equipo atascado sube solo lo pendiente al actualizarse.
+   Volver atrás: localStorage abanico.pz=0. */
+function pzOn(){try{return localStorage.getItem('abanico.pz')!=='0';}catch(_){return true;}}
+/* número de un valor guardado: número tal cual; texto con cifras («12», «1.234,5») como lo lee la app; vacío o sin cifras = no hay número */
+function pzNum(v){if(typeof v==='number')return isFinite(v)?v:null;const s=(''+(v==null?'':v)).trim();if(!s||!/[0-9]/.test(s))return null;const n=fNum(s);return isFinite(n)?n:null;}
+/* factor que acepta el servidor (igual que private.relax_pres_err) */
+function pzFOk(f,med){return typeof f==='number'&&isFinite(f)&&f>0&&f<=1e9&&Math.abs(f*1000-Math.round(f*1000))<1e-6&&(med==='m'||Number.isInteger(f));}
+function pzMed(p){return p&&p.med==='m'?'m':'u';}
+/* ¿la presentación desactivada ya está como la guarda el servidor? */
+function pzClean(x,med){if(!x||typeof x!=='object')return true;if(!x.off)return true;
+  if(!pzFOk(x.f,med))return false;if(typeof x.n!=='string'||!x.n.trim())return false;
+  for(const k of ['c','v'])if(x[k]!=null&&!(typeof x[k]==='number'&&isFinite(x[k])&&x[k]>=0))return false;
+  return true;}
+/* la desactivada con números (null si no se puede: sin factor válido o sin nombre) */
+function pzFix(x,med){if(!x||!x.off||pzClean(x,med))return x;const y={...x};
+  let f=pzNum(y.f);if(f!=null)f=Math.round(f*1000)/1000;if(!pzFOk(f,med))return null;y.f=f;
+  y.n=(''+(y.n==null?'':y.n)).trim().replace(/\s+/g,' ').toUpperCase();if(!y.n)return null;
+  for(const k of ['c','v']){if(y[k]==null||y[k]==='')delete y[k];else{const n=pzNum(y[k]);if(n==null)delete y[k];else y[k]=Math.round(Math.max(0,n)*100)/100;}}
+  return y;}
+/* la guardada antes (la del producto en este equipo) para una desactivada de la ventana */
+function pzStored(p,id){const L=p&&Array.isArray(p.pres)?p.pres:[];return L.find(y=>y&&''+y.id===''+id)||null;}
+/* en la ventana de la ficha: la que se acaba de quitar vuelve a ser la guardada, desactivada */
+function pzRestore(){if(!pzOn()||!PRED||!Array.isArray(PRED.list))return;const p=P(PRED.id);if(!p)return;const med=PRED.med==='m'?'m':'u';
+  PRED.list.forEach((x,i)=>{if(!x||!x.off)return;const o=pzStored(p,x.id);if(o&&pzFOk(o.f,med)&&typeof o.n==='string'&&o.n.trim())PRED.list[i]={...JSON.parse(JSON.stringify(o)),off:true,_saved:true};});}
+{const _a=presEdAct;presEdAct=async function(a,act){const r=await _a.apply(this,arguments);try{if(a==='prdel'&&(''+(act||'')).split(':')[1]==='dpr')pzRestore();}catch(e){try{console.error('mods299 quitar',e);}catch(_){}}return r;};}
+{const _s=prDlgSave;prDlgSave=function(){try{pzRestore();}catch(_){}return _s.apply(this,arguments);};}
+{const _c=presClean;presClean=function(L,med,base){if(!pzOn()||!Array.isArray(L))return _c.apply(this,arguments);
+  const m=med==='m'?'m':'u';const L2=L.map(x=>{if(!x||!x.off)return x;const y=pzFix(x,m);return y||x;});
+  return _c.call(this,L2,med,base);};}
+/* REPARACIÓN: solo las desactivadas que quedaron con números en texto; nada más cambia */
+function pzRepair(){if(!pzOn())return 0;const id=currentDataId();if(!id||!Array.isArray(state.products))return 0;
+  let n=0;const B=baseOf(id,'products');
+  for(const p of state.products){if(!p||!Array.isArray(p.pres)||!p.pres.length)continue;const med=pzMed(p);
+    if(p.pres.every(x=>pzClean(x,med)))continue;
+    let ch=false;const L=p.pres.map(x=>{if(pzClean(x,med))return x;
+      let o=null;try{const js=B&&B.map&&B.map.get(recKey('products',p));const bp=js?JSON.parse(js):null;o=bp&&Array.isArray(bp.pres)?bp.pres.find(y=>y&&''+y.id===''+x.id):null;}catch(_){}
+      const y=(o&&pzFOk(o.f,med)&&typeof o.n==='string'&&o.n.trim())?{...JSON.parse(JSON.stringify(o)),off:true}:pzFix(x,med);
+      if(!y)return x;ch=true;n++;return y;});
+    if(ch)p.pres=L;}
+  if(n){try{persist();}catch(e){try{console.error('mods299 guardar',e);}catch(_){}}try{console.info('mods299: '+n+' presentacion(es) desactivada(s) con numeros arreglada(s)');}catch(_){}}
+  return n;}
+(function(){try{
+  setTimeout(()=>{try{pzRepair();}catch(e){try{console.error('mods299 reparar',e);}catch(_){}}},3000);
+  setInterval(()=>{try{pzRepair();}catch(_){}},30000);
+}catch(e){console.error('mods299 arranque',e);}})();
 </script>

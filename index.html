@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261205061357';
+const APP_VERSION='20261205110549';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -25650,4 +25650,98 @@ authSignIn=async function(email,pw){const r=await ADM_authSignIn0(email,pw);
     if(r&&r.error&&/@abanico\.app$/i.test(''+(email||''))&&(m.includes('invalid')||m.includes('credential'))){
       const r2=await ADM_authSignIn0((''+email).replace(/@abanico\.app$/i,'@relax.app'),pw);if(r2&&!r2.error)return r2;}}catch(_){}
   return r;};
+/* ==== mods302 (2026-12-05): RELAX ADMIN · BARRAS VERDES ====
+   Pedido de Fabio (5-dic, «C», maqueta aprobada: «Ok, socios también»): ver dentro de Relax Admin las peticiones al servidor de cada tienda
+   (como las barras de Supabase) y las ventas por día y por hora. Principal y socios. Solo conteos: nunca montos, productos ni clientes.
+   · Tiendas: barras de las últimas 24 h de todas las tiendas y una barra pequeña debajo de cada tienda (función relax-admin, acción 'peticiones').
+   · Detalle de una tienda: sus peticiones de 24 h + ventas por día (14 días) + ventas por hora ayer y hoy (public.relax_admin_actividad).
+   Solo envuelve admTiendas y admTienda de mods301: primero corre lo de siempre y después agrega las barras. Si algo falla, queda lo de siempre. */
+(function adm302Css(){const st=document.createElement('style');st.id='adm302css';st.textContent=`
+.a302-gr{display:flex;align-items:flex-end;gap:2px;height:104px;border-bottom:1px solid var(--line);padding-top:4px}
+.a302-gr i{flex:1;background:var(--green);opacity:.86;border-radius:2px 2px 0 0;position:relative;min-height:1px;display:flex;flex-direction:column;justify-content:flex-start;overflow:hidden}
+.a302-gr i b{display:block;background:var(--red);flex:none}
+.a302-gr i.now{opacity:1;box-shadow:0 0 0 2px rgba(46,125,79,.28)}
+.a302-gr i.cero{background:var(--line);opacity:1}
+.a302-gr.sm{height:30px;gap:1px;border-bottom:none;padding-top:0}
+.a302-gr span{flex:1;display:flex;align-items:flex-end;gap:1px;height:100%}
+.a302-gr span i.ay{opacity:.38}
+.a302-ax{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin-top:4px}
+.a302-gt{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;margin-bottom:4px}.a302-gt .n{font-size:20px;font-weight:800}
+.a302-lg{display:flex;gap:12px;font-size:11.5px;color:var(--muted);margin-top:8px}
+.a302-lg span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px;background:var(--green)}
+.a302-lg span.e:before{background:var(--red)}.a302-lg span.ay:before{opacity:.38}
+.a302-mini{margin:7px 0 0 51px;cursor:pointer}
+.a302-msg{font-size:13px;color:var(--muted);padding:6px 0}
+`;document.head.appendChild(st);})();
+let ADM302={at:0,data:null,busy:null};
+const ADM302_ERR={sin_token:'Falta guardar el token de los registros (RELAX_LOGS_TOKEN) en Supabase. Las ventas de cada tienda sí se ven.',
+  registros_token:'El token de los registros no sirve (venció o se borró). Hay que crear otro y guardarlo de nuevo.',
+  registros_limite:'Supabase no deja leer más registros por ahora (límite del plan).',
+  registros_ocupado:'Supabase está ocupado. Vuelve a abrir esta pantalla en un minuto.',
+  registros_error:'No se pudieron leer los registros de Supabase. Inténtalo más tarde.',
+  registros_ref:'La función del servidor no reconoce el proyecto de Supabase.'};
+function adm302Err(e){const c=(e&&e.code)||'';return ADM302_ERR[c]||admErrTxt(e);}
+async function adm302Pet(){   // la función del servidor guarda 10 min; aquí 1 min para no pedir de más al ir y volver
+  if(ADM302.data&&Date.now()-ADM302.at<60e3)return {data:ADM302.data};
+  if(ADM302.busy)return ADM302.busy;
+  ADM302.busy=(async()=>{try{const r=await admFn('peticiones',{});
+      if(r&&r.ok&&r.total&&Array.isArray(r.total.n)){ADM302.data=r;ADM302.at=Date.now();return {data:r};}
+      return {error:(r&&r.error)||{code:'error_servidor'}};}
+    catch(e){return {error:{code:'sin_conexion'}};}finally{ADM302.busy=null;}})();
+  return ADM302.busy;}
+const adm302N=n=>(+n||0).toLocaleString('es-CO');
+const adm302Sum=a=>(a||[]).reduce((s,x)=>s+(+x||0),0);
+function adm302H(h){h=((h%24)+24)%24;return (h%12||12)+(h<12?' am':' pm');}
+function adm302HoraCol(desde,k){const d=new Date(Date.parse(desde)+k*3600e3);return (d.getUTCHours()+19)%24;}   // UTC-5 (Colombia)
+function adm302Bars(n,e,o){o=o||{};const mx=Math.max(1,...n);
+  return `<div class="a302-gr${o.sm?' sm':''}">`+n.map((v,i)=>{v=+v||0;const er=e?(+e[i]||0):0;
+    const tip=o.tip?admE(o.tip(i,v,er)):'';
+    return `<i class="${o.now&&i===n.length-1?'now':''}${v?'':' cero'}" style="height:${Math.max(1,v/mx*100)}%"${tip?` title="${tip}"`:''}>${er?`<b style="height:max(3px,${Math.min(100,er/Math.max(v,1)*100)}%)"></b>`:''}</i>`;}).join('')+'</div>';}
+function adm302Ejes(desde){const dc=ms=>new Date(ms-5*3600e3).toISOString().slice(0,10),ayer=dc(Date.parse(desde))!==dc(Date.parse(desde)+23*3600e3);
+  const L=[0,6,12,18].map(k=>`<span>${adm302H(adm302HoraCol(desde,k))+(k===0&&ayer?' ayer':'')}</span>`);return `<div class="a302-ax">${L.join('')}<span>ahora</span></div>`;}
+function adm302Noche(d,desde){let s=0,c=0;for(let k=0;k<24;k++){const h=adm302HoraCol(desde,k);if(h<5){s+=+d.n[k]||0;c++;}}return c&&s/c>=100;}   // de 12 a 5 am: ¿pide como si estuviera abierta?
+function adm302Card(h){return `<div class="adm-h">Peticiones al servidor · últimas 24 h</div><div class="adm-card" id="a302pet">${h}</div>`;}
+function adm302Tip(desde){return (i,v,er)=>adm302H(adm302HoraCol(desde,i))+': '+adm302N(v)+' peticiones'+(er?', '+adm302N(er)+' con error':'');}
+async function adm302Tiendas(){const body=document.getElementById('admBody');if(!body)return;
+  const hs=[...body.querySelectorAll('.adm-h')].find(x=>x.textContent==='Tiendas');if(!hs||document.getElementById('a302pet'))return;
+  hs.insertAdjacentHTML('beforebegin',adm302Card('<div class="a302-msg">Cargando peticiones…</div>'));
+  const r=await adm302Pet(),box=document.getElementById('a302pet');if(ADM.view!=='tiendas'||!box)return;
+  if(r.error){box.innerHTML=`<div class="a302-msg">${admE(adm302Err(r.error))}</div>`;return;}
+  const P=r.data,tn=adm302Sum(P.total.n),te=adm302Sum(P.total.e);
+  box.innerHTML=`<div class="a302-gt"><span class="n">${adm302N(tn)}</span><span class="adm-m">peticiones de todas las tiendas${te?` · <b style="color:var(--red)">${adm302N(te)}</b> con error`:' · ninguna con error'}</span></div>
+    ${adm302Bars(P.total.n,P.total.e,{now:1,tip:adm302Tip(P.desde)})}${adm302Ejes(P.desde)}<div class="a302-lg"><span>bien</span><span class="e">con error</span></div>
+    <div class="adm-note" style="margin:6px 0 0" id="a302sin">Se actualiza cada 10 minutos.</div>`;
+  let enLista=0;
+  body.querySelectorAll('.adm-st[data-adm^="tienda:"]').forEach(st=>{const id=st.dataset.adm.slice(7),d=(P.tiendas||{})[id];if(st.nextElementSibling&&st.nextElementSibling.classList.contains('a302-mini'))return;
+    const n=d?adm302Sum(d.n):0,m=st.querySelector('.adm-m');enLista+=n;
+    if(m)m.insertAdjacentHTML('beforeend',` · ${adm302N(n)} peticiones en 24 h`);
+    if(d&&adm302Noche(d,P.desde)){if(m)m.insertAdjacentHTML('beforeend',' · <b style="color:var(--amber)">pide igual de noche (¿un equipo quedó abierto?)</b>');
+      const pl=st.querySelector('.adm-pill.ok');if(pl){pl.className='adm-pill warn adm-sp';pl.textContent='Ojo';}}
+    st.insertAdjacentHTML('afterend',`<div class="a302-mini" data-adm="tienda:${admE(id)}">${d?adm302Bars(d.n,d.e,{sm:1,now:1,tip:adm302Tip(P.desde)}):'<div class="adm-m">Sin peticiones en 24 h</div>'}</div>`);});
+  const sn=document.getElementById('a302sin');if(sn&&tn>enLista)sn.textContent=`Incluye ${adm302N(tn-enLista)} sin tienda (entrar, revisar la sesión, catálogo compartido…). Se actualiza cada 10 minutos.`;}
+async function adm302Tienda(id){const wrap=document.querySelector('#admBody .adm-wrap');if(!wrap||document.getElementById('a302pet'))return;
+  wrap.insertAdjacentHTML('afterbegin',adm302Card('<div class="a302-msg">Cargando peticiones…</div>')+
+    '<div class="adm-h">Ventas por día · 14 días</div><div class="adm-card" id="a302dia"><div class="a302-msg">Cargando…</div></div>'+
+    '<div class="adm-h">Ventas por hora · ayer y hoy</div><div class="adm-card" id="a302hora"><div class="a302-msg">Cargando…</div></div>');
+  const sigue=()=>ADM.view==='tienda'&&ADM.store===id;
+  const [p,a]=await Promise.all([adm302Pet(),admRpc('relax_admin_actividad',{p_store:id})]);if(!sigue())return;
+  const bp=document.getElementById('a302pet'),bd=document.getElementById('a302dia'),bh=document.getElementById('a302hora');
+  if(bp){if(p.error)bp.innerHTML=`<div class="a302-msg">${admE(adm302Err(p.error))}</div>`;
+    else{const d=(p.data.tiendas||{})[id];
+      bp.innerHTML=d?`<div class="a302-gt"><span class="n">${adm302N(adm302Sum(d.n))}</span><span class="adm-m">peticiones${adm302Sum(d.e)?` · <b style="color:var(--red)">${adm302N(adm302Sum(d.e))}</b> con error`:' · ninguna con error'}</span></div>
+        ${adm302Bars(d.n,d.e,{now:1,tip:adm302Tip(p.data.desde)})}${adm302Ejes(p.data.desde)}<div class="a302-lg"><span>bien</span><span class="e">con error</span></div>`
+        :'<div class="a302-msg">Esta tienda no hizo peticiones en las últimas 24 horas.</div>';}}
+  if(a.error){const t=`<div class="a302-msg">${admE(admErrTxt(a.error))}</div>`;if(bd)bd.innerHTML=t;if(bh)bh.innerHTML=t;return;}
+  const A=a.data||{},D=Array.isArray(A.dias)?A.dias:[],HH=Array.isArray(A.horas_hoy)?A.horas_hoy:[],HA=Array.isArray(A.horas_ayer)?A.horas_ayer:[];
+  const fd=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?(+m[3])+'-'+['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][+m[2]-1]:admE(s);};
+  if(bd){const n=D.map(x=>+x.n||0),hoy=n[n.length-1]||0,ayer=n[n.length-2]||0,prev=n.slice(0,-1),prom=prev.length?adm302Sum(prev)/prev.length:0;
+    bd.innerHTML=D.length?`<div class="a302-gt"><span class="n">${adm302N(hoy)}</span><span class="adm-m">hoy · ayer ${adm302N(ayer)} · promedio ${(Math.round(prom*10)/10).toLocaleString('es-CO')} al día</span></div>
+      ${adm302Bars(n,null,{now:1,tip:i=>fd(D[i].d)+': '+adm302N(n[i])+' ventas'})}<div class="a302-ax"><span>${fd(D[0].d)}</span><span>${fd((D[Math.floor(D.length/2)]||{}).d)}</span><span>hoy</span></div>`:'<div class="a302-msg">Sin datos.</div>';}
+  if(bh){const mx=Math.max(1,...HH,...HA);
+    bh.innerHTML=HH.length===24&&HA.length===24?`<div class="a302-gr">${HH.map((v,h)=>`<span title="${admE(adm302H(h)+': ayer '+adm302N(HA[h])+', hoy '+adm302N(v))}"><i class="ay${HA[h]?'':' cero'}" style="height:${Math.max(1,(+HA[h]||0)/mx*100)}%"></i><i class="${v?'':'cero'}" style="height:${Math.max(1,(+v||0)/mx*100)}%"></i></span>`).join('')}</div>
+      <div class="a302-ax"><span>12 am</span><span>6 am</span><span>12 pm</span><span>6 pm</span><span>11 pm</span></div><div class="a302-lg"><span class="ay">ayer</span><span>hoy (hasta ahora)</span></div>`:'<div class="a302-msg">Sin datos.</div>';}}
+const ADM302_tiendas0=admTiendas;
+admTiendas=async function(){const r=await ADM302_tiendas0.apply(this,arguments);try{if(ADM.view==='tiendas')await adm302Tiendas();}catch(e){console.error('mods302 tiendas',e);}return r;};
+const ADM302_tienda0=admTienda;
+admTienda=async function(id){if(ADM.cache)ADM.cache.tienda=null;const r=await ADM302_tienda0.apply(this,arguments);try{if(ADM.view==='tienda'&&ADM.store===id&&ADM.cache.tienda&&ADM.cache.tienda.id===id)await adm302Tienda(id);}catch(e){console.error('mods302 tienda',e);}return r;};
 </script>

@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261204005735';
+const APP_VERSION='20261205061357';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -25360,4 +25360,294 @@ function pzRepair(){if(!pzOn())return 0;const id=currentDataId();if(!id||!Array.
   setTimeout(()=>{try{pzRepair();}catch(e){try{console.error('mods299 reparar',e);}catch(_){}}},3000);
   setInterval(()=>{try{pzRepair();}catch(_){}},30000);
 }catch(e){console.error('mods299 arranque',e);}})();
+
+/* ==== mods301 (2026-12-04): RELAX ADMIN ====
+   Pedido de Fabio (4-dic): administrar Relax desde la MISMA Relax. Con una cuenta usuario@admin.relax.app, Relax pregunta al servidor si es
+   administrador y abre Relax Admin en lugar de «Tus negocios». El servidor decide todo permiso (public.relax_admin_* y la función relax-admin).
+   · Fabio (principal): tiendas, solicitudes (aceptar/rechazar), restablecer contraseñas, administradores (socios), registro de acciones.
+   · Socio: solo ve tiendas y solicita clientes nuevos.
+   · Cuenta con contraseña temporal (restablecida o recién creada): al entrar, Relax le pide crear la suya antes de seguir.
+   · Clientes nuevos creados desde el panel: usuario@relax.app. Al entrar con solo el usuario se prueba primero la terminación de siempre
+     (@abanico.app) y, solo si no sirve, @relax.app. Las cuentas existentes no cambian.
+   Nada de esto corre con una cuenta de tienda ni con un vendedor: el resto de Relax sigue igual. */
+const ADM_RX=/@admin\.relax\.app$/i;
+let ADM={on:false,rol:null,cuenta:'',nombre:'',view:'tiendas',store:null,drawer:false,busy:false,cache:{}};
+const ADM_ERR={sin_permiso:'Tu cuenta no tiene permiso para esto.',usuario_ocupado:'Ese usuario ya existe o ya fue solicitado. Elige otro.',
+  ya_decidida:'Esa solicitud ya fue decidida.',cuenta_no_valida:'Esa cuenta no se puede cambiar desde aquí.',no_existe:'Esa tienda ya no existe.',
+  sin_conexion:'Sin conexión con el servidor. Revisa internet e inténtalo de nuevo.',sin_sesion:'La sesión venció. Sal y vuelve a entrar.',
+  error_servidor:'El servidor no pudo hacerlo. Inténtalo de nuevo.',accion_desconocida:'Acción no válida.',
+  'dato_invalido:negocio':'Escribe el nombre del negocio (2 a 80 caracteres).','dato_invalido:dueno':'Escribe el nombre del dueño (2 a 80 caracteres).',
+  'dato_invalido:usuario':'El usuario va en minúsculas, sin espacios, de 3 a 30 letras o números (puede llevar punto, guion o guion bajo).',
+  'dato_invalido:telefono':'Escribe un teléfono válido (7 a 20 números).','dato_invalido:ciudad':'Escribe la ciudad (2 a 60 caracteres).',
+  'dato_invalido:nota':'La nota es muy larga (máximo 300 caracteres).','dato_invalido:nombre':'Escribe el nombre (2 a 60 caracteres).'};
+function admErrTxt(e){const c=(e&&e.code)||'error_servidor';return ADM_ERR[c]||ADM_ERR.error_servidor;}
+function admIsEmail(){return !!(AUTH&&!AUTH.anon&&ADM_RX.test(AUTH.email||''));}
+async function admRpc(name,args){const sb=await sbInit();if(!sb)return {error:{code:'sin_conexion'}};
+  try{const {data,error}=await sb.rpc(name,args||{});
+    if(error){const m=''+(error.message||'');const c=(/(sin_permiso|usuario_ocupado|ya_decidida|cuenta_no_valida|no_existe|dato_invalido:[a-z_]+)/.exec(m)||[])[1];
+      return {error:{code:c||(/jwt|expired|session/i.test(m)?'sin_sesion':(/fetch|network|failed/i.test(m)?'sin_conexion':'error_servidor')),message:m}};}
+    return {data};}catch(e){return {error:{code:'sin_conexion'}};}}
+async function admFn(action,p){const sb=await sbInit();if(!sb)return {error:{code:'sin_conexion'}};
+  try{const r=await sb.functions.invoke('relax-admin',{body:{action,p:p||{}}});
+    if(r.error){let st=0;try{st=r.error.context&&r.error.context.status;}catch(_){}return {error:{code:st===401?'sin_sesion':'sin_conexion'}};}
+    return r.data||{error:{code:'error_servidor'}};}catch(e){return {error:{code:'sin_conexion'}};}}
+const admE=s=>exEsc(s==null?'':''+s);
+function admFecha(s){if(!s)return '—';const d=new Date(s);if(isNaN(d))return admE(s);const z=n=>String(n).padStart(2,'0');
+  const hoy=new Date();const mismo=d.toDateString()===hoy.toDateString();const h=d.getHours(),hh=h%12||12;
+  const hora=hh+':'+z(d.getMinutes())+' '+(h<12?'am':'pm');const M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  return (mismo?'hoy':d.getDate()+'-'+M[d.getMonth()]+(d.getFullYear()!==hoy.getFullYear()?'-'+d.getFullYear():''))+' '+hora;}
+function admVenta(s){if(!s)return 'sin ventas';const m=/^(\d{4})-(\d{2})-(\d{2})(?: (\d{1,2}):(\d{2}))?/.exec(s);if(!m)return admE(s);
+  const hoy=new Date(Date.now()-0);const iso=hoy.getFullYear()+'-'+String(hoy.getMonth()+1).padStart(2,'0')+'-'+String(hoy.getDate()).padStart(2,'0');
+  const M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];let h='';
+  if(m[4]!=null){const H=+m[4];h=' '+(H%12||12)+':'+m[5]+' '+(H<12?'am':'pm');}
+  return (m[1]+'-'+m[2]+'-'+m[3]===iso?'hoy':(+m[3])+'-'+M[+m[2]-1])+h;}
+function admMB(b){b=+b||0;if(b>=1e6)return (b/1e6).toFixed(1).replace('.',',')+' MB';if(b>=1e3)return Math.round(b/1e3)+' KB';return b+' B';}
+const ADM_IC={menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',back:'<path d="M15 5l-7 7 7 7"/>',
+  tiendas:'<path d="M4 9l1.2-4h13.6L20 9"/><path d="M5 9v10h14V9"/><path d="M9 19v-5h6v5"/>',
+  solicitudes:'<circle cx="9" cy="8" r="3.5"/><path d="M3 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M17 8v6M14 11h6"/>',
+  pagos:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  admins:'<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  bitacora:'<path d="M4 6h16M4 12h16M4 18h10"/>',ajustes:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  salir:'<path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>'};
+const admSvg=k=>'<svg viewBox="0 0 24 24">'+(ADM_IC[k]||'')+'</svg>';
+(function admCss(){const st=document.createElement('style');st.id='adm301css';st.textContent=`
+.adm301{position:absolute;inset:0;z-index:21;background:var(--bg);display:none;flex-direction:column;overflow:hidden}
+.adm301.on{display:flex}
+.adm-bar{flex:none;background:var(--pri);color:#fff;display:flex;align-items:center;gap:6px;padding:0 10px 0 6px;padding-top:env(safe-area-inset-top,0px);min-height:calc(56px + env(safe-area-inset-top,0px));box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.adm-bar .iconbtn svg{stroke:#fff}
+.adm-tt{flex:1;min-width:0;line-height:1.2;margin-left:2px}.adm-tt .t1{font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.adm-tt .t2{font-size:12.5px;color:#e6e8ea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.adm-tag{font-size:10.5px;font-weight:700;letter-spacing:.06em;background:#fff;color:var(--pri-d);border-radius:5px;padding:2px 7px;flex:none}
+.adm-body{flex:1;overflow-y:auto;padding:14px 14px 40px;-webkit-overflow-scrolling:touch}
+.adm-wrap{max-width:760px;margin:0 auto}
+.adm-h{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 2px 8px}
+.adm-card{background:var(--card);border-radius:12px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.adm-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.adm-kpi{background:var(--card);border-radius:12px;padding:11px 6px;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.06)}.adm-kpi .n{font-size:21px;font-weight:800}.adm-kpi .l{font-size:11.5px;color:var(--muted)}
+.adm-al{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;margin-bottom:8px;font-size:13.5px;cursor:pointer}
+.adm-al.bad{background:rgba(200,69,47,.11)}.adm-al.warn{background:rgba(176,116,20,.12)}.adm-al i{width:9px;height:9px;border-radius:50%;flex:none;margin-top:5px}
+.adm-al.bad i{background:var(--red)}.adm-al.warn i{background:var(--amber)}
+.adm-st{display:flex;gap:11px;align-items:center;cursor:pointer;padding:2px 0}.adm-st+.adm-st{border-top:1px solid var(--line2);margin-top:9px;padding-top:11px}
+.adm-ic{width:40px;height:40px;border-radius:10px;background:var(--line2);display:grid;place-items:center;font-weight:800;color:var(--pri-d);flex:none;font-size:14px}
+.adm-b{font-weight:700}.adm-m{color:var(--muted);font-size:12.5px}.adm-sp{margin-left:auto}
+.adm-pill{font-size:11.5px;font-weight:700;border-radius:20px;padding:3px 9px;white-space:nowrap;flex:none}
+.adm-pill.ok{background:rgba(46,125,79,.13);color:var(--green)}.adm-pill.warn{background:rgba(176,116,20,.14);color:var(--amber)}.adm-pill.bad{background:rgba(200,69,47,.13);color:var(--red)}.adm-pill.gray{background:var(--line2);color:var(--muted)}
+.adm-kv{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:7px 0;border-bottom:1px solid var(--line2)}.adm-kv:last-child{border-bottom:none}.adm-kv>span:first-child{color:var(--muted)}
+.adm-row{display:flex;align-items:center;gap:10px}.adm-row+.adm-row{margin-top:10px}
+.adm-btns{display:flex;gap:8px;margin-top:10px}.adm-btns .btn{flex:1}
+.adm-note{font-size:12.5px;color:var(--muted);margin:6px 2px}
+.adm-f{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}.adm-f span{font-size:12.5px;font-weight:600;color:var(--muted)}
+.adm-msg{font-size:13px;color:var(--red);min-height:1em;margin:2px 2px 6px}
+.adm-req{border-left:4px solid var(--amber)}
+.adm-scrim{position:absolute;inset:0;background:rgba(0,0,0,.42);z-index:2;display:none}.adm301.dopen .adm-scrim{display:block}
+.adm-drawer{position:absolute;top:0;left:0;bottom:0;width:298px;max-width:84%;background:var(--card);z-index:3;transform:translateX(-100%);transition:transform .26s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column}
+.adm301.dopen .adm-drawer{transform:none;box-shadow:2px 0 20px rgba(0,0,0,.25)}
+.adm-dh{background:linear-gradient(140deg,var(--pri-l),var(--pri-d));color:#fff;padding:16px 16px 14px;padding-top:calc(16px + env(safe-area-inset-top,0px))}
+.adm-dh .lg{display:flex;align-items:center;gap:9px;margin-bottom:28px}.adm-dh .lg img{width:30px;height:30px;border-radius:6px;background:#fff}.adm-dh .lg b{font-weight:900;font-size:18px}
+.adm-dh .sh{font-size:16px;font-weight:500}.adm-dh .sb{font-size:12px;color:#e4e6e8;margin-top:3px;display:flex;align-items:center;gap:6px;word-break:break-all}.adm-dh .sb i{width:7px;height:7px;border-radius:50%;background:#8fd6a6;display:inline-block;flex:none}
+.adm-dl{flex:1;overflow-y:auto;padding:6px 0;display:flex;flex-direction:column}
+.adm-di{display:flex;align-items:center;gap:16px;padding:12px 18px;cursor:pointer;color:var(--ink);font-size:14.5px;font-weight:500}
+.adm-di svg{width:22px;height:22px;stroke:var(--muted);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.adm-di.on{background:var(--sel)}.adm-di.on svg{stroke:var(--pri-d)}.adm-di.soon{color:var(--faint);cursor:default}.adm-di.soon svg{stroke:var(--faint)}
+.adm-di .x{margin-left:auto;font-size:9.5px;background:var(--line2);color:var(--muted);border-radius:5px;padding:1px 6px;font-weight:600}
+.adm-di .c{margin-left:auto;background:var(--red);color:#fff;border-radius:10px;font-size:11px;padding:1px 7px;font-weight:700}
+.adm-dsep{height:1px;background:var(--line2);margin:6px 18px}.adm-dfoot{margin-top:auto;border-top:1px solid var(--line2);padding:4px 0 calc(4px + env(safe-area-inset-bottom,0px))}.adm-dfoot .adm-di{color:var(--muted)}
+.adm-temp{font-family:Consolas,"Roboto Mono",monospace;font-size:26px;font-weight:800;letter-spacing:.08em;text-align:center;background:var(--line2);border-radius:10px;padding:14px;margin:12px 0;user-select:all;-webkit-user-select:all}
+.adm-empty{text-align:center;color:var(--muted);font-size:13.5px;padding:18px 8px}
+.adm-load{text-align:center;color:var(--muted);padding:40px 10px}
+`;document.head.appendChild(st);})();
+function admEl(){let d=document.getElementById('adm301');if(d)return d;d=document.createElement('div');d.id='adm301';d.className='adm301';
+  d.innerHTML=`<div class="adm-bar"><button type="button" class="iconbtn" id="admNav" data-adm="nav" aria-label="Menú"></button><div class="adm-tt"><div class="t1" id="admT1">Relax Admin</div><div class="t2" id="admT2"></div></div><span class="adm-tag" id="admTag" hidden></span></div>
+  <div class="adm-body" id="admBody"></div><div class="adm-scrim" data-adm="dclose"></div>
+  <aside class="adm-drawer"><div class="adm-dh"><div class="lg"><img src="relax-icon-256.png" alt=""><b>Relax</b></div><div class="sh">Relax Admin</div><div class="sb"><i></i><span id="admWho"></span></div></div>
+  <nav class="adm-dl" id="admDL"></nav></aside>`;
+  (document.getElementById('device')||document.body).appendChild(d);return d;}
+function admDrawer(open){ADM.drawer=!!open;admEl().classList.toggle('dopen',ADM.drawer);}
+function admMenu(){const P=ADM.rol==='principal',v=ADM.view==='tienda'?'tiendas':ADM.view,pend=(ADM.cache.resumen&&ADM.cache.resumen.pendientes)||0;
+  const it=(k,l,ex)=>`<div class="adm-di${v===k?' on':''}" data-adm="go:${k}">${admSvg(k)}<span>${l}</span>${ex||''}</div>`;
+  document.getElementById('admDL').innerHTML=it('tiendas','Tiendas')+it('solicitudes',P?'Solicitudes':'Mis solicitudes',P&&pend?`<span class="c">${pend}</span>`:'')+
+    (P?`<div class="adm-di soon">${admSvg('pagos')}<span>Pagos</span><span class="x">ETAPA 2</span></div>`+it('admins','Administradores'):'')+
+    '<div class="adm-dsep"></div>'+(P?it('bitacora','Registro de acciones'):'')+it('ajustes','Ajustes · mi contraseña')+
+    `<div class="adm-dfoot"><div class="adm-di" data-adm="salir">${admSvg('salir')}<span>Salir</span></div></div>`;
+  document.getElementById('admWho').textContent=(ADM.cuenta||'')+' · '+(P?'principal':'socio');}
+function admBar(t1,back){document.getElementById('admT1').textContent=t1;document.getElementById('admT2').textContent=ADM.cuenta?(ADM.cuenta+' · '+(ADM.rol==='principal'?'principal':'socio')):'';
+  const nb=document.getElementById('admNav');nb.innerHTML=admSvg(back?'back':'menu');nb.dataset.adm=back?'back':'nav';nb.setAttribute('aria-label',back?'Atrás':'Menú');
+  const tg=document.getElementById('admTag');tg.hidden=!ADM.rol;tg.textContent=ADM.rol==='principal'?'PRINCIPAL':'SOCIO';}
+function admBody(h){document.getElementById('admBody').innerHTML='<div class="adm-wrap">'+h+'</div>';}
+async function admEnter(){
+  const d=admEl();ADM={on:true,rol:null,cuenta:(AUTH&&AUTH.email)||'',nombre:'',view:'tiendas',store:null,drawer:false,busy:false,cache:{}};
+  try{document.getElementById('onbo').classList.remove('on');}catch(_){}d.classList.add('on');admDrawer(false);admBar('Relax Admin',false);admBody('<div class="adm-load">Cargando…</div>');
+  document.getElementById('admDL').innerHTML='';document.getElementById('admWho').textContent=ADM.cuenta;
+  const r=await admRpc('relax_admin_yo');
+  if(r.error){admBody(`<div class="adm-card"><div class="adm-b">No se pudo abrir Relax Admin</div><div class="adm-m" style="margin-top:4px">${admE(admErrTxt(r.error))}</div>
+    <div class="adm-btns"><button type="button" class="btn ghost" data-adm="salir">Salir</button><button type="button" class="btn" data-adm="reenter">Reintentar</button></div></div>`);return;}
+  if(!r.data||!r.data.rol){admBody(`<div class="adm-card"><div class="adm-b">Esta cuenta de administrador todavía no tiene permiso</div><div class="adm-m" style="margin-top:4px">Pídele a Fabio que te agregue como socio.</div>
+    <div class="adm-btns"><button type="button" class="btn" data-adm="salir">Salir</button></div></div>`);return;}
+  ADM.rol=r.data.rol;ADM.cuenta=r.data.cuenta||ADM.cuenta;ADM.nombre=r.data.nombre||'';admMenu();admGo('tiendas');}
+function admGo(v,arg){ADM.view=v;if(v==='tienda')ADM.store=arg;admDrawer(false);admMenu();
+  if(v==='tiendas')return admTiendas();if(v==='tienda')return admTienda(arg);if(v==='solicitudes')return admSolicitudes();
+  if(v==='admins')return admAdmins();if(v==='bitacora')return admBitacora();if(v==='ajustes')return admAjustes();}
+function admFail(r){admBody(`<div class="adm-card"><div class="adm-m">${admE(admErrTxt(r&&r.error))}</div><div class="adm-btns"><button type="button" class="btn" data-adm="reload">Reintentar</button></div></div>`);}
+const ADM_ORD={revisar:0,quieta:1,bien:2};
+async function admTiendas(){admBar('Tiendas',false);admBody('<div class="adm-load">Cargando…</div>');
+  const r=await admRpc('relax_admin_resumen');if(ADM.view!=='tiendas')return;if(r.error)return admFail(r);
+  const R=r.data;ADM.cache.resumen=R;admMenu();const L=(R.tiendas||[]).slice().sort((a,b)=>(ADM_ORD[a.estado]-ADM_ORD[b.estado])||(''+a.nombre).localeCompare(''+b.nombre));
+  const hoy=L.reduce((s,x)=>s+(+x.ventas_hoy||0),0);
+  const al=[];L.forEach(x=>{if(x.estado==='revisar')al.push(`<div class="adm-al bad" data-adm="tienda:${admE(x.id)}"><i></i><div><b>${admE(x.nombre)}</b>: datos de ventas muy grandes (${admMB(x.ventas_bytes)}): riesgo de lentitud.</div></div>`);
+    else if(x.estado==='quieta')al.push(`<div class="adm-al warn" data-adm="tienda:${admE(x.id)}"><i></i><div><b>${admE(x.nombre)}</b>: ${x.ultima_venta?'sin ventas desde '+admE(admVenta(x.ultima_venta)):'todavía sin ventas'}.</div></div>`);});
+  if(ADM.rol==='principal'&&R.pendientes)al.unshift(`<div class="adm-al warn" data-adm="go:solicitudes"><i></i><div><b>${R.pendientes} solicitud${R.pendientes>1?'es':''}</b> de cliente nuevo por decidir.</div></div>`);
+  const pill={revisar:'<span class="adm-pill bad adm-sp">Revisar</span>',quieta:'<span class="adm-pill warn adm-sp">Quieta</span>',bien:'<span class="adm-pill ok adm-sp">Bien</span>'};
+  const ini=n=>admE((''+(n||'?')).split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase());
+  admBody(`<div class="adm-kpis"><div class="adm-kpi"><div class="n">${L.length}</div><div class="l">tiendas</div></div><div class="adm-kpi"><div class="n">${+R.cuentas||0}</div><div class="l">cuentas</div></div><div class="adm-kpi"><div class="n">${hoy}</div><div class="l">ventas hoy</div></div></div>
+    ${al.length?'<div class="adm-h">Alertas</div>'+al.join(''):''}
+    <div class="adm-h">Tiendas</div><div class="adm-card">${L.length?L.map(x=>`<div class="adm-st" data-adm="tienda:${admE(x.id)}"><div class="adm-ic">${ini(x.nombre)}</div><div style="min-width:0"><div class="adm-b">${admE(x.nombre)}</div>
+      <div class="adm-m">${admE(x.id)} · ${x.duenos} dueño${x.duenos===1?'':'s'}${x.vendedores?', '+x.vendedores+' vendedor'+(x.vendedores===1?'':'es'):''} · última venta ${admE(admVenta(x.ultima_venta))}</div></div>${pill[x.estado]||''}</div>`).join(''):'<div class="adm-empty">Todavía no hay tiendas.</div>'}</div>`);}
+async function admTienda(id){admBar('Tienda',true);admBody('<div class="adm-load">Cargando…</div>');
+  const r=await admRpc('relax_admin_tienda',{p_store:id});if(ADM.view!=='tienda'||ADM.store!==id)return;if(r.error)return admFail(r);
+  const T=r.data,P=ADM.rol==='principal';ADM.cache.tienda=T;admBar(T.nombre||id,true);document.getElementById('admT2').textContent=T.id;
+  const rg={alto:'<b style="color:var(--red)">Alto</b>',medio:'<b style="color:var(--amber)">Medio</b>',bajo:'<b style="color:var(--green)">Bajo</b>'};
+  const cu=(T.cuentas||[]).map(c=>`<div class="adm-row" style="flex-wrap:wrap"><div style="min-width:0;flex:1"><div class="adm-b">${admE(c.usuario)} <span class="adm-pill gray">dueño</span>${c.temporal?' <span class="adm-pill warn">contraseña temporal sin cambiar</span>':''}</div>
+    <div class="adm-m">Último ingreso: ${admE(admFecha(c.ultimo_ingreso))} · creada ${admE(admFecha(c.creada))}</div></div></div>
+    ${P?`<div class="adm-btns"><button type="button" class="btn ghost" data-adm="reset:${admE(c.user_id)}" data-u="${admE(c.usuario)}">Restablecer contraseña</button></div>`:''}`).join('<div style="height:10px"></div>');
+  admBody(`<div class="adm-h">Cuentas</div><div class="adm-card">${cu||'<div class="adm-empty">Sin cuentas de dueño con contraseña.</div>'}
+    <div class="adm-row" style="margin-top:12px"><div><div class="adm-b">${T.vendedores} vendedor${T.vendedores===1?'':'es'} (QR)</div><div class="adm-m">Sin contraseña · entran con el código QR del dueño</div></div></div></div>
+    <div class="adm-h">Uso</div><div class="adm-card"><div class="adm-kv"><span>Productos</span><b>${(+T.productos||0).toLocaleString('es-CO')}</b></div><div class="adm-kv"><span>Clientes registrados</span><b>${(+T.clientes||0).toLocaleString('es-CO')}</b></div>
+    <div class="adm-kv"><span>Ventas hoy / promedio diario (14 días)</span><b>${+T.ventas_hoy||0} / ${(''+(T.promedio_dia||0)).replace('.',',')}</b></div><div class="adm-kv"><span>Última venta</span><b>${admE(admVenta(T.ultima_venta))}</b></div></div>
+    <div class="adm-h">Salud</div><div class="adm-card"><div class="adm-kv"><span>Riesgo de lentitud</span>${rg[T.riesgo]||admE(T.riesgo)}</div><div class="adm-kv"><span>Tamaño de las ventas</span><b>${admMB(T.ventas_bytes)}</b></div>
+    <div class="adm-kv"><span>Fotos guardadas</span><b>${admMB(T.fotos_bytes)}</b></div><div class="adm-kv"><span>Datos en total</span><b>${admMB(T.datos_bytes)}</b></div></div>
+    <div class="adm-note">No se muestran costos, ganancias, precios de compra ni los clientes de la tienda.</div>`);}
+function admTempShow(titulo,usuario,pw,extra){return new Promise(res=>{let d=document.getElementById('admtmpdlg');
+  if(!d){d=document.createElement('div');d.id='admtmpdlg';d.className='permdlg';d.style.zIndex='26';(document.getElementById('device')||document.body).appendChild(d);}
+  d.innerHTML=`<div class="permcard" role="dialog" aria-modal="true" style="max-width:380px"><div class="adm-b" style="font-size:17px">${admE(titulo)}</div>
+    <div class="adm-m" style="margin-top:4px">Para <b>${admE(usuario)}</b>. Dísela a la persona. Se muestra <b>solo esta vez</b>.</div>
+    <div class="adm-temp" id="admTempPw">${admE(pw)}</div>
+    <div class="adm-m">• Al entrar con ella, Relax le pide crear su propia contraseña antes de seguir.<br>${extra||''}• Queda anotado quién lo hizo y cuándo (nunca la contraseña).</div>
+    <div class="adm-btns"><button type="button" class="btn ghost" data-admt="copy">Copiar</button><button type="button" class="btn" data-admt="ok">Listo</button></div></div>`;
+  d.classList.add('on');try{navSync();}catch(_){}
+  const fin=()=>{d.classList.remove('on');d.innerHTML='';d.onclick=null;try{navSync();}catch(_){}res();};
+  try{BACK_CLOSE.admtmpdlg=()=>{};}catch(_){}
+  d.onclick=async e=>{const b=e.target.closest&&e.target.closest('[data-admt]');if(!b)return;
+    if(b.dataset.admt==='copy'){try{await navigator.clipboard.writeText(pw);toast('Copiada');}catch(_){toast('Mantén presionada la contraseña para copiarla');}return;}
+    if(await appConfirm('¿Ya la anotaste o se la diste? Después no se puede volver a ver.'))fin();};});}
+async function admReset(uid,usuario){if(ADM.busy)return;
+  if(!await appConfirm('¿Dar una contraseña temporal a «'+usuario+'»?\n\nLa contraseña que tiene deja de servir y los equipos donde esa cuenta está abierta van a pedir entrar de nuevo con la contraseña nueva.\n\nAntes, revisa que esos equipos no tengan ventas pendientes por subir.'))return;
+  ADM.busy=true;toast('Un momento…');const r=await admFn('restablecer',{user_id:uid});ADM.busy=false;
+  if(!r||r.error||!r.temporal)return appAlert(admErrTxt(r&&r.error));
+  await admTempShow('Contraseña temporal',r.usuario||usuario,r.temporal,'• Los equipos donde la cuenta estaba abierta van a pedir entrar de nuevo.<br>');
+  if(ADM.view==='tienda')admTienda(ADM.store);}
+function admField(id,label,ph,keep,type){return `<label class="adm-f"><span>${label}</span><input class="inp" id="${id}" placeholder="${ph||''}" autocomplete="off"${keep?' data-case="keep" autocapitalize="none" spellcheck="false"':''}${type?' type="'+type+'"':''} maxlength="${id==='admSnota'?300:80}"></label>`;}
+async function admSolicitudes(){const P=ADM.rol==='principal';admBar(P?'Solicitudes':'Mis solicitudes',false);admBody('<div class="adm-load">Cargando…</div>');
+  const r=await admRpc('relax_admin_solicitudes');if(ADM.view!=='solicitudes')return;if(r.error)return admFail(r);
+  const L=r.data||[],pend=L.filter(s=>s.status==='pendiente'),dec=L.filter(s=>s.status!=='pendiente');
+  const st={pendiente:'<span class="adm-pill warn adm-sp">Pendiente</span>',aceptada:'<span class="adm-pill ok adm-sp">Aceptada</span>',rechazada:'<span class="adm-pill bad adm-sp">Rechazada</span>'};
+  const kv=(k,v)=>`<div class="adm-kv"><span>${k}</span><b style="text-align:right">${admE(v)}</b></div>`;
+  const tarjeta=s=>{const D=s.data||{};return `<div class="adm-card adm-req"><div class="adm-b" style="font-size:16px">${admE(D.negocio)}</div><div class="adm-m">Pedida por <b>${admE(s.pedida_por)}</b> · ${admE(admFecha(s.created_at))}</div>
+    <div style="margin-top:8px">${kv('Dueño',D.dueno)}${kv('Usuario',D.usuario)}${kv('Teléfono',D.telefono)}${kv('Ciudad',D.ciudad)}${D.nota?kv('Nota',D.nota):''}</div>
+    ${P?`<div class="adm-btns"><button type="button" class="btn ghost" style="color:var(--red)" data-adm="rech:${s.id}">Rechazar</button><button type="button" class="btn" style="background:var(--green)" data-adm="acep:${s.id}" data-u="${admE(D.usuario)}" data-n="${admE(D.negocio)}">Aceptar y crear cuenta</button></div>
+      <div class="adm-note">Al aceptar se crea la cuenta y te muestro la contraseña temporal para entregarla.</div>`:''}</div>`;};
+  const fila=s=>{const D=s.data||{};return `<div class="adm-row"><div style="min-width:0"><div class="adm-b">${admE(D.negocio)}</div><div class="adm-m">${P?admE(s.pedida_por)+' · ':''}usuario ${admE(D.usuario)} · ${admE(admFecha(s.decided_at||s.created_at))}${s.reason?' · '+admE(s.reason):''}</div></div>${st[s.status]||''}</div>`;};
+  const form=`<div class="adm-h">${P?'Cliente nuevo':'Solicitar un cliente nuevo'}</div><div class="adm-card">
+    ${admField('admSneg','Nombre del negocio','')}${admField('admSdue','Nombre del dueño','')}${admField('admSusu','Usuario con el que va a entrar','en minúsculas, sin espacios',true)}
+    ${admField('admStel','Teléfono','','', 'tel')}${admField('admSciu','Ciudad','')}${admField('admSnota',P?'Nota':'Nota para Fabio','')}
+    <div class="adm-msg" id="admSmsg"></div><button type="button" class="btn" style="width:100%" data-adm="solicitar">${P?'Crear la solicitud':'Enviar solicitud a Fabio'}</button>
+    <div class="adm-note" style="text-align:center">${P?'Queda en «Pendientes»: ahí la aceptas y se crea la cuenta.':'La cuenta se crea solo cuando Fabio la acepta.'}</div></div>`;
+  admBody(P?`<div class="adm-h" style="margin-top:2px">Pendientes</div>${pend.length?pend.map(tarjeta).join(''):'<div class="adm-card adm-empty">No hay solicitudes pendientes.</div>'}
+      <div class="adm-h">Decididas</div><div class="adm-card">${dec.length?dec.map(fila).join('<div style="height:2px"></div>'):'<div class="adm-empty">Ninguna todavía.</div>'}</div>${form}`
+    :`${form}<div class="adm-h">Mis solicitudes</div><div class="adm-card">${L.length?L.map(fila).join(''):'<div class="adm-empty">Todavía no has enviado solicitudes.</div>'}</div>`);}
+async function admSolicitar(){if(ADM.busy)return;const g=id=>{const e=document.getElementById(id);return e?e.value.trim():'';};const msg=document.getElementById('admSmsg');
+  const p={negocio:g('admSneg'),dueno:g('admSdue'),usuario:g('admSusu').toLowerCase(),telefono:g('admStel'),ciudad:g('admSciu'),nota:g('admSnota')};
+  const v=p.negocio.length<2?'dato_invalido:negocio':p.dueno.length<2?'dato_invalido:dueno':!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(p.usuario)?'dato_invalido:usuario':
+    !/^[0-9+ ()-]{7,20}$/.test(p.telefono)?'dato_invalido:telefono':p.ciudad.length<2?'dato_invalido:ciudad':'';
+  if(v){msg.textContent=ADM_ERR[v];return;}msg.textContent='';ADM.busy=true;const r=await admRpc('relax_admin_solicitar',{p});ADM.busy=false;
+  if(r.error){msg.textContent=admErrTxt(r.error);return;}
+  toast(ADM.rol==='principal'?'Solicitud creada':'Solicitud enviada a Fabio');admSolicitudes();}
+async function admAceptar(id,usuario,negocio){if(ADM.busy)return;
+  if(!await appConfirm('¿Crear la cuenta «'+usuario+'» para '+negocio+'?'))return;ADM.busy=true;toast('Un momento…');
+  const r=await admFn('aceptar',{id:+id});ADM.busy=false;if(!r||r.error||!r.temporal){await appAlert(admErrTxt(r&&r.error));return admSolicitudes();}
+  await admTempShow('Cuenta creada',r.usuario||usuario,r.temporal,'• Entra en Relax con el usuario <b>'+admE(r.usuario||usuario)+'</b> y esta contraseña. La tienda la crea el cliente al entrar.<br>');admSolicitudes();}
+async function admRechazar(id){if(ADM.busy)return;const m=await appPrompt('Motivo del rechazo (opcional)','');if(m===null)return;ADM.busy=true;
+  const r=await admRpc('relax_admin_rechazar',{p_id:+id,p_motivo:m||''});ADM.busy=false;if(r.error)await appAlert(admErrTxt(r.error));else toast('Solicitud rechazada');admSolicitudes();}
+async function admAdmins(){admBar('Administradores',false);admBody('<div class="adm-load">Cargando…</div>');
+  const r=await admRpc('relax_admin_admins');if(ADM.view!=='admins')return;if(r.error)return admFail(r);const A=r.data||{};
+  admBody(`<div class="adm-h" style="margin-top:2px">Administradores</div><div class="adm-card">
+    <div class="adm-row"><div class="adm-ic">F</div><div style="min-width:0"><div class="adm-b">Fabio</div><div class="adm-m">${admE(A.principal||'')} · administrador principal · fijo en el servidor</div></div><span class="adm-pill gray adm-sp">Principal</span></div>
+    ${(A.socios||[]).map(s=>`<div class="adm-row"><div class="adm-ic">${admE((''+(s.nombre||'?'))[0]||'?')}</div><div style="min-width:0"><div class="adm-b">${admE(s.nombre)}</div><div class="adm-m">${admE(s.cuenta)} · socio · solo ve y solicita · creado ${admE(admFecha(s.creado))}</div></div>
+      <span class="adm-sp" style="color:var(--red);font-size:13px;font-weight:700;cursor:pointer" data-adm="delsocio:${admE(s.user_id)}" data-n="${admE(s.nombre)}">Eliminar</span></div>`).join('')}</div>
+    <div class="adm-h">Agregar socio</div><div class="adm-card">${admField('admAnom','Nombre','')}${admField('admAusu','Usuario de administrador','en minúsculas, sin espacios',true)}
+    <div class="adm-m" id="admAprev" style="margin:-4px 0 10px 2px">Entrará como usuario@admin.relax.app</div><div class="adm-msg" id="admAmsg"></div>
+    <button type="button" class="btn" style="width:100%" data-adm="crearsocio">Crear socio</button>
+    <div class="adm-note" style="text-align:center">Solo tú ves esta pantalla. El servidor no deja que un socio cree o elimine administradores.</div></div>`);
+  const u=document.getElementById('admAusu');if(u)u.addEventListener('input',()=>{const v=u.value.trim().toLowerCase();document.getElementById('admAprev').textContent='Entrará como '+(v||'usuario')+'@admin.relax.app';});}
+async function admCrearSocio(){if(ADM.busy)return;const nom=(document.getElementById('admAnom').value||'').trim(),usu=(document.getElementById('admAusu').value||'').trim().toLowerCase(),msg=document.getElementById('admAmsg');
+  if(nom.length<2){msg.textContent=ADM_ERR['dato_invalido:nombre'];return;}if(!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(usu)){msg.textContent=ADM_ERR['dato_invalido:usuario'];return;}
+  if(!await appConfirm('¿Crear el socio '+nom+' ('+usu+'@admin.relax.app)? Podrá ver todas las tiendas y solicitar clientes nuevos.'))return;
+  msg.textContent='';ADM.busy=true;toast('Un momento…');const r=await admFn('crear_socio',{nombre:nom,usuario:usu});ADM.busy=false;
+  if(!r||r.error||!r.temporal){msg.textContent=admErrTxt(r&&r.error);return;}
+  await admTempShow('Socio creado',r.cuenta||usu,r.temporal,'• Entra en Relax con <b>'+admE(r.cuenta||usu)+'</b> y esta contraseña.<br>');admAdmins();}
+async function admEliminarSocio(uid,nom){if(ADM.busy)return;if(!await appConfirm('¿Eliminar al socio '+nom+'? Deja de ver Relax Admin desde ya y su cuenta de administrador se borra.'))return;
+  ADM.busy=true;const r=await admFn('eliminar_socio',{user_id:uid});ADM.busy=false;if(!r||r.error)await appAlert(admErrTxt(r&&r.error));else toast('Socio eliminado');admAdmins();}
+const ADM_ACC={solicitar:'pidió un cliente nuevo',rechazar:'rechazó una solicitud',aceptar:'aceptó una solicitud y creó la cuenta',restablecer:'dio una contraseña temporal',
+  crear_socio:'creó un socio',eliminar_socio:'eliminó un socio',cambio_temporal_hecho:'creó su propia contraseña'};
+async function admBitacora(){admBar('Registro de acciones',false);admBody('<div class="adm-load">Cargando…</div>');
+  const r=await admRpc('relax_admin_bitacora',{p_limit:200});if(ADM.view!=='bitacora')return;if(r.error)return admFail(r);const L=r.data||[];
+  admBody(`<div class="adm-h" style="margin-top:2px">Últimas acciones</div><div class="adm-card">${L.length?L.map(b=>`<div class="adm-row"><div style="min-width:0"><div><b>${admE(b.quien)}</b> ${admE(ADM_ACC[b.action]||b.action)}${b.target?' · <b>'+admE(b.target)+'</b>':''}</div><div class="adm-m">${admE(admFecha(b.at))}</div></div></div>`).join(''):'<div class="adm-empty">Sin acciones todavía.</div>'}</div>
+    <div class="adm-note">Nunca se anotan contraseñas.</div>`);}
+function admAjustes(){admBar('Ajustes',false);admBody(`<div class="adm-h" style="margin-top:2px">Seguridad</div><div class="adm-card"><div class="adm-m">Cuenta: <b>${admE(ADM.cuenta)}</b></div>
+  <div class="adm-btns"><button type="button" class="btn ghost" data-sec="pw">Cambiar mi contraseña</button></div><div class="adm-note">Es tu contraseña personal: nadie más la ve ni la puede cambiar.</div></div>`);}
+async function admSalir(){if(!await appConfirm('¿Salir de Relax Admin en este equipo?'))return;admEl().classList.remove('on');ADM.on=false;admDrawer(false);try{await doLogout();}catch(e){console.error('mods301 salir',e);}}
+document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-adm]');if(!el||!el.closest('#adm301'))return;e.stopPropagation();
+  const a=el.dataset.adm,i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1);
+  if(k==='nav')return admDrawer(true);if(k==='dclose')return admDrawer(false);if(k==='back')return admGo('tiendas');if(k==='go')return admGo(v);
+  if(k==='tienda')return admGo('tienda',v);if(k==='reload')return admGo(ADM.view,ADM.store);if(k==='reenter')return admEnter();if(k==='salir')return admSalir();
+  if(k==='reset')return admReset(v,el.dataset.u||'');if(k==='solicitar')return admSolicitar();if(k==='acep')return admAceptar(v,el.dataset.u||'',el.dataset.n||'');
+  if(k==='rech')return admRechazar(v);if(k==='crearsocio')return admCrearSocio();if(k==='delsocio')return admEliminarSocio(v,el.dataset.n||'');},true);
+document.addEventListener('input',e=>{const el=e.target;if(el&&(el.id==='admSusu'||el.id==='admAusu')){const l=el.value.toLowerCase().replace(/\s+/g,'');if(l!==el.value)el.value=l;}});
+/* Atrás (Android, navegador): dentro de Relax Admin cierra el menú o vuelve a Tiendas; nunca sale a «Tus negocios» */
+const ADM_appBack0=appBack;
+appBack=function(){const A=document.getElementById('adm301');
+  if(A&&A.classList.contains('on')){let top=null;try{top=topLayer();}catch(_){}
+    if(!top){if(ADM.drawer)return admDrawer(false);if(ADM.view!=='tiendas')return admGo('tiendas');return;}}
+  return ADM_appBack0.apply(this,arguments);};
+/* ---------- contraseña temporal: crear la propia antes de seguir ---------- */
+async function admPwPending(){if(!AUTH||AUTH.anon)return false;const sb=await sbInit();if(!sb)return false;
+  try{const {data,error}=await sb.auth.getUser();if(error||!data||!data.user)return false;const md=data.user.app_metadata||{};return md.relax_pw_temp===true;}catch(_){return false;}}
+function admPwForm(){return new Promise(res=>{let d=document.getElementById('admpwdlg');
+  if(!d){d=document.createElement('div');d.id='admpwdlg';d.className='permdlg secdlg';d.style.zIndex='26';(document.getElementById('device')||document.body).appendChild(d);}
+  const u=(AUTH&&AUTH.email||'').replace(/@(abanico|relax)\.app$/i,'');
+  d.innerHTML=`<div class="permcard seccard" role="dialog" aria-modal="true" aria-labelledby="admPwH"><div class="sec-h" id="admPwH">Crea tu nueva contraseña</div>
+    <div class="osub">Cuenta: ${admE(u)}</div><div class="osub" style="margin:8px 0 6px">Entraste con una contraseña temporal. Crea la tuya para seguir usando Relax.</div>
+    <input type="text" autocomplete="username" value="${admE((AUTH&&AUTH.email)||'')}" hidden>
+    <label class="sec-f"><span>Nueva contraseña</span><input class="inp" type="password" id="admPwN" autocomplete="new-password" data-case="keep" maxlength="72"></label>
+    <label class="sec-f"><span>Repite la nueva contraseña</span><input class="inp" type="password" id="admPwN2" autocomplete="new-password" data-case="keep" maxlength="72"></label>
+    <label class="sec-show"><input type="checkbox" id="admPwShow"> Mostrar las contraseñas</label>
+    <div class="osub sec-rules">Mínimo 8 caracteres, con letras y números, y distinta de la temporal.</div><div class="sec-msg" id="admPwMsg" role="alert"></div>
+    <div class="sec-acts"><button type="button" class="btn ghost" data-admpw="out">Salir</button><button type="button" class="btn" data-admpw="save">Guardar</button></div></div>`;
+  d.classList.add('on');try{BACK_CLOSE.admpwdlg=()=>{};}catch(_){}try{navSync();}catch(_){}setTimeout(()=>{const i=document.getElementById('admPwN');if(i)i.focus();},60);
+  const msg=(k,ok)=>{const m=document.getElementById('admPwMsg');if(m){m.textContent=k?(k.indexOf(' ')>0?k:t(k)):'';m.className='sec-msg'+(ok?' ok':'');}};let busy=false;
+  const fin=v=>{d.classList.remove('on');d.innerHTML='';d.onclick=d.onchange=d.onkeydown=null;try{navSync();}catch(_){}res(v);};
+  const save=async()=>{if(busy)return;const nw=(document.getElementById('admPwN')||{}).value||'',nw2=(document.getElementById('admPwN2')||{}).value||'';
+    const pk=secPolicy(nw,null);if(pk)return msg(pk);if(nw!==nw2)return msg('sec_e_match');if(navigator.onLine===false)return msg('sec_e_net');
+    busy=true;msg('sec_working',true);
+    try{const sb=await sbInit();if(!sb){busy=false;return msg('sec_e_net');}const u2=await sb.auth.updateUser({password:nw});
+      if(u2.error){busy=false;return msg(secErr(u2.error));}
+      let r=await admFn('cambio_hecho',{});if(!r||r.error)r=await admFn('cambio_hecho',{});
+      if(!r||r.error)console.error('mods301: no se pudo quitar la marca de contraseña temporal',r);
+      toast('Listo: tu contraseña quedó guardada');fin(true);}catch(e){busy=false;msg(secErr(e));}};
+  d.onclick=e=>{const b=e.target.closest&&e.target.closest('[data-admpw]');if(!b)return;if(b.dataset.admpw==='save')return save();if(b.dataset.admpw==='out'&&!busy)return fin(false);};
+  d.onchange=e=>{if(e.target&&e.target.id==='admPwShow'){const ty=e.target.checked?'text':'password';['admPwN','admPwN2'].forEach(id=>{const i=document.getElementById(id);if(i)i.type=ty;});}};
+  d.onkeydown=e=>{if(e.key==='Enter'&&e.target&&/^admPwN2?$/.test(e.target.id||'')){e.preventDefault();save();}};});}
+/* ---------- después de entrar: contraseña temporal → Relax Admin (cuenta @admin.relax.app) → lo de siempre ---------- */
+const ADM_afterAuth0=afterAuth;
+afterAuth=async function(){
+  try{if(AUTH&&!AUTH.anon&&!vbActive()){
+      if(await admPwPending()){const ok=await admPwForm();if(!ok){try{await doLogout();}catch(_){}return;}}
+      if(admIsEmail())return admEnter();}}
+  catch(e){console.error('mods301 afterAuth',e);}
+  return ADM_afterAuth0.apply(this,arguments);};
+/* ---------- entrar con solo el usuario: la terminación de siempre y, si no sirve, la de Relax (cuentas nuevas desde el panel) ---------- */
+const ADM_authSignIn0=authSignIn;
+authSignIn=async function(email,pw){const r=await ADM_authSignIn0(email,pw);
+  try{const m=((r&&r.error&&r.error.message)||'').toLowerCase();
+    if(r&&r.error&&/@abanico\.app$/i.test(''+(email||''))&&(m.includes('invalid')||m.includes('credential'))){
+      const r2=await ADM_authSignIn0((''+email).replace(/@abanico\.app$/i,'@relax.app'),pw);if(r2&&!r2.error)return r2;}}catch(_){}
+  return r;};
 </script>

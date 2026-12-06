@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261205110549';
+const APP_VERSION='20261205202214';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -25744,4 +25744,291 @@ const ADM302_tiendas0=admTiendas;
 admTiendas=async function(){const r=await ADM302_tiendas0.apply(this,arguments);try{if(ADM.view==='tiendas')await adm302Tiendas();}catch(e){console.error('mods302 tiendas',e);}return r;};
 const ADM302_tienda0=admTienda;
 admTienda=async function(id){if(ADM.cache)ADM.cache.tienda=null;const r=await ADM302_tienda0.apply(this,arguments);try{if(ADM.view==='tienda'&&ADM.store===id&&ADM.cache.tienda&&ADM.cache.tienda.id===id)await adm302Tienda(id);}catch(e){console.error('mods302 tienda',e);}return r;};
+/* ==== mods303 (2026-12-05): QUE NO VUELVA A PASAR LO DE SUESCUN ====
+   Pedido de Fabio (5-dic, revisión del servidor → «Plan A»; A, B y C aprobadas). Solo app: el servidor, la base y el formato de lo guardado no cambian.
+   Lo que pasaba: si UN producto traía un dato que el servidor no acepta (private.relax_ledger_guard), el servidor rechazaba el documento de
+   productos ENTERO; el equipo lo volvía a mandar cada 30 s, para siempre, y el aviso casi no se veía (mods251 y mods299: dos veces).
+   1. Antes de subir productos se revisan con LAS MISMAS reglas del servidor (copiadas de producción el 5-dic). El producto que no las cumple
+      viaja como está en la nube (o no viaja, si es nuevo); todo lo demás sube. Su cambio QUEDA en este equipo y se avisa.
+   2. Franja fija «N cambios no suben a la nube · Ver» en todas las pantallas (productos apartados, y documentos que la nube rechaza 2 veces
+      seguidas). «Ver» dice qué es, por qué y qué hacer: «Abrir producto», «Dejar el de la nube» (pregunta antes) o «Intentar ya».
+   3. Pausa creciente SOLO cuando el servidor RECHAZA por una regla: 30 s, 1, 2, 5 y 10 min. Un cambio nuevo del usuario se intenta ya.
+   4. Las ventas que quedaron «Requiere revisión» solo porque su producto aún no estaba en la nube se reintentan solas cuando ese producto sube.
+   5. Relax Admin → Tiendas: «Rechazos» en rojo si una tienda tiene 10 o más errores en una de las últimas 3 horas (conteos de mods302).
+   El documento de ventas NUNCA se repara solo (dinero): solo aviso y pausa.
+   Volver atrás: localStorage abanico.f303=0 (todo esto queda apagado y la app sube como antes). */
+function r303On(){try{return localStorage.getItem('abanico.f303')!=='0';}catch(_){return true;}}
+/* ---------- 1. las reglas del servidor, tal cual (private.relax_ledger_guard, relax_pres_err, relax_stock3, relax_jnum, relax_pnorm) ---------- */
+function r303Obj(v){return !!v&&typeof v==='object'&&!Array.isArray(v);}
+function r303Abs(v){return v===undefined||typeof v==='function';}   /* lo que no viaja en el JSON */
+/* x->>'k': texto tal cual; número, booleano, lista u objeto como su JSON; null o ausente → null */
+function r303Txt(v){if(r303Abs(v)||v===null)return null;if(typeof v==='number'&&!isFinite(v))return null;return typeof v==='string'?v:JSON.stringify(v);}
+/* private.relax_jnum: solo números JSON (un «12» en texto NO es número) */
+function r303Num(v){return typeof v==='number'&&isFinite(v)?v:null;}
+/* número exacto en milésimas con el redondeo de Postgres (round(x,3): la mitad se aleja del cero), leído del JSON que viaja */
+function r303Milli(x){const m=/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(JSON.stringify(x));if(!m)return null;
+  const dig=m[2]+(m[3]||''),ex=(+m[4]||0)-(m[3]||'').length+3;let v;
+  if(ex>=0)v=Number(dig)*Math.pow(10,ex);
+  else{const k=-ex,q=dig.length>k?dig.slice(0,dig.length-k):'0',r=dig.length>k?dig.slice(dig.length-k):dig.padStart(k,'0');v=Number(q)+(+r[0]>=5?1:0);}
+  return m[1]&&v?-v:v;}
+/* hasta 3 decimales exactos (f = round(f,3)) */
+function r303Dec3(f){const m=/^-?(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i.exec(JSON.stringify(f));if(!m)return false;return ((m[2]||'').length-(+m[3]||0))<=3;}
+/* private.relax_stock3 en milésimas: sin saldo (o null) = 0; un saldo que no es número = null */
+function r303Stock3(e){if(!r303Obj(e)||r303Abs(e.stock)||e.stock===null)return 0;if(typeof e.stock==='number'){if(!isFinite(e.stock))return 0;return r303Milli(e.stock);}return null;}
+const R303_TR_A='áàâäãéèêëíìîïóòôöõúùûüñçÁÀÂÄÃÉÈÊËÍÌÎÏÓÒÔÖÕÚÙÛÜÑÇ',R303_TR_B='aaaaaeeeeiiiiooooouuuuncAAAAAEEEEIIIIOOOOOUUUUNC';
+/* private.relax_pnorm: btrim (solo espacios), sin tildes, mayúsculas, espacios seguidos → uno */
+function r303Pnorm(t){let s=(t==null?'':''+t).replace(/^ +| +$/g,'');let o='';for(const ch of s){const i=R303_TR_A.indexOf(ch);o+=i>=0?R303_TR_B[i]:ch;}
+  return o.toUpperCase().replace(/[ \t\n\v\f\r]+/g,' ');}
+/* private.relax_pres_err → {c: código, n: nombre de la presentación} o null */
+function r303PresErr(p){
+  if(!r303Obj(p)||r303Abs(p.pres)||p.pres===null)return null;
+  if(!Array.isArray(p.pres))return {c:'pres_no_lista',n:''};
+  const med=r303Txt(p.med),seen=[med==='m'?'METRO':'UNIDAD'];
+  for(const x0 of p.pres){const x=r303Abs(x0)?null:x0;
+    const nb=r303Obj(x)?r303Txt(x.n):null;
+    if(!r303Obj(x)||(r303Txt(x.id)||'')===''||(nb==null?'':nb.replace(/^ +| +$/g,''))==='')return {c:'pres_dato',n:''};
+    const nm0=(''+nb).trim(),f=r303Num(x.f);
+    if(f==null||f<=0||f>1e9||!r303Dec3(f))return {c:'pres_factor',n:nm0};
+    if((med||'')!=='m'&&!Number.isInteger(f))return {c:'pres_factor_entero',n:nm0};
+    const c=r303Num(x.c),v=r303Num(x.v);if((c!=null&&c<0)||(v!=null&&v<0))return {c:'pres_precio',n:nm0};
+    if(!r303Abs(x.xp)&&(!Array.isArray(x.xp)||x.xp.some(y=>!r303Obj(y)||r303Num(y.p)==null||r303Num(y.p)<0)))return {c:'pres_precio_especial',n:nm0};
+    const off=r303Txt(x.off);if(off==='true'||off==='1')continue;
+    const nm=r303Pnorm(nb);if(seen.indexOf(nm)>=0)return {c:'pres_nombre_repetido',n:nm0};
+    seen.push(nm);}
+  return null;}
+/* «is distinct from» de jsonb (ausente ≠ null; mismo contenido = igual, sin importar el orden de las claves) */
+function r303JEq(a,b){const ua=r303Abs(a),ub=r303Abs(b);if(ua||ub)return ua&&ub;return canonJ(a)===canonJ(b);}
+/* lo que el servidor rechazaría de una subida de productos (UPDATE): Map(posición → {c, n}) */
+function r303Check(arr,old){
+  const O=new Map();(Array.isArray(old)?old:[]).forEach(o=>{const k=r303Obj(o)?r303Txt(o.id):null;if(k==null)return;if(!O.has(k))O.set(k,[]);O.get(k).push(o);});
+  const bad=new Map();
+  (Array.isArray(arr)?arr:[]).forEach((e,i)=>{if(r303Abs(e))return;
+    const s=r303Stock3(e);if(s===null){bad.set(i,{c:'saldo',n:''});return;}   /* el saldo debe ser un número */
+    const k=r303Obj(e)?r303Txt(e.id):null,os=k!=null?(O.get(k)||[]):[];
+    if(os.some(o=>{const so=r303Stock3(o);return s<(so===null?0:so);})){bad.set(i,{c:'baja',n:''});return;}   /* el inventario solo baja por el servidor */
+    if(s<0&&(k==null||!os.length)){bad.set(i,{c:'negativo',n:''});return;}   /* un producto nuevo no nace negativo */
+    const pe=r303PresErr(e);   /* presentaciones que cambian o llegan: válidas */
+    if(pe&&(!os.length||os.some(o=>!r303JEq(o.pres,e.pres)||!r303JEq(o.med,e.med))))bad.set(i,pe);});
+  return bad;}
+/* lo que sí puede subir: el producto que no cumple viaja como está en la nube (o no viaja, si es nuevo) */
+function r303Filter(merged,remote){
+  if(!Array.isArray(merged)||!Array.isArray(remote))return null;
+  const bad=r303Check(merged,remote);if(!bad.size)return null;
+  if(!lgFixOn()&&[...bad.values()].some(b=>b.c==='baja'))return {fail:true};   /* mods251 apagado (abanico.lgfix=0): la baja se sube como antes; cada interruptor apaga solo lo suyo */
+  const R=new Map();remote.forEach(o=>{const k=r303Obj(o)?r303Txt(o.id):null;if(k!=null&&!R.has(k))R.set(k,o);});
+  const out=[],held=[];
+  merged.forEach((e,i)=>{const b=bad.get(i);if(!b){out.push(e);return;}
+    const k=r303Obj(e)?r303Txt(e.id):null,r=k!=null?R.get(k):undefined;
+    held.push({i,id:k,c:b.c,pn:b.n||'',nm:r303Obj(e)?(''+(e.name||'')).replace(/^\.{3}\s*/,'').trim().slice(0,60):'',had:r!==undefined,loc:e,sent:r===undefined?null:r});
+    if(r!==undefined)out.push(r);});
+  if(r303Check(out,remote).size)return {fail:true};   /* aun así no pasaría: se sube como antes (y el servidor dice por qué) */
+  return {out,held};}
+/* ---------- los productos apartados de cada tienda (lo que la franja muestra) ---------- */
+const R303_H={};
+function r303HK(id){return 'abanico.h303.'+id;}
+function r303HeldGet(id){if(!id)return [];if(!R303_H[id]){let L=[];try{L=JSON.parse(localStorage.getItem(r303HK(id))||'[]')||[];}catch(_){}R303_H[id]=Array.isArray(L)?L.filter(x=>x&&x.c):[];}return R303_H[id];}
+function r303HeldSet(id,held){if(!id)return;const prev=r303HeldGet(id),now=Date.now();
+  const L=(held||[]).map(h=>{const o=prev.find(x=>x.id===h.id&&x.c===h.c);return {id:h.id,c:h.c,pn:h.pn||'',nm:h.nm||'',had:!!h.had,at:o?o.at:now};});
+  if(JSON.stringify(L)===JSON.stringify(prev))return;
+  R303_H[id]=L;try{if(L.length)localStorage.setItem(r303HK(id),JSON.stringify(L));else localStorage.removeItem(r303HK(id));}catch(_){}
+  r303Changed();}
+function r303IsHeld(id,pid){return pid!=null&&r303HeldGet(id).some(x=>x.id===pid);}
+/* ---------- en la subida: el filtro va justo después de lgFloorFix (mods251), sobre lo que de verdad viaja ---------- */
+var R303_ACT=null;   /* lo apartado en la subida de productos en curso: {id, held} */
+{const _f=lgFloorFix;lgFloorFix=function(id,key,merged,remote){const m=_f.apply(this,arguments);
+  try{if(key!=='products'||!r303On()||!lgCache(id))return m;   /* sin el libro de la tienda, el servidor no revisa nada de esto */
+    const r=r303Filter(m,remote);
+    if(!r){R303_ACT=null;r303HeldSet(id,[]);return m;}
+    if(r.fail){R303_ACT=null;return m;}
+    R303_ACT={id,held:r.held};r303HeldSet(id,r.held);R303_N.held+=r.held.length;return r.out;}
+  catch(e){try{console.error('mods303 filtro',e);}catch(_){}R303_ACT=null;return m;}};}
+/* lo que vuelve de la subida no pisa lo apartado: el cambio del producto sigue en este equipo */
+function r303Restore(d,held){held.forEach(h=>{
+  if(h.id==null){if(!h.sent&&!d.some(x=>canonJ(x)===canonJ(h.loc)))d.splice(Math.min(h.i,d.length),0,h.loc);return;}
+  const j=d.findIndex(x=>r303Obj(x)&&r303Txt(x.id)===h.id);
+  if(h.sent){if(j>=0&&canonJ(d[j])===canonJ(h.sent))d[j]=h.loc;}
+  else if(j<0)d.splice(Math.min(h.i,d.length),0,h.loc);});}
+{const _f=setStateDoc;setStateDoc=function(key,d,id){try{if(key==='products'&&R303_ACT&&Array.isArray(d)&&(id==null||id===R303_ACT.id))r303Restore(d,R303_ACT.held);}catch(e){try{console.error('mods303 conservar',e);}catch(_){}}return _f.apply(this,arguments);};}
+/* si lo único distinto de la nube son productos apartados (que siguen sin cumplir), no hay nada que subir: no se escribe ni se reintenta */
+function r303OnlyHeld(id){
+  if(id!==currentDataId()||!lgCache(id)||!r303HeldGet(id).length||wtokGet(id,'products'))return false;
+  const b=baseOf(id,'products');if(!b||!BASE_TS[id+'|products'])return false;
+  const loc=sbDocData('products');if(!Array.isArray(loc))return false;
+  const base=JSON.parse(b.json);if(!Array.isArray(base))return false;
+  const r=r303Filter(loc,base);
+  if(!r){r303HeldSet(id,[]);return false;}   /* ya cumplen (se corrigieron o se dejó el de la nube) */
+  if(r.fail||r.held.some(h=>h.c==='baja'))return false;   /* el saldo menor lo iguala el camino de siempre (mods251) */
+  r303HeldSet(id,r.held);
+  return JSON.stringify(r.out)===b.json||lgSameSet('products',r.out,b);}
+{const _f=sbSyncWriteOne;sbSyncWriteOne=async function(sb,id,key){
+  if(key!=='products'||!r303On())return _f.apply(this,arguments);
+  R303_ACT=null;
+  try{if(r303OnlyHeld(id)){R303_N.skip++;return {ok:true,skip:true};}}catch(e){try{console.error('mods303 revisar',e);}catch(_){}}
+  try{return await _f.apply(this,arguments);}finally{R303_ACT=null;}};}
+/* ---------- 3. pausa creciente cuando el servidor RECHAZA por una regla ---------- */
+const R303_BK=[30,60,120,300,600];   /* segundos: 30 s → 1 → 2 → 5 → 10 min */
+var R303_REJ={},R303_USER=0,R303_NOW=0;const R303_N={held:0,skip:0,rej:0,wait:0,retry:0};
+function r303Rule(m){return /relax_ledger|relax_cash|P0001|23514/i.test(m);}
+{const _f=ccErr;ccErr=function(id,key,e){const m=''+((e&&(e.message||e.code))||e||'');
+  if(m==='espera303')return;   /* la pausa de mods303: sigue pendiente, sin motivo nuevo */
+  try{if(r303On()&&r303Rule(m)&&!(!lgFixOn()&&/inventario solo baja/i.test(m))){   /* con mods251 apagado, la baja sin registrar se reintenta como antes (sin pausa) */const k=id+'|'+key,o=R303_REJ[k]||{n:0},n=o.n+1,at=Date.now();
+      R303_REJ[k]={n,at,next:at+R303_BK[Math.min(n,R303_BK.length)-1]*1000,msg:m.slice(0,240),id,key};R303_N.rej++;setTimeout(r303Changed,0);}}catch(_){}
+  return _f.apply(this,arguments);};}
+{const _f=sbSyncWrite;sbSyncWrite=async function(sb,id,key){
+  const k=id+'|'+key,rj=R303_REJ[k];
+  if(r303On()&&rj&&Date.now()<rj.next&&R303_USER<=rj.at&&R303_NOW<=rj.at){R303_N.wait++;throw new Error('espera303');}   /* un cambio nuevo del usuario o «Intentar ya» no esperan */
+  const res=await _f.apply(this,arguments);
+  try{if(res&&res.ok&&!res.recover){if(R303_REJ[k]){delete R303_REJ[k];r303Changed();}if(key==='products'&&!res.skip)r303SalesRetry(id);}}catch(_){}
+  return res;};}
+{const _f=persist;persist=function(){R303_USER=Date.now();return _f.apply(this,arguments);};}
+{const _f=persistSales;persistSales=function(){R303_USER=Date.now();return _f.apply(this,arguments);};}
+/* ---------- 4. la venta que esperaba a su producto se reintenta sola cuando el producto ya está en la nube ---------- */
+function r303SalesRetry(id){try{
+  if(!r303On()||typeof sqOn!=='function'||!sqOn()||id!==currentDataId())return;
+  /* solo si el motivo es que faltaba un producto (o su presentación); «total» viene con eso: el servidor sumó sin la línea que no conocía */
+  const miss=e=>e&&(e.code==='product_missing'||e.code==='pres_missing')&&e.id!=null;
+  const L=lgPend(id).filter(x=>sqIsQ(x)&&x.st==='revision'&&sqMine(x)&&!SQ_RUN_SENDING[x.op]&&(x.r303n||0)<3&&Array.isArray(x.why)&&x.why.some(miss)&&
+    x.why.every(e=>miss(e)||(e&&e.code==='total')));
+  if(!L.length)return;
+  const b=baseOf(id,'products');if(!b)return;const ids=new Set();try{(JSON.parse(b.json)||[]).forEach(p=>{if(p&&p.id!=null)ids.add(''+p.id);});}catch(_){return;}
+  let n=0;L.forEach(x=>{if(!x.why.filter(miss).every(e=>ids.has(''+e.id)))return;
+    lgPendPut(id,{...x,st:'cola',next:0,tries:0,why:undefined,err:'',r303n:(x.r303n||0)+1});n++;});
+  if(n){R303_N.retry+=n;sqRefreshViews();sqKick(400);}}catch(e){try{console.error('mods303 ventas',e);}catch(_){}}}
+/* ---------- 2. la franja, el indicador y la ventana «Cambios que no suben» ---------- */
+function r303Docs(id){return Object.values(R303_REJ).filter(r=>r&&r.id===id&&r.n>=2);}
+function r303Count(){if(!r303On())return 0;try{if(typeof ADM!=='undefined'&&ADM&&ADM.on)return 0;}catch(_){}const id=currentDataId();if(!id||!state.profile)return 0;
+  return r303HeldGet(id).length+r303Docs(id).length;}
+function r303Changed(){try{sqPaint();}catch(_){try{r303Paint();}catch(__){}}try{const d=document.getElementById('r303dlg');if(d&&d.classList.contains('on'))r303Fill();}catch(_){}}
+function r303Strip(){let s=document.getElementById('r303strip');if(s)return s;const dev=document.getElementById('device'),bar=dev&&dev.querySelector(':scope>.appbar');if(!dev||!bar)return null;
+  s=document.createElement('div');s.id='r303strip';s.className='r303-strip';s.setAttribute('role','button');s.setAttribute('data-r303','open');s.hidden=true;
+  bar.insertAdjacentElement('afterend',s);return s;}
+function r303Paint(){const s=r303Strip();if(!s)return;const n=r303Count();if(!n){if(!s.hidden)s.hidden=true;return;}
+  const h=`<span class="r303-dot"></span><div class="r303-tx"><b>${exEsc(n===1?t('r303_s1'):ti('r303_sn',{n}))}</b><br>${exEsc(t('r303_s2'))}</div><span class="r303-go">${exEsc(t('r303_see'))} ›</span>`;
+  if(s.innerHTML!==h)s.innerHTML=h;s.hidden=false;}
+function r303Ind(){const b=document.getElementById('sqInd');if(!b)return;const n=r303Count();if(!n){delete b.dataset.r303;return;}
+  const s=sqState(),tot=n+(s.k==='err'?s.n:0),txt=ti('r303_ind',{n:tot});
+  b.hidden=false;b.className='iconbtn sq-ind sq-err';b.dataset.sq='err';b.dataset.n=tot;b.dataset.r303=n;b.setAttribute('aria-label',txt);b.title=txt;
+  b.innerHTML=svg(SQ_IC.err)+`<span class="sq-n num">${tot}</span>`;}
+{const _f=sqPaint;sqPaint=function(){const r=_f.apply(this,arguments);try{r303Ind();r303Paint();}catch(e){try{console.error('mods303 indicador',e);}catch(_){}}return r;};}
+const R303_SQOPEN=sqOpen;
+sqOpen=function(){try{if(r303Count())return r303Open();}catch(_){}return R303_SQOPEN.apply(this,arguments);};
+function r303Dlg(){let d=document.getElementById('r303dlg');if(d)return d;d=document.createElement('div');d.className='sheetdlg full';d.id='r303dlg';d.style.zIndex='22';
+  d.innerHTML=`<div class="sheetcard"><div class="sheet-h"><span>${exEsc(t('r303_title'))}</span><button class="sheet-x" data-r303="close" aria-label="✕">✕</button></div><div class="sheet-list" id="r303Body"></div></div>`;
+  (document.getElementById('device')||document.body).appendChild(d);return d;}
+function r303Open(){r303Dlg();r303Fill();document.getElementById('r303dlg').classList.add('on');}
+function r303Close(){const d=document.getElementById('r303dlg');if(d)d.classList.remove('on');}
+function r303PName(h){const p=h.id!=null?P(+h.id)||P(h.id):null;return p?(''+(p.name||'')).replace(/^\.{3}\s*/,'').trim()||('#'+h.id):(h.nm||('#'+(h.id==null?'—':h.id)));}
+function r303WhyP(h){const k='r303_w_'+h.c;return I18N.es[k]?ti(k,{p:h.pn||'—'}):t('r303_w_otro');}
+function r303DocName(key){const k='r303_d_'+key;return I18N.es[k]?t(k):key;}
+function r303WhyD(r){const m=r.msg||'';if(/relax_cash/i.test(m))return t('r303_w_caja');
+  const s=m.replace(/^.*relax_ledger:\s*/i,'').trim();return s?ti('r303_w_srv',{m:s}):t('r303_w_otro');}
+function r303Fill(){const b=document.getElementById('r303Body');if(!b)return;const id=currentDataId();const H=r303HeldGet(id),D=r303Docs(id);
+  let nSq=0;try{if(typeof sqOn==='function'&&sqOn())nSq=sqList(id).filter(x=>x&&sqBad(x)).length;}catch(_){}
+  const it=[];
+  H.forEach(h=>{it.push(`<div class="r303-it"><div class="r303-k">${exEsc(t('r303_k_prod'))}</div><div><b>${exEsc(r303PName(h))}</b></div><div class="r303-why">${exEsc(r303WhyP(h))}</div>
+    <div class="r303-bt"><button class="btn" data-r303="prod:${exEsc(h.id==null?'':h.id)}">${exEsc(t('r303_open'))}</button>${h.had&&h.id!=null?`<button class="btn ghost" data-r303="nube:${exEsc(h.id)}">${exEsc(t('r303_cloud'))}</button>`:''}</div></div>`);});
+  D.forEach(r=>{it.push(`<div class="r303-it am"><div class="r303-k">${exEsc(r303DocName(r.key))}</div><div><b>${exEsc(ti('r303_doc',{d:r303DocName(r.key)}))}</b></div>
+    <div class="r303-why">${exEsc(r303WhyD(r))} ${exEsc(ti('r303_next',{w:sqWhen(r.next)}))}</div><div class="r303-bt"><button class="btn ghost" data-r303="now">${exEsc(t('r303_now'))}</button></div></div>`);});
+  if(nSq)it.push(`<div class="r303-it am"><div class="r303-k">${exEsc(t('r303_k_sq'))}</div><div><b>${exEsc(ti('r303_sq',{n:nSq}))}</b></div><div class="r303-bt"><button class="btn ghost" data-r303="ventas">${exEsc(t('r303_sq_see'))}</button></div></div>`);
+  const otros=Object.keys(SB_DIRTY).some(k=>k.indexOf(id+'|')===0&&!(R303_REJ[k]&&R303_REJ[k].n>=2));
+  b.innerHTML=`<div class="r303-sub">${exEsc(t('r303_sub'))}</div>${it.join('')||`<div class="empty" style="margin-top:24px">${exEsc(t('r303_none'))}</div>`}
+    <div class="r303-ok">✓ ${exEsc(t(otros?'r303_ok_sube':'r303_ok'))}</div><button class="btn r303-full" data-r303="close">${exEsc(t('r303_got'))}</button>`;}
+/* «Dejar el de la nube»: el producto vuelve a como está en la nube (pregunta antes) */
+async function r303Cloud(pid){const id=currentDataId();if(!id||pid==null)return;const h=r303HeldGet(id).find(x=>x.id===pid);
+  const b=baseOf(id,'products');let base=null;try{base=(JSON.parse(b&&b.json||'[]')||[]).find(x=>r303Obj(x)&&r303Txt(x.id)===pid)||null;}catch(_){}
+  if(!base){toast(t('r303_nocloud'));return;}
+  if(!await appConfirm(ti('r303_cloud_q',{n:h?r303PName(h):'#'+pid})))return;
+  const j=(state.products||[]).findIndex(x=>r303Obj(x)&&r303Txt(x.id)===pid);if(j<0){toast(t('r303_nocloud'));return;}
+  state.products[j]=JSON.parse(JSON.stringify(base));
+  R303_H[id]=r303HeldGet(id).filter(x=>x.id!==pid);try{if(R303_H[id].length)localStorage.setItem(r303HK(id),JSON.stringify(R303_H[id]));else localStorage.removeItem(r303HK(id));}catch(_){}
+  persist();try{render();}catch(_){}r303Changed();toast(t('r303_cloud_ok'));}
+document.addEventListener('click',e=>{try{const el=e.target&&e.target.closest&&e.target.closest('[data-r303]');if(!el)return;
+  const a=el.getAttribute('data-r303')||'',i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1);e.stopPropagation();e.preventDefault();
+  if(k==='open')r303Open();else if(k==='close')r303Close();
+  else if(k==='prod'){r303Close();if(v!=='')openPDet(/^\d+$/.test(v)?+v:v);}
+  else if(k==='nube')r303Cloud(v);
+  else if(k==='now'){R303_NOW=Date.now();Object.values(R303_REJ).forEach(r=>{if(r)r.next=0;});try{flushDirty();}catch(_){}toast(t('r303_trying'));setTimeout(r303Changed,1500);}
+  else if(k==='ventas'){r303Close();R303_SQOPEN();}}catch(x){try{console.error('mods303 clic',x);}catch(_){}}},true);
+/* el aviso «no quedó en la nube» de mods246, para un producto apartado, apunta a la franja (no una ventana más) */
+{const _f=ccNotice;ccNotice=function(it,kind){try{if(kind==='miss'&&r303On()&&it&&Array.isArray(it.checks)&&it.checks.length&&
+    it.checks.every(c=>c&&c.key==='products'&&c.m&&r303IsHeld(it.store,r303Txt(c.m.id)))){it.told=1;ccToast(ti('r303_miss',{what:it.what||''}),6000);r303Changed();return;}}catch(_){}
+  return _f.apply(this,arguments);};}
+/* ---------- 5. Relax Admin → Tiendas: «Rechazos» (sobre los conteos de mods302) ---------- */
+const R303_ADM_MIN=10;
+async function r303Adm(){if(!r303On()||typeof ADM==='undefined'||ADM.view!=='tiendas')return;const body=document.getElementById('admBody');if(!body||document.getElementById('r303adm'))return;
+  const p=await adm302Pet();if(!p||p.error||!p.data||ADM.view!=='tiendas'||document.getElementById('r303adm'))return;const PD=p.data;let bad=0;
+  body.querySelectorAll('.adm-st[data-adm^="tienda:"]').forEach(st=>{const id=st.dataset.adm.slice(7),d=(PD.tiendas||{})[id];if(!d||!Array.isArray(d.e))return;
+    let k=-1,mx=0;for(let i=21;i<24;i++){const v=+d.e[i]||0;if(v>=R303_ADM_MIN&&k<0)k=i;if(v>=R303_ADM_MIN&&v>mx)mx=v;}
+    if(k<0)return;bad++;
+    let pl=st.querySelector(':scope>.adm-pill');if(!pl){st.insertAdjacentHTML('beforeend','<span class="adm-pill"></span>');pl=st.querySelector(':scope>.adm-pill');}
+    if(pl){pl.className='adm-pill bad adm-sp';pl.textContent='Rechazos';}
+    const m=st.querySelector('.adm-m');if(m)m.insertAdjacentHTML('afterend',`<div class="r303-an">Rechazos: ${adm302N(mx)} en una hora (desde las ${admE(adm302H(adm302HoraCol(PD.desde,k)))})</div>`);});
+  if(!bad)return;
+  const pet=document.getElementById('a302pet'),ref=pet&&pet.previousElementSibling&&pet.previousElementSibling.classList.contains('adm-h')?pet.previousElementSibling:pet;
+  const html=`<div class="r303-aal" id="r303adm"><span class="r303-dot"></span><div><b>${bad===1?'1 tienda con subidas rechazadas.':bad+' tiendas con subidas rechazadas.'}</b><br>Un equipo de esa tienda tiene cambios que la nube no acepta. Se ve en rojo abajo.</div></div>`;
+  if(ref)ref.insertAdjacentHTML('beforebegin',html);else body.insertAdjacentHTML('afterbegin',html);}
+{const _f=adm302Tiendas;adm302Tiendas=async function(){const r=await _f.apply(this,arguments);try{await r303Adm();}catch(e){try{console.error('mods303 admin',e);}catch(_){}}return r;};}
+/* ---------- arranque ---------- */
+(function(){try{
+  Object.assign(I18N.es,{r303_s1:'1 cambio no sube a la nube.',r303_sn:'{n} cambios no suben a la nube.',r303_s2:'Lo demás sí está subiendo.',r303_see:'Ver',
+    r303_ind:'{n} con problema: toca para ver',r303_title:'Cambios que no suben',r303_sub:'Están guardados en este equipo. Los demás cambios sí suben.',
+    r303_k_prod:'Producto · solo en este equipo',r303_open:'Abrir producto',r303_cloud:'Dejar el de la nube',
+    r303_w_saldo:'La cantidad guardada en este equipo no es un número que la nube acepte.',
+    r303_w_baja:'La cantidad de este equipo es menor que la de la nube. Las bajas se registran con una venta, una merma o un ajuste.',
+    r303_w_negativo:'Es un producto nuevo con cantidad negativa. La nube no lo acepta.',
+    r303_w_pres_no_lista:'Sus presentaciones están dañadas. Ábrelo y vuelve a guardar sus presentaciones.',
+    r303_w_pres_dato:'Una de sus presentaciones no tiene nombre.',
+    r303_w_pres_factor:'La presentación «{p}» tiene un factor que la nube no acepta (debe ser un número mayor que 0, con máximo 3 decimales).',
+    r303_w_pres_factor_entero:'La presentación «{p}» tiene un factor con decimales. Solo se permiten decimales si el producto se vende por metro.',
+    r303_w_pres_precio:'La presentación «{p}» tiene un precio negativo.',
+    r303_w_pres_precio_especial:'La presentación «{p}» tiene un precio especial que la nube no acepta.',
+    r303_w_pres_nombre_repetido:'Hay dos presentaciones (o la unidad base) con el nombre «{p}».',
+    r303_w_otro:'La nube no acepta este cambio.',r303_w_caja:'La caja de ese día ya está cerrada.',r303_w_srv:'La nube no lo acepta: {m}.',
+    r303_d_sales:'Ventas',r303_d_products:'Productos',r303_d_clients:'Clientes',r303_d_purchases:'Compras',r303_d_porders:'Órdenes de compra',r303_d_mermas:'Mermas',
+    r303_doc:'Cambios de {d} de este equipo',r303_next:'Se vuelve a intentar sola, cada vez con más espacio: próximo intento en {w}.',r303_now:'Intentar ya',r303_trying:'Intentando subir…',
+    r303_k_sq:'Ventas en cola',r303_sq:'{n} venta(s) requieren revisión',r303_sq_see:'Ver ventas',
+    r303_ok:'Todo lo demás de este equipo ya está en la nube.',r303_ok_sube:'Lo demás de este equipo sigue subiendo normalmente.',r303_got:'Entendido',r303_none:'Todo sube a la nube.',
+    r303_cloud_q:'¿Dejar «{n}» como está en la nube?\n\nSe descarta el cambio que este equipo tiene en ese producto. Lo demás no cambia.',
+    r303_cloud_ok:'Listo: el producto quedó como está en la nube',r303_nocloud:'Ese producto no está en la nube: ábrelo y corrígelo.',
+    r303_miss:'«{what}» quedó guardado en este equipo pero no sube a la nube. Toca la franja roja para ver por qué.'});
+  Object.assign(I18N.en,{r303_s1:'1 change is not uploading to the cloud.',r303_sn:'{n} changes are not uploading to the cloud.',r303_s2:'Everything else is uploading.',r303_see:'View',
+    r303_ind:'{n} with a problem: tap to view',r303_title:'Changes that do not upload',r303_sub:'They are saved on this device. The other changes do upload.',
+    r303_k_prod:'Product · only on this device',r303_open:'Open product',r303_cloud:'Keep the cloud one',
+    r303_w_saldo:'The quantity saved on this device is not a number the cloud accepts.',
+    r303_w_baja:'This device has a lower quantity than the cloud. Decreases are recorded with a sale, a loss or an adjustment.',
+    r303_w_negativo:'It is a new product with a negative quantity. The cloud does not accept it.',
+    r303_w_pres_no_lista:'Its packages are damaged. Open it and save its packages again.',
+    r303_w_pres_dato:'One of its packages has no name.',
+    r303_w_pres_factor:'The package «{p}» has a factor the cloud does not accept (it must be a number greater than 0, with at most 3 decimals).',
+    r303_w_pres_factor_entero:'The package «{p}» has a factor with decimals. Decimals are only allowed if the product is sold by the meter.',
+    r303_w_pres_precio:'The package «{p}» has a negative price.',
+    r303_w_pres_precio_especial:'The package «{p}» has a special price the cloud does not accept.',
+    r303_w_pres_nombre_repetido:'Two packages (or the base unit) are named «{p}».',
+    r303_w_otro:'The cloud does not accept this change.',r303_w_caja:'The cash register for that day is already closed.',r303_w_srv:'The cloud does not accept it: {m}.',
+    r303_d_sales:'Sales',r303_d_products:'Products',r303_d_clients:'Clients',r303_d_purchases:'Purchases',r303_d_porders:'Purchase orders',r303_d_mermas:'Losses',
+    r303_doc:'{d} changes on this device',r303_next:'It retries by itself, with more time between tries: next try in {w}.',r303_now:'Try now',r303_trying:'Trying to upload…',
+    r303_k_sq:'Queued sales',r303_sq:'{n} sale(s) need review',r303_sq_see:'View sales',
+    r303_ok:'Everything else on this device is already in the cloud.',r303_ok_sube:'Everything else on this device keeps uploading normally.',r303_got:'Got it',r303_none:'Everything is uploading.',
+    r303_cloud_q:'Keep «{n}» as it is in the cloud?\n\nThe change this device has for that product is discarded. Nothing else changes.',
+    r303_cloud_ok:'Done: the product is now as it is in the cloud',r303_nocloud:'That product is not in the cloud: open it and correct it.',
+    r303_miss:'«{what}» was saved on this device but does not upload to the cloud. Tap the red strip to see why.'});
+  const st=document.createElement('style');st.id='r303css';st.textContent=
+    '.r303-strip{flex:none;display:flex;align-items:center;gap:10px;background:#fbeae6;color:#8f2f1f;padding:10px 14px;font-size:13.5px;line-height:1.3;border-bottom:1px solid #f1cfc7;cursor:pointer;position:relative;z-index:5}'+
+    '.r303-strip[hidden]{display:none}.r303-strip b{font-weight:800}.r303-tx{min-width:0}'+
+    '.r303-go{margin-left:auto;font-weight:800;color:var(--red,#c8452f);white-space:nowrap}'+
+    '.r303-dot{width:10px;height:10px;border-radius:50%;background:var(--red,#c8452f);flex:none}'+
+    '#r303Body{padding:12px 14px calc(16px + env(safe-area-inset-bottom,0px))}.r303-sub{color:var(--muted);font-size:13px;margin:2px 2px 4px}'+
+    '.r303-it{border:1.5px solid #f1cfc7;background:#fff8f6;border-radius:12px;padding:11px 12px;margin-top:11px;font-size:13.5px;line-height:1.38;color:var(--ink)}'+
+    '.r303-it.am{border-color:#efdcb8;background:#fffaf1}'+
+    '.r303-k{font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--red,#c8452f);margin-bottom:3px}.r303-it.am .r303-k{color:var(--amber,#b07414)}'+
+    '.r303-why{color:#5b3a33;margin-top:3px}.r303-it.am .r303-why{color:#5e4720}'+
+    '.r303-bt{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.r303-bt .btn{flex:1;min-width:130px}'+
+    '.r303-ok{font-size:12.5px;color:var(--green,#2e7d4f);background:#e4f1e9;border-radius:10px;padding:9px 11px;margin-top:12px}'+
+    '.r303-full{display:block;width:100%;margin-top:14px}'+
+    '.r303-an{font-size:12px;color:var(--red,#c8452f);margin-top:3px;font-weight:600}'+
+    '.r303-aal{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;border-radius:10px;margin:0 0 11px;font-size:13.5px;background:#fbeae6;color:#8f2f1f}.r303-aal .r303-dot{width:9px;height:9px;margin-top:5px}';
+  document.head.appendChild(st);
+  setInterval(()=>{try{r303Paint();r303Ind();}catch(_){}},4000);
+  setTimeout(()=>{try{sqPaint();}catch(_){}},1500);
+}catch(e){console.error('mods303 arranque',e);}})();
 </script>

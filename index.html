@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261205202214';
+const APP_VERSION='20261206011156';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -26031,4 +26031,70 @@ async function r303Adm(){if(!r303On()||typeof ADM==='undefined'||ADM.view!=='tie
   setInterval(()=>{try{r303Paint();r303Ind();}catch(_){}},4000);
   setTimeout(()=>{try{sqPaint();}catch(_){}},1500);
 }catch(e){console.error('mods303 arranque',e);}})();
+/* ==== mods304 (2026-12-05): RELAX ADMIN · VENTAS RECHAZADAS A LA VISTA ====
+   Plan aprobado por Fabio (5-dic, «Aprobé el plan»: a ventas, ediciones y mermas; b Fabio y socios; c con el nombre del producto que falta).
+   El servidor anota cada venta, edición o merma que rechaza (private.relax_rechazos); aquí solo se MUESTRA (public.relax_admin_rechazos):
+   · Tiendas: marca roja «En revisión» y «Ventas en revisión: N» en la tienda que tenga alguna pendiente, y el aviso arriba.
+   · Detalle de la tienda: la lista de los últimos 14 días, con el motivo en palabras y si ya se confirmó.
+   Solo envuelve admTiendas y admTienda. Si la consulta no existe o falla, queda lo de siempre. Interruptor: localStorage abanico.f304=0. */
+(function(){const st=document.createElement('style');st.id='r304css';st.textContent=`
+.r304-aal{display:flex;gap:10px;align-items:flex-start;background:#fdecea;border:1px solid #f3b9b2;color:#7a1d12;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:13.5px;line-height:1.35}
+.r304-aal .r304-dot{flex:none;width:10px;height:10px;border-radius:50%;background:var(--red);margin-top:4px}
+.r304-an{font-size:12.5px;color:var(--red);font-weight:700;margin-top:3px}
+.r304-it{padding:10px 0;border-top:1px solid var(--line)}.r304-it:first-child{border-top:none;padding-top:2px}
+.r304-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.r304-hd b{font-size:14.5px}
+.r304-why{font-size:13px;margin-top:4px;line-height:1.35}
+.r304-m{font-size:12px;color:var(--muted);margin-top:3px}
+.r304-msg{font-size:13px;color:var(--muted);padding:6px 0}
+`;document.head.appendChild(st);})();
+function r304On(){try{return localStorage.getItem('abanico.f304')!=='0';}catch(_){return true;}}
+let R304={at:0,data:null,busy:null};
+async function r304Resumen(){   // 1 min en el equipo para no pedir de más al ir y volver
+  if(R304.data&&Date.now()-R304.at<60e3)return R304.data;
+  if(R304.busy)return R304.busy;
+  R304.busy=(async()=>{try{const r=await admRpc('relax_admin_rechazos',{p_store:null});
+      if(r&&!r.error&&r.data&&r.data.tiendas){R304.data=r.data;R304.at=Date.now();return r.data;}return null;}
+    catch(_){return null;}finally{R304.busy=null;}})();
+  return R304.busy;}
+const r304N=n=>(+n||0).toLocaleString('es-CO');
+const r304Plata=n=>'$'+(Math.round(+n||0)).toLocaleString('es-CO');
+function r304Hora(ts){const ms=Date.parse(ts);if(!isFinite(ms))return '';const d=new Date(ms-5*3600e3);   // hora de Colombia
+  const mes=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][d.getUTCMonth()],h=d.getUTCHours(),mi=String(d.getUTCMinutes()).padStart(2,'0');
+  return d.getUTCDate()+'-'+mes+' '+((h%12)||12)+':'+mi+(h<12?' am':' pm');}
+const R304_KIND={sale:'Venta',sale_edit:'Edición de venta',merma:'Merma',ajuste:'Ajuste de inventario',compra_borrada:'Compra borrada',compra_editada:'Compra editada'};
+function r304Why(x){const E=Array.isArray(x.errors)?x.errors:[],out=[],nom=Array.isArray(x.nombres)?x.nombres:[];
+  const falta=E.filter(e=>e&&e.code==='product_missing');
+  if(falta.length)out.push(nom.length?'La nube no conoce '+(nom.length===1?'el producto':'los productos')+' «'+nom.join('», «')+'».':'La nube no conoce '+(falta.length===1?'un producto':falta.length+' productos')+' de la venta.');
+  if(E.some(e=>e&&e.code==='pres_missing'))out.push('Una presentación de la venta ya no existe en la nube.');
+  E.filter(e=>e&&e.code==='stock').forEach(e=>out.push('No alcanza el inventario de un producto: pide '+r304N(e.need)+', hay '+r304N(e.have)+'.'));
+  if(!falta.length)E.filter(e=>e&&e.code==='total').forEach(e=>out.push('El total no coincide: el servidor calculó '+r304Plata(e.total)+'.'));
+  if(E.some(e=>e&&e.code==='empty'))out.push('No tiene productos.');
+  if(E.some(e=>e&&['qty','precision','integer'].includes(e.code)))out.push('Una cantidad no es válida.');
+  const vistos=['product_missing','pres_missing','stock','total','empty','qty','precision','integer'],otros=[...new Set(E.filter(e=>e&&!vistos.includes(e.code)).map(e=>''+e.code))];
+  if(otros.length)out.push('Otro motivo del servidor: '+otros.join(', ')+'.');
+  return out.length?out:['El servidor la rechazó.'];}
+function r304Item(x){const kind=R304_KIND[x.kind]||('Operación '+x.kind),pend=!x.ok_at;
+  return `<div class="r304-it"><div class="r304-hd"><b>${admE(kind)}${x.total!=null?' · '+admE(r304Plata(x.total)):''}</b>
+    <span class="adm-pill ${pend?'bad':'ok'}">${pend?'Pendiente':'Se confirmó'}</span></div>
+    ${r304Why(x).map(t=>`<div class="r304-why">${admE(t)}</div>`).join('')}
+    <div class="r304-m">${admE((x.role==='seller'?'La hizo un vendedor':'La hizo el dueño')+' · '+(x.tries>1?r304N(x.tries)+' intentos, el último ':'Rechazada ')+r304Hora(x.last))}${pend?'':admE(' · se confirmó '+r304Hora(x.ok_at))}</div></div>`;}
+async function r304Tiendas(){if(!r304On())return;const body=document.getElementById('admBody');if(!body||document.getElementById('r304adm'))return;
+  const D=await r304Resumen();if(!D||ADM.view!=='tiendas'||document.getElementById('r304adm'))return;
+  let bad=0;
+  body.querySelectorAll('.adm-st[data-adm^="tienda:"]').forEach(st=>{const id=st.dataset.adm.slice(7),d=(D.tiendas||{})[id];if(!d||!(+d.pend>0))return;bad++;
+    let pl=st.querySelector(':scope>.adm-pill');if(!pl){st.insertAdjacentHTML('beforeend','<span class="adm-pill"></span>');pl=st.querySelector(':scope>.adm-pill');}
+    if(pl){pl.className='adm-pill bad adm-sp';pl.textContent='En revisión';}
+    const m=st.querySelector('.adm-m');if(m&&!st.querySelector('.r304-an'))m.insertAdjacentHTML('afterend',`<div class="r304-an">Ventas en revisión: ${r304N(d.pend)}${d.ultimo?' (la última '+admE(r304Hora(d.ultimo))+')':''}</div>`);});
+  if(!bad)return;
+  body.insertAdjacentHTML('afterbegin',`<div class="r304-aal" id="r304adm"><span class="r304-dot"></span><div><b>${bad===1?'1 tienda con ventas en revisión.':bad+' tiendas con ventas en revisión.'}</b><br>La nube rechazó ventas, ediciones o mermas que siguen solo en un equipo. Abre la tienda para ver cuáles y por qué.</div></div>`);}
+async function r304Tienda(id){if(!r304On())return;const wrap=document.querySelector('#admBody .adm-wrap');if(!wrap||document.getElementById('r304card'))return;
+  const D=await r304Resumen(),d=D&&(D.tiendas||{})[id];if(ADM.view!=='tienda'||ADM.store!==id||document.getElementById('r304card'))return;
+  if(!d)return;   // sin rechazos en 14 días: nada que mostrar
+  wrap.insertAdjacentHTML('afterbegin',`<div class="adm-h">Ventas rechazadas · 14 días</div><div class="adm-card" id="r304card"><div class="r304-msg">Cargando…</div></div>`);
+  const r=await admRpc('relax_admin_rechazos',{p_store:id}),box=document.getElementById('r304card');if(!box||ADM.view!=='tienda'||ADM.store!==id)return;
+  if(!r||r.error||!r.data||!Array.isArray(r.data.lista)){box.innerHTML='<div class="r304-msg">No se pudieron leer las ventas rechazadas. Inténtalo más tarde.</div>';return;}
+  const L=r.data.lista,np=L.filter(x=>!x.ok_at).length;
+  box.innerHTML=(np?`<div class="r304-an" style="margin:0 0 6px">${r304N(np)} pendiente${np===1?'':'s'}: siguen solo en el equipo de la tienda. Se confirman con «Reintentar» en el círculo rojo junto a la campana, en ese equipo.</div>`:'<div class="r304-m" style="margin:0 0 6px">Todas se confirmaron después.</div>')+L.map(r304Item).join('');}
+{const _f=admTiendas;admTiendas=async function(){const r=await _f.apply(this,arguments);try{if(ADM.view==='tiendas')await r304Tiendas();}catch(e){console.error('mods304 tiendas',e);}return r;};}
+{const _f=admTienda;admTienda=async function(id){const r=await _f.apply(this,arguments);try{if(ADM.view==='tienda'&&ADM.store===id)await r304Tienda(id);}catch(e){console.error('mods304 tienda',e);}return r;};}
 </script>

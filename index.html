@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261206011156';
+const APP_VERSION='20261206154627';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -26097,4 +26097,68 @@ async function r304Tienda(id){if(!r304On())return;const wrap=document.querySelec
   box.innerHTML=(np?`<div class="r304-an" style="margin:0 0 6px">${r304N(np)} pendiente${np===1?'':'s'}: siguen solo en el equipo de la tienda. Se confirman con «Reintentar» en el círculo rojo junto a la campana, en ese equipo.</div>`:'<div class="r304-m" style="margin:0 0 6px">Todas se confirmaron después.</div>')+L.map(r304Item).join('');}
 {const _f=admTiendas;admTiendas=async function(){const r=await _f.apply(this,arguments);try{if(ADM.view==='tiendas')await r304Tiendas();}catch(e){console.error('mods304 tiendas',e);}return r;};}
 {const _f=admTienda;admTienda=async function(id){const r=await _f.apply(this,arguments);try{if(ADM.view==='tienda'&&ADM.store===id)await r304Tienda(id);}catch(e){console.error('mods304 tienda',e);}return r;};}
+/* ===== mods306 (2026-12-06) — CAJÓN MONEDERO: la impresora de recibos abre el cajón =====
+   Plan aprobado por Fabio el 6-dic («Hacer 1 y 2 ya»; «En Arqueo (paso 4)»):
+   (1) el cajón se abre al llegar al «Arqueo de caja» (paso 4 del cierre de caja; también con «Volver a contar»);
+   (2) se abre SOLO con ventas en efectivo o contado: pagadas con esa forma de pago, la parte en efectivo de un pago mixto o el pago
+       inicial en efectivo de una venta por cobrar. Lo que es efectivo lo decide la misma regla del cierre de caja (mxCash → mcIsCash).
+   Se activa en cada PC: Ajustes → Impresora de recibos → «Cajón monedero» (APAGADO de entrada: en las demás tiendas nada cambia).
+   Va por el mismo programa de impresión y la misma impresora del recibo: ESC p 0 25 250 (pin 2), probado en la Gainscha GA-E200I.
+   No toca la base de datos, el servidor ni el programa de impresión. El ajuste vive solo en ese PC (localStorage abanico.cajon).
+   Volver atrás: localStorage abanico.f306=0 (todo como antes). */
+function r306On(){try{return localStorage.getItem('abanico.f306')!=='0';}catch(_){return true;}}
+const R306_KEY='abanico.cajon';
+function r306Activo(){try{return r306On()&&localStorage.getItem(R306_KEY)==='1';}catch(_){return false;}}
+function r306Set(on){try{if(on)localStorage.setItem(R306_KEY,'1');else localStorage.removeItem(R306_KEY);}catch(_){}}
+const R306_TXT={
+  es:{h:'Cajón monedero',on:'Abrir el cajón con las ventas en efectivo o contado y en el arqueo del cierre de caja',probar:'PROBAR CAJÓN',
+    ok:'Se envió la orden de abrir el cajón',err:'No se pudo abrir el cajón',
+    no:'Para abrir el cajón, la impresora de recibos debe ser la del programa de impresión de este PC.',
+    help:'El cajón va conectado a la impresora de recibos. Se abre con las ventas pagadas en efectivo o contado (también la parte en efectivo de un pago mixto y el pago inicial en efectivo de una venta por cobrar) y al llegar al «Arqueo de caja» del cierre. Con Nequi, Daviplata o transferencia no se abre.'},
+  en:{h:'Cash drawer',on:'Open the drawer on cash sales and at the cash count of the register closing',probar:'TEST DRAWER',
+    ok:'The open-drawer command was sent',err:'The drawer could not be opened',
+    no:'To open the drawer, the receipt printer must be the one of this PC’s printing program.',
+    help:'The drawer is connected to the receipt printer. It opens on sales paid in cash (also the cash part of a mixed payment and a cash down payment on a credit sale) and when reaching the cash count of the register closing. It does not open for Nequi, Daviplata or transfers.'}};
+function r306t(k){const L=R306_TXT[LANG]||R306_TXT.es;return L[k]!=null?L[k]:(R306_TXT.es[k]!=null?R306_TXT.es[k]:k);}
+// relleno al inicio (algunas térmicas pierden el comienzo de cada trabajo, ver mods191) + ESC @ + ESC p 0 25 250 (pin 2: 50 ms encendido, 500 ms apagado)
+function r306Bytes(){const B=new Uint8Array(256+7);B.set([0x1B,0x40,0x1B,0x70,0x00,0x19,0xFA],256);return B;}
+const R306={n:{abre:0,salta:0,falla:0},ult:null};
+// ¿la venta dejó efectivo en el cajón ahora mismo?
+function r306Efectivo(s){try{if(!s)return false;
+  if(s.status==='pagado')return mxParts(s).some(p=>(+p.v||0)>0&&mxCash(p.pay));
+  if(Array.isArray(s.pays)&&s.pays.length){const p=s.pays[0]||{};return (+p.p||0)>0&&mxCash(p.m||s.pay);}
+  return false;}catch(_){return false;}}
+// abre el cajón por la impresora del recibo (la misma elección de imprEnviar). Nunca bloquea: un error solo avisa.
+async function r306Abrir(motivo,o){o=o||{};if(!r306On())return false;if(!o.prueba&&!r306Activo())return false;
+  if(!imprEsPC()){R306.n.salta++;return false;}
+  const ic=imprCfg();
+  if(prnParse(ic.impresora)){R306.n.salta++;if(o.prueba)toast(r306t('no'));return false;}
+  if(!ic.impElegida&&ic.impresora===IMPR_SIS){const E0=await imprEstadoReciente();if(E0&&E0.ok)ic.impresora='';}
+  if(!imprPorPuente(ic)){R306.n.salta++;if(o.prueba)toast(r306t('no'));return false;}
+  try{const r=await puenteImprimir(r306Bytes(),ic.impresora,'escpos');if(!r||!r.ok){const e=new Error(''+((r&&r.error)||'?'));e.puente=true;throw e;}
+    R306.n.abre++;R306.ult={m:motivo,at:Date.now()};if(o.prueba)toast(r306t('ok'));return true;}
+  catch(e){R306.n.falla++;try{toast(r306t('err')+'. '+(await imprErrMsg(e)));}catch(_){}return false;}}
+// (2) al guardar la venta: antes del recibo, para que el cajón abra de una vez
+{const _ia=imprAuto;imprAuto=function(sale){try{if(r306Activo()&&r306Efectivo(sale))r306Abrir('venta');}catch(e){console.error('mods306 venta',e);}return _ia.apply(this,arguments);};}
+// (1) al pasar del paso 3 al 4 («Arqueo de caja»)
+{const _n=cjNext;cjNext=function(){const s0=(CJ&&CJ.view==='wiz')?CJ.step:0;const r=_n.apply(this,arguments);
+  try{if(s0===3&&CJ&&CJ.view==='wiz'&&CJ.step===4&&r306Activo())r306Abrir('arqueo');}catch(e){console.error('mods306 arqueo',e);}return r;};}
+// Ajustes → Impresora de recibos: la sección «Cajón monedero» (solo en el PC)
+function r306Seccion(){if(!r306On()||!imprEsPC())return;const body=document.getElementById('imprBody');if(!body||body.querySelector('#r306'))return;
+  if(!body.querySelector('[data-act="ip:prueba"]'))return;
+  const on=r306Activo(),chk=svg('<path d="M5 12l5 5L20 7"/>');
+  const h=`<div id="r306"><div class="cfg-h">${exEsc(r306t('h'))}</div>
+    <div class="cfg-row" data-r306="t" style="cursor:pointer"><span class="cfg-cb ${on?'on':''}">${on?chk:''}</span><span>${exEsc(r306t('on'))}</span></div>
+    <button class="cfg-btn" data-r306="probar">${exEsc(r306t('probar'))}</button>
+    <div class="ip-help">${exEsc(r306t('help'))}</div></div>`;
+  const help=[...body.children].filter(x=>x.classList&&x.classList.contains('ip-help')).pop();
+  if(help)help.insertAdjacentHTML('beforebegin',h);else body.insertAdjacentHTML('beforeend',h);}
+{const _f=imprFill;imprFill=function(){const r=_f.apply(this,arguments);try{r306Seccion();}catch(e){console.error('mods306 ajustes',e);}return r;};}
+// clics: el interruptor, «Probar cajón» y «Volver a contar» del cierre (ese ya lo atendió el cierre: aquí solo se abre el cajón)
+document.addEventListener('click',e=>{try{const b=e.target&&e.target.closest&&e.target.closest('[data-r306],[data-cj="recount"]');if(!b)return;
+    if(b.dataset.cj==='recount'){if(r306Activo()&&CJ&&CJ.view==='wiz'&&CJ.step===4)r306Abrir('arqueo');return;}
+    if(!r306On())return;e.preventDefault();e.stopPropagation();const a=b.dataset.r306;
+    if(a==='t'){r306Set(!r306Activo());const x=document.getElementById('r306');if(x)x.remove();r306Seccion();return;}
+    if(a==='probar'){r306Abrir('prueba',{prueba:true});return;}
+  }catch(err){try{console.error('mods306 clic',err);}catch(_){}}},true);
 </script>

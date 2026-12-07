@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261206154627';
+const APP_VERSION='20261207053349';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -26161,4 +26161,248 @@ document.addEventListener('click',e=>{try{const b=e.target&&e.target.closest&&e.
     if(a==='t'){r306Set(!r306Activo());const x=document.getElementById('r306');if(x)x.remove();r306Seccion();return;}
     if(a==='probar'){r306Abrir('prueba',{prueba:true});return;}
   }catch(err){try{console.error('mods306 clic',err);}catch(_){}}},true);
+/* ===== mods307 (2026-12-06) — ABRIR LA CAJA DESDE EL CELULAR =====
+   Plan aprobado por Fabio el 6-dic («Apruebo»). Va encima de mods306 (la impresora del PC abre la caja con ESC p).
+   · Una sola regla para todos los equipos: r307Debe(op) → ¿entra o sale efectivo? (ventas, abonos, compras, gastos, retiro).
+   · En el PC que tiene la caja: se abre ahí mismo (como mods306) y se anota en la auditoría (relax_caja_local).
+   · En un celular (u otro PC): se crea la orden en Supabase (relax_caja_pedir, tabla nueva relax_caja_aperturas) y se avisa al PC de la
+     caja por el canal en tiempo real de la tienda que ya existe (sin postgres_changes). El PC la toma UNA sola vez (relax_caja_tomar),
+     abre la caja y avisa al celular. Si la orden tiene más de 2 minutos, no se abre: queda «expirado» y la caja muestra un aviso.
+   · Quién: el dueño siempre; un vendedor de vitrina solo si el dueño le encendió «Puede abrir caja» (cja en su ficha), y solo con
+     ventas y abonos en efectivo. El servidor también lo comprueba. Los vendedores no tienen botón: la caja se les abre sola.
+   · El dueño: botón «Abrir caja» con motivo (menú), y en el PC de la caja el interruptor «Abrir la caja con órdenes desde celulares».
+   · Cierre de caja, paso 4: las aperturas de la caja desde la última apertura.
+   Volver atrás: localStorage abanico.f307=0 (queda mods306 tal cual). */
+function r307On(){try{return localStorage.getItem('abanico.f307')!=='0';}catch(_){return true;}}
+const R307_TXT={
+  es:{perm:'Puede abrir caja',permh:'Se le abre la caja sola con sus ventas y abonos en efectivo',m:'Abrir caja',mot:'¿Por qué abres la caja? (por ejemplo: dar cambio)',
+    motf:'Escribe el motivo para abrir la caja.',cel:'Abrir la caja con órdenes desde celulares',celh:'Los celulares del dueño y de los vendedores con «Puede abrir caja» abren esta caja con sus ventas y abonos en efectivo.',
+    dest:'Caja que se abre desde este equipo',none:'Ningún PC tiene la caja lista para órdenes desde celulares. Actívala en el PC de la caja: Impresora de recibos → Cajón monedero.',
+    ok:'Se abrió la caja',okd:'Se abrió la caja · {d}',exp:'Orden de abrir la caja VENCIDA (más de 2 minutos): no se abrió · {d}',expc:'La orden de abrir la caja llegó tarde (más de 2 minutos): no se abrió.',
+    fail:'La caja no se pudo abrir · {d}',off:'La caja no acepta órdenes desde celulares.',sinr:'No hay una caja lista para abrir desde este equipo.',
+    env:'Orden enviada a la caja',ap:'Aperturas de la caja',aph:'Desde la última apertura de caja',apn:'Sin aperturas.',apv:'Ver',apc:'Cerrar',
+    auto:'automática',man:'manual',autos:'automáticas',mans:'manuales',rem:'desde celular',mot_venta:'Venta',mot_abono:'Abono',mot_compra:'Compra',mot_gasto:'Gasto',mot_abono_compra:'Abono a compra',
+    mot_abono_gasto:'Abono a gasto',mot_retiro:'Retiro',mot_arqueo:'Arqueo',mot_manual:'Manual',mot_prueba:'Prueba',st_ejecutado:'abrió',st_expirado:'vencida',
+    st_fallido:'falló',st_pendiente:'pendiente',dueno:'Dueño'},
+  en:{perm:'Can open the cash drawer',permh:'The drawer opens by itself on their cash sales and payments',m:'Open cash drawer',mot:'Why are you opening the drawer? (e.g. give change)',
+    motf:'Write the reason to open the drawer.',cel:'Open the drawer with orders from phones',celh:'The owner’s phones and the sellers with «Can open the cash drawer» open this drawer with their cash sales and payments.',
+    dest:'Drawer opened from this device',none:'No PC has the drawer ready for phone orders. Turn it on at the drawer PC: Receipt printer → Cash drawer.',
+    ok:'The drawer opened',okd:'The drawer opened · {d}',exp:'Open-drawer order EXPIRED (over 2 minutes): not opened · {d}',expc:'The open-drawer order arrived late (over 2 minutes): not opened.',
+    fail:'The drawer could not be opened · {d}',off:'The drawer does not accept phone orders.',sinr:'There is no drawer ready to open from this device.',
+    env:'Order sent to the drawer',ap:'Drawer openings',aph:'Since the last register opening',apn:'No openings.',apv:'View',apc:'Close',
+    auto:'automatic',man:'manual',autos:'automatic',mans:'manual',rem:'from phone',mot_venta:'Sale',mot_abono:'Payment',mot_compra:'Purchase',mot_gasto:'Expense',mot_abono_compra:'Purchase payment',
+    mot_abono_gasto:'Expense payment',mot_retiro:'Withdrawal',mot_arqueo:'Cash count',mot_manual:'Manual',mot_prueba:'Test',st_ejecutado:'opened',st_expirado:'expired',
+    st_fallido:'failed',st_pendiente:'pending',dueno:'Owner'}};
+function r307t(k,o){const L=R307_TXT[LANG]||R307_TXT.es;let s=L[k]!=null?L[k]:(R307_TXT.es[k]!=null?R307_TXT.es[k]:k);if(o)for(const x in o)s=s.split('{'+x+'}').join(o[x]);return s;}
+try{I18N.es.m_abrircaja=R307_TXT.es.m;I18N.en.m_abrircaja=R307_TXT.en.m;IC.abrircaja='<rect x="3" y="11" width="18" height="9" rx="1.5"/><path d="M3 15h18M8 11V7h8v4"/><path d="M12 4v3"/>';}catch(_){}
+const R307={n:{local:0,pedidas:0,tomadas:0,vencidas:0,fallas:0},vistas:new Set(),lista:null,listaT:0,revT:0};
+const R307_Q='abanico.caja307.cola',R307_V='abanico.caja307.vistas',R307_D='abanico.cajaDest',R307_C='abanico.cajaCel';
+function r307Ref(){return 'K'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+function r307Get(k,d){try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?d:v;}catch(_){return d;}}
+function r307Put(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}}
+// lo ya atendido en este equipo (ventas que ya abrieron la caja, órdenes ya tomadas): no se repite aunque se recargue la página
+function r307Visto(id){if(R307.vistas.has(id))return true;const L=r307Get(R307_V,[]);return Array.isArray(L)&&L.includes(id);}
+function r307Marca(id){R307.vistas.add(id);let L=r307Get(R307_V,[]);if(!Array.isArray(L))L=[];if(!L.includes(id))L.push(id);r307Put(R307_V,L.slice(-300));}
+
+/* ---- quién y desde dónde ---- */
+function r307Dueno(){return !!(state.profile&&state.profile.kind==='tienda'&&!isSeller());}
+function r307MiVend(){try{const v=state.profile.seller;return (state.sellers||[]).find(x=>x&&v&&x.id===v.id)||null;}catch(_){return null;}}
+// el dueño siempre; el vendedor de vitrina con «Puede abrir caja»; los motivos del vendedor: solo venta y abono
+function r307Puede(motivo){if(!state.profile||state.profile.kind!=='tienda')return false;if(r307Dueno())return true;
+  if(!isSeller()||myTipo()!=='vitrina')return false;const v=r307MiVend();return !!(v&&v.cja===true)&&(motivo==='venta'||motivo==='abono');}
+// ¿este equipo es el PC de la caja? (la caja encendida en este PC y la impresora de recibos es la de su programa de impresión)
+function r307EsCaja(){try{return r306Activo()&&imprEsPC()&&!prnParse(imprCfg().impresora);}catch(_){return false;}}
+function r307Cel(){try{return localStorage.getItem(R307_C)==='1';}catch(_){return false;}}
+
+/* ---- LA REGLA (una sola, para el PC y el celular) ----
+   op = {tipo:'venta', sale} | {tipo:'abono', rec, entradas:[{p,m}]} | {tipo:'compra'|'gasto', rec, monto} | {tipo:'abono_compra'|'abono_gasto', rec, entradas}
+      | {tipo:'retiro', monto} | {tipo:'manual', nota}
+   devuelve {abrir, efectivo, metodo} */
+function r307Debe(op){const no={abrir:false,efectivo:0,metodo:''};try{if(!op)return no;const T=op.tipo;
+  if(T==='venta'){const s=op.sale;if(!s)return no;let ef=0,met='';
+    if(s.status==='pagado'){mxParts(s).forEach(p=>{const v=+p.v||0;if(v>0&&mxCash(p.pay)){ef+=v;met=met||(''+(p.pay||''));}});if(mxIs(s))met=MX_LBL;}
+    else if(Array.isArray(s.pays))s.pays.forEach(p=>{const v=+(p&&p.p)||0,m=(p&&p.m)||s.pay;if(v>0&&mxCash(m)){ef+=v;met=met||(''+(m||''));}});
+    return ef>0?{abrir:true,efectivo:Math.round(ef*100)/100,metodo:met||(''+(s.pay||''))}:no;}
+  if(T==='abono'){let ef=0,met='';(op.entradas||[]).forEach(p=>{const v=+(p&&p.p)||0,m=(p&&p.m)||(op.rec&&op.rec.pay);if(v>0&&mxCash(m)){ef+=v;met=met||(''+(m||''));}});
+    return ef>0?{abrir:true,efectivo:Math.round(ef*100)/100,metodo:met}:no;}
+  if(T==='compra'||T==='gasto'){const r=op.rec||{},v=+op.monto||0;return v>0&&cjIsCash(r.pay)?{abrir:true,efectivo:Math.round(v*100)/100,metodo:''+(r.pay||'')}:no;}
+  if(T==='abono_compra'||T==='abono_gasto'){const r=op.rec||{};let ef=0;(op.entradas||[]).forEach(p=>{const v=+(p&&p.p)||0;if(v>0)ef+=v;});
+    return ef>0&&cjIsCash(r.pay)?{abrir:true,efectivo:Math.round(ef*100)/100,metodo:''+(r.pay||'')}:no;}
+  if(T==='retiro'){const v=+op.monto||0;return v>0?{abrir:true,efectivo:Math.round(v*100)/100,metodo:''}:no;}
+  if(T==='manual')return {abrir:!!(op.nota&&(''+op.nota).trim().length>=2),efectivo:0,metodo:''};
+  return no;}catch(e){console.error('mods307 regla',e);return no;}}
+window.debeAbrirCajon=r307Debe;   // el nombre que pidió Fabio
+
+/* ---- servidor ---- */
+async function r307Rpc(fn,p){const sb=await sbInit();const id=currentDataId();if(!sb||!id)throw new Error('sin_nube');
+  const r=await sb.rpc(fn,p===undefined?{p_store:id}:{p_store:id,p});if(r&&r.error){const e=new Error(''+(r.error.message||'?'));e.sb=r.error;throw e;}return r?r.data:null;}
+// ¿falla de red (se reintenta después) o respuesta del servidor (no se reintenta: por ejemplo, la función aún no existe)?
+const r307Red=e=>{const m=''+((e&&e.message)||e||'');return !/relax_/.test(m)&&/fetch|network|timeout|abort|sin_red|sin_nube|load failed/i.test(m);};
+// la lista de cajas: se guarda 2 minutos (20 s si está vacía, para que una caja recién encendida se vea pronto sin preguntar en cada venta)
+async function r307Lista(forzar){if(!forzar&&R307.lista&&Date.now()-R307.listaT<(R307.lista.length?120000:20000))return R307.lista;
+  try{const L=await r307Rpc('relax_caja_lista');R307.lista=Array.isArray(L)?L:[];}catch(e){if(!R307.lista)R307.lista=[];}R307.listaT=Date.now();return R307.lista;}
+async function r307Destino(){const L=(await r307Lista()).filter(x=>x&&x.celulares&&x.caja!==deviceId());if(!L.length)return null;
+  let d='';try{d=localStorage.getItem(R307_D)||'';}catch(_){}return L.find(x=>x.caja===d)||L[0];}
+function r307Avisar(pl){try{if(SB_CHAN&&SB_CHAN_ID===currentDataId())SB_CHAN.send({type:'broadcast',event:'changed',payload:Object.assign({keys:[]},pl)});}catch(_){}}
+
+/* ---- abrir: en este PC o pidiéndoselo al PC de la caja ---- */
+async function r307Abrir(motivo,info){info=info||{};if(!r307On()||!r307Puede(motivo))return false;
+  if(r307EsCaja()){const ok=await r306Abrir(motivo==='manual'?'manual':motivo,{r307:1});R307.n.local++;
+    r307Local(Object.assign({motivo,ok},info));return ok;}
+  const d=await r307Destino();if(!d){if(motivo==='manual')toast(r307t('sinr'));return false;}
+  const ord=Object.assign({ref:r307Ref(),caja:d.caja,motivo,dev:deviceId(),at:Date.now()},info);
+  return r307Pedir(ord,d);}
+// la orden al servidor; sin internet queda en la cola de este equipo y sale al volver (el servidor la marcará vencida si pasaron 2 minutos)
+async function r307Pedir(ord,d){const p={ref:ord.ref,caja:ord.caja,motivo:ord.motivo,venta:ord.venta||null,folio:ord.folio!=null?''+ord.folio:null,metodo:ord.metodo||null,
+    efectivo:ord.efectivo!=null?ord.efectivo:null,dev:ord.dev,edad_ms:Math.max(0,Date.now()-ord.at),nota:ord.nota||null};
+  let r;try{if(!sbOnline())throw new Error('sin_red');r=await r307Rpc('relax_caja_pedir',p);}
+  catch(e){if(r307Red(e)){const Q=r307Get(R307_Q,[]);if(!Q.some(x=>x.ref===ord.ref))Q.push(ord);r307Put(R307_Q,Q.slice(-30));return false;}
+    const m=''+e.message;if(/relax_caja_off/.test(m))toast(r307t('off'));else console.warn('mods307 pedir',m);return false;}
+  R307.n.pedidas++;const st=r&&r.estado||'pendiente';
+  r307Avisar({job:{k:'cja307',ref:ord.ref,caja:ord.caja,st}});
+  if(st==='pendiente')r307Esperar(ord,d);
+  return st==='pendiente';}
+// el celular repite el aviso si el PC no contestó (a los 3, 10 y 25 s); el PC no la abre dos veces
+async function r307Esperar(ord,d){for(const w of [3000,7000,15000]){await new Promise(r=>setTimeout(r,w));const a=PRN_ACKIN[ord.ref];
+    if(a){if(a.st==='cja-ok')toast(r307t('okd',{d:(d&&d.nombre)||'PC'}));else if(a.st==='cja-exp')toast(r307t('expc'));return;}
+    r307Avisar({job:{k:'cja307',ref:ord.ref,caja:ord.caja,st:'pendiente'}});}}
+async function r307Vaciar(){const Q=r307Get(R307_Q,[]);if(!Array.isArray(Q)||!Q.length||!sbOnline())return;r307Put(R307_Q,[]);
+  for(const o of Q){if(Date.now()-o.at>864e5)continue;await r307Pedir(o,null);}}
+// la apertura hecha en este PC, a la auditoría (si no hay internet, a la cola y sale después)
+async function r307Local(x){const p={ref:x.ref||r307Ref(),caja:deviceId(),motivo:x.motivo,venta:x.venta||null,folio:x.folio!=null?''+x.folio:null,metodo:x.metodo||null,
+    efectivo:x.efectivo!=null?x.efectivo:null,dev:deviceId(),nota:x.nota||null,ok:x.ok!==false,detalle:x.detalle||null};
+  try{await r307Rpc('relax_caja_local',p);}catch(e){if(r307Red(e)){const Q=r307Get(R307_Q+'.l',[]);Q.push(p);r307Put(R307_Q+'.l',Q.slice(-60));}}}
+async function r307VaciarL(){const Q=r307Get(R307_Q+'.l',[]);if(!Array.isArray(Q)||!Q.length||!sbOnline())return;r307Put(R307_Q+'.l',[]);
+  for(const p of Q){try{await r307Rpc('relax_caja_local',p);}catch(e){if(r307Red(e)){const R=r307Get(R307_Q+'.l',[]);R.push(p);r307Put(R307_Q+'.l',R.slice(-60));}}}}
+
+/* ---- el PC de la caja recibe ---- */
+function r307Desc(x){const q=x.quien||(x.rol==='owner'?r307t('dueno'):'');return [r307t('mot_'+(x.motivo||'venta')),x.folio?'#'+x.folio:'',x.efectivo!=null&&+x.efectivo>0?money(+x.efectivo):'',q].filter(Boolean).join(' · ');}
+async function r307Recibe(j){if(!r307On()||!j||j.caja!==deviceId()||!r307EsCaja()||!r307Cel())return;
+  if(r307Visto('T'+j.ref))return;
+  if(j.st==='expirado'){r307Marca('T'+j.ref);R307.n.vencidas++;toast(r307t('exp',{d:''}).replace(/ · $/,''));r307Avisar({ack:{id:j.ref,st:'cja-exp'}});return;}
+  if(R307.vistas.has('E'+j.ref))return;R307.vistas.add('E'+j.ref);   // ya se está atendiendo
+  let r;try{r=await r307Rpc('relax_caja_tomar',{caja:deviceId(),ref:j.ref});}catch(e){R307.vistas.delete('E'+j.ref);console.warn('mods307 tomar',e&&e.message);return;}
+  r307Marca('T'+j.ref);
+  if(r&&r.r==='ok'){R307.n.tomadas++;const ok=await r306Abrir('remota',{r307:1});
+    if(ok){toast(r307t('okd',{d:r307Desc(r)}));r307Avisar({ack:{id:j.ref,st:'cja-ok'}});}
+    else{R307.n.fallas++;try{await r307Rpc('relax_caja_fallo',{caja:deviceId(),ref:j.ref,detalle:'la impresora no abrió'});}catch(_){}r307Avisar({ack:{id:j.ref,st:'cja-err'}});}
+    return;}
+  if(r&&r.r==='expirado'){R307.n.vencidas++;toast(r307t('exp',{d:r307Desc(r)}));r307Avisar({ack:{id:j.ref,st:'cja-exp'}});}}
+// al conectarse (o reconectarse) el PC revisa SOLO lo reciente: lo pendiente (< 2 min) se abre y lo vencido (< 15 min) se avisa una vez
+async function r307Revisar(){if(!r307On()||!r307EsCaja()||!r307Cel()||!sbOnline())return;if(Date.now()-R307.revT<10000)return;R307.revT=Date.now();
+  let L;try{L=await r307Rpc('relax_caja_pendientes',{caja:deviceId()});}catch(e){return;}
+  for(const x of (Array.isArray(L)?L:[])){if(r307Visto('T'+x.ref))continue;
+    if(x.estado==='pendiente')await r307Recibe({k:'cja307',ref:x.ref,caja:deviceId(),st:'pendiente'});
+    else if(x.estado==='expirado'){r307Marca('T'+x.ref);R307.n.vencidas++;toast(r307t('exp',{d:r307Desc(x)}));}}}
+{const _j=prnJobIn;prnJobIn=function(j){if(j&&j.k==='cja307'){try{r307Recibe(j);}catch(e){console.error('mods307 recibir',e);}return;}return _j.apply(this,arguments);};}
+{const _s=sbSubscribe;sbSubscribe=async function(id){const antes=!!(SB_CHAN&&SB_CHAN_ID===id);const r=await _s.apply(this,arguments);
+  try{if(!antes&&r307On()){setTimeout(()=>{if(R307.arr!==id){R307.arr=id;R307.lista=null;R307.listaT=0;r307Arranque();}r307Revisar();r307Vaciar();r307VaciarL();},1500);}}catch(_){}return r;};}
+window.addEventListener('online',()=>{setTimeout(()=>{try{R307.revT=0;r307Revisar();r307Vaciar();r307VaciarL();}catch(_){}},2000);});
+
+/* ---- dónde se dispara ---- */
+// ventas: mods307 toma el lugar de mods306 (que solo abría en el PC y sin mirar permisos)
+{const _e=r306Efectivo;r306Efectivo=function(s){if(r307On())return false;return _e.apply(this,arguments);};}
+{const _ia=imprAuto;imprAuto=function(sale){try{if(r307On()&&sale&&sale.id&&!r307Visto('S'+sale.id)){const D=r307Debe({tipo:'venta',sale});
+      if(D.abrir&&r307Puede('venta')){r307Marca('S'+sale.id);r307Abrir('venta',{venta:''+sale.id,folio:sale.folio,metodo:D.metodo,efectivo:D.efectivo});}}}
+    catch(e){console.error('mods307 venta',e);}return _ia.apply(this,arguments);};}
+// abonos a ventas por cobrar y a compras: lo nuevo en r.pays después de guardar
+function r307PagosNuevos(r,ids){return (r&&Array.isArray(r.pays)?r.pays:[]).filter(x=>x&&x.id&&!ids.has(x.id)&&!R307.vistas.has('P'+x.id));}
+function r307TrasPago(kind,r,ids){try{if(!r307On()||!r)return;const E=r307PagosNuevos(r,ids);if(!E.length)return;E.forEach(x=>R307.vistas.add('P'+x.id));
+  const tipo=kind==='purch'?'abono_compra':'abono';const D=r307Debe({tipo,rec:r,entradas:E});
+  if(D.abrir&&r307Puede(tipo))r307Abrir(tipo,{venta:kind==='purch'?null:''+r.id,folio:r.folio,metodo:D.metodo,efectivo:D.efectivo});}catch(e){console.error('mods307 abono',e);}}
+const r307Ids=r=>new Set((r&&Array.isArray(r.pays)?r.pays:[]).map(x=>x&&x.id).filter(Boolean));
+{const _a=addPay;addPay=function(kind,id){const r=recGet(kind,id),ids=r307Ids(r);const out=_a.apply(this,arguments);r307TrasPago(kind,recGet(kind,id)||r,ids);return out;};}
+{const _m=mpgAdd;mpgAdd=function(kind,id){const r=recGet(kind,id),ids=r307Ids(r);const out=_m.apply(this,arguments);r307TrasPago(kind,recGet(kind,id)||r,ids);return out;};}
+{const _b=abSave;abSave=function(){let r=null,ids=null;try{r=abSale(AB);ids=r307Ids(r);}catch(_){}const out=_b.apply(this,arguments);
+  const fin=()=>{try{if(r)r307TrasPago('sale',recGet('sale',r.id)||r,ids);}catch(_){}};if(out&&typeof out.then==='function')out.then(fin,fin);else fin();return out;};}
+// compras pagadas ya (o con pago inicial)
+{const _c=saveCompra;saveCompra=function(){const p0=(state.purchases||[])[0];const out=_c.apply(this,arguments);
+  try{const p=(state.purchases||[])[0];if(r307On()&&p&&p!==p0&&!R307.vistas.has('C'+p.id)){R307.vistas.add('C'+p.id);
+      const monto=p.status==='pagado'?(+p.total||0):(Array.isArray(p.pays)?p.pays.reduce((a,x)=>a+(+(x&&x.p)||0),0):0);
+      const D=r307Debe({tipo:'compra',rec:p,monto});if(D.abrir&&r307Puede('compra'))r307Abrir('compra',{folio:p.folio,metodo:D.metodo,efectivo:D.efectivo});}}catch(e){console.error('mods307 compra',e);}
+  return out;};}
+// gastos: nuevo pagado (o con abono) y abonos nuevos a un gasto que ya existía
+{const _x=saveEx;saveEx=function(){let f=null,antes=null,n0=0;try{f=state.exForm;n0=(state.extraMoves||[]).length;
+    if(f&&f.id){const o=(state.extraMoves||[]).find(x=>''+x.id===''+f.id);antes=r307Ids(o);}}catch(_){}
+  const out=_x.apply(this,arguments);
+  try{if(!r307On()||!f||f.type!=='out')return out;const L=state.extraMoves||[];
+    if(!f.id&&L.length>n0){const g=L[L.length-1];if(g&&g.type==='out'&&!R307.vistas.has('G'+g.id)){R307.vistas.add('G'+g.id);
+        const monto=g.status==='pagado'?(+g.total||0):(g.pays||[]).reduce((a,x)=>a+(+(x&&x.p)||0),0);const D=r307Debe({tipo:'gasto',rec:g,monto});
+        if(D.abrir&&r307Puede('gasto'))r307Abrir('gasto',{folio:g.folio,metodo:D.metodo,efectivo:D.efectivo});}}
+    else if(f.id&&antes){const g=L.find(x=>''+x.id===''+f.id);const E=(g&&g.pays||[]).filter(x=>x&&x.id&&!antes.has(x.id)&&+x.p>0);
+      if(g&&E.length){const D=r307Debe({tipo:'abono_gasto',rec:g,entradas:E});if(D.abrir&&r307Puede('abono_gasto'))r307Abrir('abono_gasto',{folio:g.folio,metodo:D.metodo,efectivo:D.efectivo});}}}
+  catch(e){console.error('mods307 gasto',e);}return out;};}
+// el retiro al cerrar la caja
+{const _k=cjConfirm;cjConfirm=async function(){const n0=(state.cashBox||[]).length;const out=await _k.apply(this,arguments);
+  try{const L=state.cashBox||[];if(r307On()&&L.length>n0){const e=L[L.length-1];if(e&&e.t==='close'&&+e.retiro>0&&!R307.vistas.has('R'+e.id)){R307.vistas.add('R'+e.id);
+      const D=r307Debe({tipo:'retiro',monto:+e.retiro});if(D.abrir&&r307Puede('retiro'))r307Abrir('retiro',{efectivo:D.efectivo});}}}catch(err){console.error('mods307 retiro',err);}
+  return out;};}
+// lo que mods306 abre por su cuenta en el PC (arqueo, «Volver a contar», Probar cajón): también a la auditoría
+{const _o=r306Abrir;r306Abrir=async function(motivo,o){const ok=await _o.apply(this,arguments);
+  try{if(r307On()&&!(o&&o.r307)&&(motivo==='arqueo'||motivo==='prueba')&&imprEsPC()&&r307Dueno()&&(ok||r306Activo()))r307Local({motivo,ok:!!ok});}catch(_){}return ok;};}
+
+/* ---- el dueño: «Abrir caja» con motivo (menú) ---- */
+function r307MenuOk(){return r307On()&&r307Dueno()&&(r307EsCaja()||(R307.lista||[]).some(x=>x&&x.celulares&&x.caja!==deviceId()));}
+{const _cd=currentDrawer;currentDrawer=function(){const L=_cd.apply(this,arguments);try{if(r307MenuOk()&&Array.isArray(L)&&!L.some(x=>x&&x.id==='abrircaja')){
+      const i=L.findIndex(x=>x&&x.id==='cierrecaja');const c=L.slice();c.splice(i>=0?i+1:0,0,{id:'abrircaja'});return c;}}catch(_){}return L;};}
+async function r307Manual(){if(!r307Dueno())return;const n=await appPrompt(r307t('mot'),'','text');if(n==null)return;const nota=(''+n).trim();
+  if(nota.length<2){appAlert(r307t('motf'));return;}
+  const D=r307Debe({tipo:'manual',nota});if(!D.abrir)return;const ok=await r307Abrir('manual',{nota});if(ok&&!r307EsCaja())toast(r307t('env'));}
+
+/* ---- Ajustes → Impresora de recibos ---- */
+function r307Seccion(){if(!r307On())return;const body=document.getElementById('imprBody');if(!body||body.querySelector('#r307'))return;
+  const chk=svg('<path d="M5 12l5 5L20 7"/>');let h='';
+  if(r307Dueno()&&imprEsPC()&&r306Activo()){const on=r307Cel();
+    h=`<div id="r307"><div class="cfg-row" data-r307="cel" style="cursor:pointer"><span class="cfg-cb ${on?'on':''}">${on?chk:''}</span><span>${exEsc(r307t('cel'))}</span></div>
+      <div class="ip-help">${exEsc(r307t('celh'))}</div></div>`;
+    const x=body.querySelector('#r306 .ip-help');if(x)x.insertAdjacentHTML('beforebegin',h);return;}
+  if(r307Dueno()&&!r307EsCaja()){const L=(R307.lista||[]).filter(x=>x&&x.celulares&&x.caja!==deviceId());let d='';try{d=localStorage.getItem(R307_D)||'';}catch(_){}
+    h=`<div id="r307"><div class="cfg-h">${exEsc(R306_TXT[LANG]?R306_TXT[LANG].h:R306_TXT.es.h)}</div>`+(L.length?`<label class="ip-l">${exEsc(r307t('dest'))}</label><select class="ip-in" data-r307="dest">`
+      +L.map(x=>`<option value="${exEsc(x.caja)}"${x.caja===d||(!d&&x===L[0])?' selected':''}>${exEsc(x.nombre||x.caja)}</option>`).join('')+`</select>`:`<div class="ip-help">${exEsc(r307t('none'))}</div>`)+`</div>`;
+    const help=[...body.children].filter(x=>x.classList&&x.classList.contains('ip-help')).pop();if(help)help.insertAdjacentHTML('beforebegin',h);else body.insertAdjacentHTML('beforeend',h);}}
+{const _f=imprFill;imprFill=function(){const r=_f.apply(this,arguments);try{r307Seccion();if(r307Dueno()&&!r307EsCaja())r307Lista().then(()=>{const x=document.getElementById('r307');if(x){x.remove();r307Seccion();}});}catch(e){console.error('mods307 ajustes',e);}return r;};}
+// registrar (o retirar) este PC como caja para los celulares
+async function r307Registrar(){if(!r307Dueno()||!imprEsPC())return;const on=r306Activo()&&r307Cel();
+  try{await r307Rpc('relax_caja_registrar',{caja:deviceId(),nombre:(typeof prnPcName==='function'?prnPcName():'PC').slice(0,60),celulares:on,activa:r306Activo()});R307.listaT=0;}
+  catch(e){console.warn('mods307 registrar',e&&e.message);}}
+
+/* ---- Vendedores: «Puede abrir caja» (solo vitrina; solo el dueño lo cambia) ---- */
+function r307Vend(){if(isSeller())return;document.querySelectorAll('#body [data-act^="vendprn:"]').forEach(row=>{const vid=row.getAttribute('data-act').slice(8),card=row.closest('.empcard');
+    if(!card||card.querySelector('.r307-perm'))return;const v=sellersLive().find(x=>x.id===vid);if(!v||sellerTipo(v)!=='vitrina')return;const on=v.cja===true;
+    row.insertAdjacentHTML('afterend','<div class="cfg-row r307-perm" data-r307="perm:'+exEsc(vid)+'" title="'+exEsc(r307t('permh'))+'"><span class="cfg-cb '+(on?'on':'')+'">'+(on?svg('<path d="M5 12l5 5L20 7"/>'):'')+'</span><span>'+exEsc(r307t('perm'))+'</span></div>');});}
+function r307PermToggle(vid){if(isSeller())return;const v=sellersLive().find(x=>x.id===vid);if(!v||sellerTipo(v)!=='vitrina')return;if(v.cja===true)delete v.cja;else v.cja=true;persist();render();}
+{const _r=render;render=function(){const x=_r.apply(this,arguments);try{if(r307On()&&state.screen==='vendedores')r307Vend();}catch(e){console.error('mods307 vendedores',e);}return x;};}
+
+/* ---- Cierre de caja, paso 4: las aperturas de la caja ---- */
+function r307Fila(x){const h=(()=>{try{const d=new Date(x.creado);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}catch(_){return '';}})();
+  const tipo=x.motivo==='manual'?r307t('man'):(x.remota?r307t('rem'):r307t('auto'));
+  return `<div class="cj-hrow"><span><b>${exEsc(r307t('mot_'+x.motivo))}${x.folio?' #'+exEsc(''+x.folio):''}</b><small>${exEsc(h)} · ${exEsc(tipo)} · ${exEsc(x.quien||(x.rol==='owner'?r307t('dueno'):''))}${x.nota?' · '+exEsc(x.nota):''} · ${exEsc(r307t('st_'+x.estado))}</small></span><b class="num">${x.efectivo!=null&&+x.efectivo>0?money(+x.efectivo):''}</b></div>`;}
+async function r307Aperturas(){const B=document.getElementById('cjBody');if(!B||!CJ||CJ.view!=='wiz'||CJ.step!==4||!cjAdmin()||B.querySelector('#r307ap'))return;
+  B.insertAdjacentHTML('beforeend',`<div id="r307ap" class="cj-sub"><b>${exEsc(r307t('ap'))}</b> · <span data-r307n>…</span> <button type="button" data-r307="apv" style="display:none;background:none;border:0;padding:2px 6px;color:inherit;text-decoration:underline;font:inherit;cursor:pointer">${exEsc(r307t('apv'))}</button><div data-r307l hidden></div></div>`);
+  const o=(()=>{const L=cjAll().filter(x=>x.t==='open');return L.length?L[L.length-1].ms:null;})();
+  const desde=new Date(o||new Date(new Date().toDateString()).getTime()).toISOString();
+  let L=[];const C=R307.apC;   // el paso 4 se vuelve a pintar al escribir el conteo: la lista se guarda 30 s
+  if(C&&C.desde===desde&&Date.now()-C.t<30000)L=C.L;
+  else{try{L=await r307Rpc('relax_caja_aperturas_ver',{desde});R307.apC={desde,t:Date.now(),L};}catch(e){const n=document.querySelector('#r307ap [data-r307n]');if(n)n.textContent='—';return;}}
+  const box=document.getElementById('r307ap');if(!box)return;L=Array.isArray(L)?L:[];const ab=L.filter(x=>x.estado==='ejecutado');
+  box.querySelector('[data-r307n]').textContent=ab.length?(()=>{const na=ab.filter(x=>x.motivo!=='manual').length,nm=ab.length-na;return ab.length+' ('+na+' '+r307t(na===1?'auto':'autos')+', '+nm+' '+r307t(nm===1?'man':'mans')+')';})():r307t('apn');
+  const lst=box.querySelector('[data-r307l]');lst.innerHTML=L.map(r307Fila).join('');if(L.length)box.querySelector('[data-r307="apv"]').style.display='';}
+{const _cr=cjRender;cjRender=function(){const r=_cr.apply(this,arguments);try{if(r307On())r307Aperturas();}catch(e){console.error('mods307 cierre',e);}return r;};}
+
+/* ---- clics ---- */
+document.addEventListener('click',e=>{try{if(!r307On())return;const di=e.target&&e.target.closest&&e.target.closest('[data-di="abrircaja"]');
+    if(di){e.preventDefault();e.stopPropagation();drawer(false);r307Manual();return;}
+    const b=e.target&&e.target.closest&&e.target.closest('[data-r307]');if(!b)return;const a=b.getAttribute('data-r307')||'';
+    if(a==='dest')return;
+    e.preventDefault();e.stopPropagation();
+    if(a==='cel'){try{if(r307Cel())localStorage.removeItem(R307_C);else localStorage.setItem(R307_C,'1');}catch(_){}r307Registrar();const x=document.getElementById('r307');if(x)x.remove();r307Seccion();return;}
+    if(a.indexOf('perm:')===0){r307PermToggle(a.slice(5));return;}
+    if(a==='apv'){const l=document.querySelector('#r307ap [data-r307l]');if(l){l.hidden=!l.hidden;b.textContent=r307t(l.hidden?'apv':'apc');}return;}
+  }catch(err){try{console.error('mods307 clic',err);}catch(_){}}},true);
+document.addEventListener('change',e=>{try{const s=e.target&&e.target.closest&&e.target.closest('[data-r307="dest"]');if(s){localStorage.setItem(R307_D,s.value);}}catch(_){}},true);
+// el interruptor de mods306 (Cajón monedero) también registra o retira este PC como caja
+document.addEventListener('click',e=>{try{if(!r307On())return;const b=e.target&&e.target.closest&&e.target.closest('[data-r306="t"]');if(b)setTimeout(()=>{r307Registrar();const x=document.getElementById('r307');if(x)x.remove();r307Seccion();},50);}catch(_){}},true);
+// al conectarse la tienda: la lista de cajas (para el menú del dueño) y, en el PC de la caja, mantener el registro al día
+function r307Arranque(){try{if(!r307On()||!state.profile||!r307Puede('venta'))return;r307Lista(true).then(()=>{try{if(r307MenuOk()&&typeof renderDrawer==='function')renderDrawer();}catch(_){}});
+  if(r307Dueno()&&imprEsPC()&&r306Activo()&&r307Cel())r307Registrar();}catch(_){}}
 </script>

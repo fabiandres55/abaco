@@ -17316,7 +17316,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261207053349';
+const APP_VERSION='20261207150545';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -26405,4 +26405,63 @@ document.addEventListener('click',e=>{try{if(!r307On())return;const b=e.target&&
 // al conectarse la tienda: la lista de cajas (para el menú del dueño) y, en el PC de la caja, mantener el registro al día
 function r307Arranque(){try{if(!r307On()||!state.profile||!r307Puede('venta'))return;r307Lista(true).then(()=>{try{if(r307MenuOk()&&typeof renderDrawer==='function')renderDrawer();}catch(_){}});
   if(r307Dueno()&&imprEsPC()&&r306Activo()&&r307Cel())r307Registrar();}catch(_){}}
+/* ===== mods308 (2026-12-07) — MENOS CARGA EN LA BASE (optimización, Fase 2) =====
+   Plan aprobado por Fabio el 7-dic (Fase 1 «Aprobado» y opción B «Si»). Va encima de mods307. No cambia datos ni lo que ve el cliente.
+   1) Impresión compartida del PC (prnPcTick, cada 5 s): antes, cada 5 s, select doc_key,data … doc_key LIKE 'prn:job:%' (recorre TODAS
+      las filas de la tienda, porque con ICU y el patrón como parámetro no usa el índice). Ahora:
+      · cada 60 s (y al cambiar de tienda o si algo falla) la MISMA búsqueda completa, para conocer los celulares que mandan trabajos;
+      · entre una y otra, cada 5 s como antes, solo doc_key,updated_at de esos documentos conocidos por la llave (índice primario),
+        y el contenido solo de los que cambiaron. Sin celulares conocidos no se pregunta nada hasta la búsqueda completa.
+      · Cuando llega el aviso de impresión (prnWake: un celular acaba de subir un trabajo) la siguiente vuelta hace la búsqueda COMPLETA,
+        igual que antes: un ticket nunca espera más que hoy, aunque venga de un celular nuevo.
+      · Los trabajos siguen llegando al instante por el aviso en vivo (mods204); esto es el respaldo.
+   2) Revisión liviana (sbLiveSync, cada 20 s): con la ventana OCULTA, como máximo cada 120 s. Al volver a la ventana revisa enseguida
+      (eso ya lo hacía la app). Los cambios siguen llegando al instante por el aviso en vivo.
+   Volver atrás: localStorage abanico.f308=0 (queda mods307 tal cual). */
+function r308On(){try{return localStorage.getItem('abanico.f308')!=='0';}catch(_){return true;}}
+const R308_FULL=60000,R308_OCULTO=120000;
+const R308={id:null,full:0,ts:{},data:{}};   /* documentos prn:job: conocidos de la tienda: hora y contenido */
+async function r308Full(c){
+  const r=await c.sb.from('store_docs').select('doc_key,data,updated_at').eq('store_id',c.id).like('doc_key',PRN_JOB+'%');
+  if(!r||r.error||!Array.isArray(r.data))return null;
+  R308.id=c.id;R308.full=Date.now();R308.ts={};R308.data={};
+  r.data.forEach(x=>{if(x&&x.doc_key){R308.ts[x.doc_key]=x.updated_at;R308.data[x.doc_key]=x.data;}});
+  return r.data.map(x=>({doc_key:x.doc_key,data:x.data}));}
+async function r308Filas(c){
+  if(R308.id!==c.id||Date.now()-R308.full>=R308_FULL)return (await r308Full(c))||[];
+  const ks=Object.keys(R308.ts);if(!ks.length)return [];
+  const r=await c.sb.from('store_docs').select('doc_key,updated_at').eq('store_id',c.id).in('doc_key',ks);
+  if(!r||r.error||!Array.isArray(r.data))return (await r308Full(c))||[];
+  const vistos=new Set(),cambia=[];
+  r.data.forEach(x=>{if(!x||!x.doc_key)return;vistos.add(x.doc_key);if(R308.ts[x.doc_key]!==x.updated_at)cambia.push(x.doc_key);});
+  ks.forEach(k=>{if(!vistos.has(k)){delete R308.ts[k];delete R308.data[k];}});
+  if(cambia.length){const d=await c.sb.from('store_docs').select('doc_key,data,updated_at').eq('store_id',c.id).in('doc_key',cambia);
+    if(!d||d.error||!Array.isArray(d.data))return (await r308Full(c))||[];
+    d.data.forEach(x=>{if(x&&x.doc_key){R308.ts[x.doc_key]=x.updated_at;R308.data[x.doc_key]=x.data;}});}
+  return Object.keys(R308.data).map(k=>({doc_key:k,data:R308.data[k]}));}
+/*r308-ini*/prnPcTick=async function(force){if(PRN_BUSY){PRN_AGAIN=true;return;}if(!prnShareOn())return;PRN_BUSY=true;PRN_AGAIN=false;
+  try{const c=await prnSb();if(!c)return;const E=await imprEstadoReciente();if(!E||!E.ok)return;
+    const q=PRN_JOBQ.splice(0);   /* mods204: pedidos que llegaron dentro del aviso: primero se imprimen; la consulta a la nube va en la siguiente vuelta */
+    if(!q.length&&(force||Date.now()-PRN_HB>55000||prnSig(E)!==PRN_SIG))await prnPublish(c,E);
+    if(q.length)PRN_AGAIN=true;
+    const ran=await prnLock(async()=>{
+    let rows=[];if(!q.length)try{if(r308On())rows=await r308Filas(c);else{const r=await c.sb.from('store_docs').select('doc_key,data').eq('store_id',c.id).like('doc_key',PRN_JOB+'%');if(r&&!r.error&&Array.isArray(r.data))rows=r.data;}}catch(_){}   /* mods308 */
+    const me=deviceId(),todo=q.filter(j=>j&&j.pc===me&&j.id);rows.forEach(x=>{const d=x&&x.data;(d&&Array.isArray(d.jobs)?d.jobs:[]).forEach(j=>{if(j&&j.pc===me&&j.id&&prnAge(j)<15*60000)todo.push(j);});});
+    todo.sort((a,b)=>(a.at||'')<(b.at||'')?-1:1);
+    /* mods208: tubería — se arma el ticket N+1 mientras la impresora recibe el N (el envío sigue el orden); cada respuesta sale por aviso
+       al terminar su envío; el estado (acks) se guarda en la nube UNA vez al final (antes, después de cada ticket) */
+    let prev=null,hechos=0;
+    const fin=async(j,p)=>{const r=await p;const ak={st:r.st,msg:r.msg||'',at:new Date().toISOString()};prnAckSet(j.id,ak);prnWakeSend({ack:{id:j.id,...ak}});hechos++;};
+    const take=()=>{PRN_JOBQ.splice(0).forEach(j=>{if(j&&j.pc===me&&j.id&&!todo.some(x=>x.id===j.id))todo.push(j);});};   // los que llegan mientras se imprime entran a la misma tanda
+    for(let k=0;;){if(k>=todo.length){take();if(k>=todo.length)break;}const j=todo[k++];if(prnAcks()[j.id])continue;   // ya atendido (por esta u otra pestaña)
+      prnAckSet(j.id,{st:'busy',at:new Date().toISOString()});const b=await prnDo(j,E);
+      if(prev)await prev;
+      prev=fin(j,b&&b.st==='built'?b.send():Promise.resolve(b||{st:'err',msg:'?'}));}
+    if(prev)await prev;
+    if(hechos){await prnPublish(c,E);prnWakeSend();}
+    return true;});
+    if(ran!==true&&q.length){q.forEach(j=>{if(!PRN_JOBQ.some(x=>x.id===j.id))PRN_JOBQ.push(j);});}   /* mods208: otra pestaña tenía el turno: no se pierden (el reloj de 5 s reintenta) */
+  }finally{PRN_BUSY=false;if(PRN_AGAIN){PRN_AGAIN=false;Promise.resolve().then(()=>prnPcTick(false));}}};/*r308-fin*/
+{const _w=prnWake;prnWake=function(){R308.full=0;return _w.apply(this,arguments);};}   /* aviso de un celular: la próxima consulta es la completa */
+{const _l=sbLiveSync;let t=0;sbLiveSync=async function(){if(r308On()&&document.hidden&&Date.now()-t<R308_OCULTO)return;t=Date.now();return _l.apply(this,arguments);};}
 </script>

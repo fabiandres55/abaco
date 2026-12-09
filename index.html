@@ -17321,7 +17321,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261209153256';
+const APP_VERSION='20261209164032';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -19175,10 +19175,10 @@ function wtMissNoProbe(id,key,w,c,prevTs,ts){
    El porcentaje de cada fila viaja en el borrador de la compra (state.pcGain / pcGainTxt / pcSubTxt, claves de PC_DEF).
    Apagarlo en un equipo: localStorage 'abanico.pg'='0' (la tarjeta y la franja de arriba quedan exactamente como antes). */
 (function(){try{
-  Object.assign(I18N.es,{pg_chip:'Ajustes de porcentaje de ganancia',pg_title:'Porcentaje de ganancia',pg_field:'% de ganancia',
+  Object.assign(I18N.es,{pg_chip:'Ajustes de porcentaje de ganancia',pg_field:'% de ganancia',
     pg_ask:'Ajustes de porcentaje de ganancia\n\nPorcentaje mínimo de ganancia que aceptas (%). Ejemplo: 30\n\nDéjalo vacío para no usar un mínimo.',
     pg_bad:'Escribe solo un número de 0 en adelante. Ejemplo: 30',pg_saved:'Mínimo de ganancia: {n} %',pg_cleared:'Sin mínimo de ganancia'});
-  Object.assign(I18N.en,{pg_chip:'Profit percentage settings',pg_title:'Profit percentage',pg_field:'Profit %',
+  Object.assign(I18N.en,{pg_chip:'Profit percentage settings',pg_field:'Profit %',
     pg_ask:'Profit percentage settings\n\nMinimum profit percentage you accept (%). Example: 30\n\nLeave it empty to use no minimum.',
     pg_bad:'Enter only a number from 0 up. Example: 30',pg_saved:'Minimum profit: {n} %',pg_cleared:'No minimum profit'});
 }catch(_){}})();

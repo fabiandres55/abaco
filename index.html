@@ -17322,7 +17322,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261210143128';
+const APP_VERSION='20261210145422';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -26523,4 +26523,67 @@ async function r308Filas(c){
   }finally{PRN_BUSY=false;if(PRN_AGAIN){PRN_AGAIN=false;Promise.resolve().then(()=>prnPcTick(false));}}};/*r308-fin*/
 {const _w=prnWake;prnWake=function(){R308.full=0;return _w.apply(this,arguments);};}   /* aviso de un celular: la próxima consulta es la completa */
 {const _l=sbLiveSync;let t=0;sbLiveSync=async function(){if(r308On()&&document.hidden&&Date.now()-t<R308_OCULTO)return;t=Date.now();return _l.apply(this,arguments);};}
+/* ==== mods313 (2026-12-09): UN ABONO SUBE SOLO ESA VENTA (= mods305 «B», rehecho encima de mods312) ====
+   Plan aprobado por Fabio el 6-dic («1»); Fabio 9-dic noche: «optimiza lo que sea necesario… que el servidor trabaje muy liviano».
+   Antes de subir las ventas: si solo cambiaron pocas ventas que ya están en la nube (hasta 20) y ninguna cambió líneas, servicios ni
+   total (abonos, estado, nota, etiqueta, forma de pago, nombre del cliente…), se mandan SOLO esas ventas a public.relax_sales_patch en
+   vez del documento entero (tienda grande: 3 MB; hoy esas subidas tardan hasta ~10 s). En cualquier otro caso —o si algo no sale—
+   sigue el camino de siempre, sin cambios. La nube aplica las mismas guardias de siempre.
+   (La parte «E» de mods305 —tienda lenta en Relax Admin— NO va aquí.)
+   Envuelve sbSyncWriteOne (solo 'sales'). Interruptor: localStorage abanico.f305=0 (deja todo como antes). */
+function r305On(){try{return localStorage.getItem('abanico.f305')!=='0';}catch(_){return true;}}
+const R305={n:{patch:0,pull:0,conflict:0,fail:0,skip:0},off:{},last:null};   /* conteos para las pruebas; off: tienda sin la función (10 min) */
+const R305_MAX=20,R305_BYTES=350000,R305_OFF_MS=600000;
+const r305J=v=>v===undefined?'':canonJ(v);
+/* ¿qué ventas cambiaron respecto a la versión de la nube que este equipo conoce? null = no aplica (sube como siempre) */
+function r305Plan(id){
+  const b=baseOf(id,'sales'),bts=BASE_TS[id+'|sales'];
+  if(!b||!b.arr||!b.map||!bts||wtokGet(id,'sales')||restoreOw(id).has('sales'))return null;
+  const loc=sbDocData('sales');if(!Array.isArray(loc)||loc.length!==b.map.size)return null;   /* venta nueva o quitada: es del libro / camino de siempre */
+  if(b.json===JSON.stringify(loc))return null;   /* nada que subir: lo decide el camino de siempre */
+  const seen=new Set(),ch=[];
+  for(const x of loc){const k=recKey('sales',x);if(k==null||seen.has(k))return null;seen.add(k);
+    const bj=b.map.get(k);if(bj===undefined)return null;
+    const xj=JSON.stringify(x);if(xj===bj)continue;
+    const bo=JSON.parse(bj);
+    if(!x||typeof x!=='object'||Array.isArray(x)||''+x.id!==k||''+bo.id!==k)return null;
+    if(r305J(x.items)!==r305J(bo.items)||r305J(x.svcs)!==r305J(bo.svcs)||r305J(x.total)!==r305J(bo.total))return null;   /* líneas o total: solo el libro */
+    ch.push({id:k,base:bo,sale:JSON.parse(xj)});
+    if(ch.length>R305_MAX)return null;}
+  if(!ch.length)return null;   /* mismas ventas en otro orden: el camino de siempre */
+  if(JSON.stringify(ch).length>R305_BYTES)return null;
+  return {ch,bts,bjson:b.json,bmap:b.map};}
+async function r305Try(sb,id){
+  const o=R305.off[id];if(o&&Date.now()-o<R305_OFF_MS)return null;
+  if(sbProvHold(id,'sales'))return null;   /* llegó un cambio de otro equipo sin confirmar: el camino de siempre ya sabe esperarlo */
+  await loadBases(id);await salesReady(id);
+  if(BK_RESTORING===id||id!==currentDataId())return null;
+  const P=r305Plan(id);if(!P)return null;
+  const ts=sbNewTs(),op=lgOp(),t0=Date.now();
+  let r=await lgCall('relax_sales_patch',{p_store:id,p_op:op,p_ts:ts,p_changes:P.ch});
+  if(r.net&&r.sent){const s2=await lgCall('relax_op_status',{p_store:id,p_op:op});if(s2.data&&s2.data.found&&s2.data.kind==='sales_patch')r={data:s2.data.result};}   /* respuesta perdida: ¿llegó? */
+  const d=r&&r.data;
+  if(!d||d.ok!==true){
+    if(d&&d.ok===false){R305.n.conflict++;R305.last={k:'conflict',code:d.code,at:Date.now()};}
+    else{R305.n.fail++;const m=''+((r&&r.error&&(r.error.message||r.error.code))||'');R305.last={k:'fail',m:m.slice(0,160),at:Date.now()};
+      if(/relax_ledger_off|relax_consent|relax_forbidden|PGRST202|Could not find the function|does not exist/i.test(m))R305.off[id]=Date.now();}
+    return null;}   /* conflicto, error, sin señal o sin respuesta: sube como siempre (la condición de la hora protege si sí llegó) */
+  /* la nube ya tiene esas ventas: la base de este equipo pasa a ser la de antes con esas ventas reemplazadas (igual que en la nube) */
+  const M=new Map(P.ch.map(c=>[c.id,c.sale])),oldArr=JSON.parse(P.bjson),nb=JSON.parse(P.bjson);
+  for(let i=0;i<nb.length;i++){const k=recKey('sales',nb[i]);if(k!=null&&M.has(k))nb[i]=JSON.parse(JSON.stringify(M.get(k)));}
+  setBase(id,'sales',nb);   /* (sin hora: solo se le pone cuando se sabe con certeza) */
+  WRITE_SEQ.sales=(WRITE_SEQ.sales||0)+1;
+  if(tsSame(d.prev,P.bts)&&d.same===true&&tsSame(d.ts,ts)){
+    BASE_TS[id+'|sales']=ts;LIVE_TS.sales=ts;
+    try{const D=sbMkDelta('sales',oldArr,nb,P.bts,ts,P.bmap);if(D)SB_DELTA[id+'|sales']=D;else delete SB_DELTA[id+'|sales'];}catch(_){delete SB_DELTA[id+'|sales'];}   /* los otros equipos reciben solo el cambio */
+    sbIntentClear(id,'sales',t0);R305.n.patch++;R305.last={k:'patch',n:P.ch.length,at:Date.now()};
+    return {ok:true};}
+  /* otro equipo escribió entre medio o una guardia corrigió algo: se baja la nube (sin subir el documento) */
+  delete SB_DELTA[id+'|sales'];R305.n.pull++;R305.last={k:'pull',n:P.ch.length,at:Date.now()};
+  setTimeout(()=>{try{if(currentDataId()===id)sbPullAndApply(id,['sales']);}catch(_){}},60);
+  return {ok:true};}
+{const _f=sbSyncWriteOne;sbSyncWriteOne=async function(sb,id,key){
+  if(key==='sales'&&r305On()){let r=null;try{r=await r305Try(sb,id);}catch(e){r=null;try{console.error('mods305 venta sola',e);}catch(_){}}if(r)return r;}
+  return _f.apply(this,arguments);};}
+
 </script>

@@ -15187,6 +15187,7 @@ async function sbLiveSync(){
     const changed=[],tsOf={};
     r.data.forEach(row=>{if(row.doc_key==='wipe')return;const k=row.doc_key;if(!tsSame(LIVE_TS[k],row.updated_at)&&LIVE_PEND[k]!==row.updated_at&&!sbProvHold(id,k)){changed.push(k);tsOf[k]=row.updated_at;}});   // la primera revisión también aplica (antes solo anotaba)
     /* se marca como visto solo al bajarlo y aplicarlo (sbApplyRemote): si la bajada falla, se reintenta en la próxima revisión */
+    if(changed.length&&typeof lg312Wait==='function')lg312Wait(id,changed);   /* mods312b: no adelantarse al aviso */
     if(changed.length){LIVE_BUSY=false;changed.forEach(k=>LIVE_PEND[k]=tsOf[k]);try{await sbPullAndApply(id,changed);}finally{changed.forEach(k=>{if(LIVE_PEND[k]===tsOf[k])delete LIVE_PEND[k];});}return;}
   }catch(e){SYNC_APPLYING=false;}
   LIVE_BUSY=false;
@@ -17321,7 +17322,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261209164032';
+const APP_VERSION='20261210143128';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -17880,7 +17881,9 @@ function lgFast(id,res){
     /* de aquí en adelante nada falla a medias: base y local reciben lo mismo, en el mismo instante (como al aplicar lo bajado) */
     ch.forEach(([p,b,n])=>{b.stock=n;p.stock=n;});
     sa.unshift(JSON.parse(JSON.stringify(res.sale)));   /* el servidor la pone de primera */
+    const f312=lg312Pre(id,res);   /* mods312: ¿la base es la versión de justo antes de esta venta? (antes de setBase, que borra la hora) */
     setBase(id,'products',pa);setBase(id,'sales',sa);
+    if(f312)lg312Post(id,res,bp,bs,pa,sa);   /* mods312: la versión nueva queda con su hora real: no hay que bajarla */
     setStateDoc('sales',[res.sale].concat(state.sales),id);
     for(const k of ['products','sales'])WRITE_SEQ[k]=(WRITE_SEQ[k]||0)+1;   /* una bajada que venía en camino leyó lo de ANTES de esta venta: se descarta y se vuelve a leer (igual que tras una subida propia) */
     persistLocal();
@@ -17892,9 +17895,60 @@ function lgFast(id,res){
    se espera a que pase 1,5 s sin ventas y corre UNA; si llega otra venta mientras baja, al terminar corre una más. */
 var LG_BG_T=null,LG_BG_RUN=false,LG_BG_AGAIN=false,LG_BG_N=0;
 function lgApplyBg(id){
+  if(lg312Send(id))return;   /* mods312: aviso con el cambio adentro; nada que bajar */
   try{if(SB_CHAN&&SB_CHAN_ID===id)SB_CHAN.send({type:'broadcast',event:'changed',payload:{keys:['products','sales']}});}catch(_){}
   lgBgSoon(id);
 }
+/* mods312 (9-dic-2026): «una venta no hace bajar todo» (ver cambios/mods312.js). LG312_N = ventas sin bajar; LG312_WHY = por qué la última no. */
+var LG312={},LG312_N=0,LG312_WHY='';
+function lg312On(){try{return localStorage.getItem('abanico.f312')!=='0';}catch(_){return true;}}
+function lg312Pre(id,res){
+  const no=w=>{LG312_WHY=w;return false;};
+  try{
+    delete LG312[id];
+    if(!lg312On())return no('apagado');
+    const pv=res&&res.prev,nd=res&&res.need;
+    if(!pv||typeof pv!=='object'||!pv.products||!pv.sales||!res.at)return no('sin prev');   /* servidor sin mods312, o la tienda no tenía ventas */
+    if(!nd||typeof nd!=='object'||Array.isArray(nd))return no('sin need');
+    for(const k of Object.keys(nd))if(!(k in res.stocks))return no('need fuera de stocks');   /* un producto descontado sin saldo nuevo: la base quedaría distinta */
+    if(!tsSame(BASE_TS[id+'|products'],pv.products))return no('base de productos no es la anterior');
+    if(!tsSame(BASE_TS[id+'|sales'],pv.sales))return no('base de ventas no es la anterior');
+    return true;
+  }catch(e){return no('error '+(e&&e.message||e));}
+}
+function lg312Post(id,res,bp,bs,pa,sa){
+  const at=res.at,pv=res.prev;
+  for(const k of ['products','sales']){const kk=id+'|'+k;BASE_TS[kk]=at;LIVE_TS[k]=at;delete SB_DIN[kk];}   /* la base ES la versión de la nube con hora at */
+  let dp=null,ds=null;
+  try{dp=sbMkDelta('products',[],pa,pv.products,at,bp.map);}catch(_){dp=null;}   /* sobre el mapa de la base anterior (en texto) */
+  try{ds=sbMkDelta('sales',[],sa,pv.sales,at,bs.map);}catch(_){ds=null;}
+  if(dp)delete dp.at;if(ds)delete ds.at;
+  LG312[id]={at:Date.now(),d:{products:dp,sales:ds}};LG312_N++;LG312_WHY='';
+}
+function lg312Send(id){
+  const x=LG312[id];delete LG312[id];
+  if(!x||Date.now()-x.at>10000)return false;
+  for(const k of ['products','sales']){
+    try{if(SB_CHAN&&SB_CHAN_ID===id){const pl={keys:[k]};if(x.d[k])pl.d=x.d[k];SB_CHAN.send({type:'broadcast',event:'changed',payload:pl});}}catch(_){}
+  }   /* uno por documento: el que no traiga el cambio (muy grande, base distinta) lo baja como siempre */
+  return true;
+}
+/* mods312b (10-dic-2026): la revisión de cada 20 s (sbLiveSync) NO se adelanta al aviso.
+   Caso (prueba312, tienda grande, celular en 3G): el servidor guarda la venta y el aviso del celular llega ~0,4 s después; si la revisión cae
+   en ese hueco, este equipo bajaba productos y ventas ENTEROS (≈3,4 MB) en vez de rearmarlos con el aviso. Ahora, si la revisión ve productos o
+   ventas nuevos y el aviso aún no llegó, espera 2,5 s y revisa otra vez: si el aviso ya llegó no baja nada; si no, baja como siempre
+   (una sola espera por documento cada 10 s: nunca se queda sin bajar). Interruptor: localStorage abanico.f312w=0 (queda como antes). */
+var LG312W={},LG312W_N=0;
+function lg312Wait(id,changed){try{
+  if(!lg312On()||localStorage.getItem('abanico.f312w')==='0')return;
+  const now=Date.now();let any=false;
+  for(const k of ['products','sales']){
+    const i=changed.indexOf(k);if(i<0)continue;
+    const kk=id+'|'+k;if(SB_DIN[kk])continue;   /* el aviso ya está aquí: se usa */
+    if(LG312W[kk]&&now-LG312W[kk]<10000)continue;   /* ya se esperó: baja como siempre */
+    LG312W[kk]=now;changed.splice(i,1);any=true;}
+  if(any){LG312W_N++;setTimeout(()=>{try{if(currentDataId()===id)sbLiveSync();}catch(_){}},2500);}
+}catch(_){}}
 function lgBgSoon(id){try{clearTimeout(LG_BG_T);}catch(_){}LG_BG_T=setTimeout(()=>{LG_BG_T=null;lgBgRun(id);},1500);}
 async function lgBgRun(id){
   if(LG_BG_RUN){LG_BG_AGAIN=true;return;}

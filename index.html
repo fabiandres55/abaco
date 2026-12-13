@@ -17322,7 +17322,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261210145422';
+const APP_VERSION='20261212221455';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -25554,16 +25554,16 @@ async function admTiendas(){admBar('Tiendas',false);admBody('<div class="adm-loa
   const al=[];L.forEach(x=>{if(x.estado==='revisar')al.push(`<div class="adm-al bad" data-adm="tienda:${admE(x.id)}"><i></i><div><b>${admE(x.nombre)}</b>: datos de ventas muy grandes (${admMB(x.ventas_bytes)}): riesgo de lentitud.</div></div>`);
     else if(x.estado==='quieta')al.push(`<div class="adm-al warn" data-adm="tienda:${admE(x.id)}"><i></i><div><b>${admE(x.nombre)}</b>: ${x.ultima_venta?'sin ventas desde '+admE(admVenta(x.ultima_venta)):'todavía sin ventas'}.</div></div>`);});
   if(ADM.rol==='principal'&&R.pendientes)al.unshift(`<div class="adm-al warn" data-adm="go:solicitudes"><i></i><div><b>${R.pendientes} solicitud${R.pendientes>1?'es':''}</b> de cliente nuevo por decidir.</div></div>`);
-  const pill={revisar:'<span class="adm-pill bad adm-sp">Revisar</span>',quieta:'<span class="adm-pill warn adm-sp">Quieta</span>',bien:'<span class="adm-pill ok adm-sp">Bien</span>'};
+  const pill={revisar:'<span class="adm-pill warn adm-sp">Pesada</span>',quieta:'<span class="adm-pill warn adm-sp">Quieta</span>',bien:'<span class="adm-pill ok adm-sp">Bien</span>'};
   const ini=n=>admE((''+(n||'?')).split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase());
   admBody(`<div class="adm-kpis"><div class="adm-kpi"><div class="n">${L.length}</div><div class="l">tiendas</div></div><div class="adm-kpi"><div class="n">${+R.cuentas||0}</div><div class="l">cuentas</div></div><div class="adm-kpi"><div class="n">${hoy}</div><div class="l">ventas hoy</div></div></div>
-    ${al.length?'<div class="adm-h">Alertas</div>'+al.join(''):''}
+    ${''/* mods316: sin el bloque «Alertas»: repetía lo que ya dice cada tienda en la lista */}
     <div class="adm-h">Tiendas</div><div class="adm-card">${L.length?L.map(x=>`<div class="adm-st" data-adm="tienda:${admE(x.id)}"><div class="adm-ic">${ini(x.nombre)}</div><div style="min-width:0"><div class="adm-b">${admE(x.nombre)}</div>
       <div class="adm-m">${admE(x.id)} · ${x.duenos} dueño${x.duenos===1?'':'s'}${x.vendedores?', '+x.vendedores+' vendedor'+(x.vendedores===1?'':'es'):''} · última venta ${admE(admVenta(x.ultima_venta))}</div></div>${pill[x.estado]||''}</div>`).join(''):'<div class="adm-empty">Todavía no hay tiendas.</div>'}</div>`);}
 async function admTienda(id){admBar('Tienda',true);admBody('<div class="adm-load">Cargando…</div>');
   const r=await admRpc('relax_admin_tienda',{p_store:id});if(ADM.view!=='tienda'||ADM.store!==id)return;if(r.error)return admFail(r);
   const T=r.data,P=ADM.rol==='principal';ADM.cache.tienda=T;admBar(T.nombre||id,true);document.getElementById('admT2').textContent=T.id;
-  const rg={alto:'<b style="color:var(--red)">Alto</b>',medio:'<b style="color:var(--amber)">Medio</b>',bajo:'<b style="color:var(--green)">Bajo</b>'};
+  const rg={alto:'<b style="color:var(--amber)">Alto</b>',medio:'<b style="color:var(--amber)">Medio</b>',bajo:'<b style="color:var(--green)">Bajo</b>'};
   const cu=(T.cuentas||[]).map(c=>`<div class="adm-row" style="flex-wrap:wrap"><div style="min-width:0;flex:1"><div class="adm-b">${admE(c.usuario)} <span class="adm-pill gray">dueño</span>${c.temporal?' <span class="adm-pill warn">contraseña temporal sin cambiar</span>':''}</div>
     <div class="adm-m">Último ingreso: ${admE(admFecha(c.ultimo_ingreso))} · creada ${admE(admFecha(c.creada))}</div></div></div>
     ${P?`<div class="adm-btns"><button type="button" class="btn ghost" data-adm="reset:${admE(c.user_id)}" data-u="${admE(c.usuario)}">Restablecer contraseña</button></div>`:''}`).join('<div style="height:10px"></div>');
@@ -26586,4 +26586,82 @@ async function r305Try(sb,id){
   if(key==='sales'&&r305On()){let r=null;try{r=await r305Try(sb,id);}catch(e){r=null;try{console.error('mods305 venta sola',e);}catch(_){}}if(r)return r;}
   return _f.apply(this,arguments);};}
 
+
+/* ===== mods316 (2026-12-12): RELAX ADMIN — EL SERVIDOR EN ESTE MOMENTO =====
+   Pedido de Fabio (12-dic): el rojo salía por el tamaño de las ventas de una tienda (no por el servidor). Ahora:
+   · Tarjeta «Servidor» arriba en Tiendas: verde «Todo en parámetros» (o «Vendiendo, todo en parámetros» si hubo ventas en los últimos 30 min),
+     ámbar si algo se acerca al límite, ROJO solo si algo está fuera de límites EN ESTE MOMENTO (RAM, disco, conexiones, carga de CPU, o Supabase
+     dice que un servicio no está sano). Si no se puede medir: gris, nunca rojo. Lo mide la función relax-admin (acción 'peticiones' con
+     p.que='servidor': la misma que la base ya permite a principal y socios) con la Metrics API de Supabase; se guarda 60 s allá y 30 s aquí.
+   · Sin el bloque «Alertas» en Tiendas (repetía lo que ya dice cada tienda en la lista) y lo de tamaño de las ventas pasa de rojo a ámbar (etiqueta «Pesada»,
+     «Riesgo de lentitud: Alto» en ámbar): eso lo cambia mods316.js en el código de admTiendas/admTienda (3 textos exactos). Nada cambia en la base. */
+let ADM316={at:0,data:null,busy:null,timer:0};
+const ADM316_MIN=30;   /* «Vendiendo» si una tienda vendió en los últimos 30 minutos */
+(function a316Css(){const st=document.createElement('style');st.id='adm316css';st.textContent=`
+.a316-t{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:800}
+.a316-t i{width:11px;height:11px;border-radius:50%;flex:none;background:var(--muted)}
+.a316-t i.verde{background:var(--green);box-shadow:0 0 0 4px rgba(46,125,79,.16)}
+.a316-t i.ambar{background:var(--amber);box-shadow:0 0 0 4px rgba(176,116,20,.16)}
+.a316-t i.rojo{background:var(--red);box-shadow:0 0 0 4px rgba(200,69,47,.16)}
+.a316-t b.verde{color:var(--green)}.a316-t b.ambar{color:var(--amber)}.a316-t b.rojo{color:var(--red)}.a316-t b.sin{color:var(--muted)}
+.a316-d{font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.45}
+`;document.head.appendChild(st);})();
+async function a316Pedir(forzar){
+  if(!forzar&&ADM316.data&&Date.now()-ADM316.at<30e3)return {data:ADM316.data};
+  if(ADM316.busy)return ADM316.busy;
+  ADM316.busy=(async()=>{try{const r=await admFn('peticiones',{que:'servidor'});
+      if(r&&r.ok===true&&r.servidor===true&&typeof r.estado==='string'){ADM316.data=r;ADM316.at=Date.now();return {data:r};}
+      return {error:(r&&r.error)||{code:'error_servidor'}};}
+    catch(e){return {error:{code:'sin_conexion'}};}finally{ADM316.busy=null;}})();
+  return ADM316.busy;}
+function a316Vendiendo(){   /* tiendas con una venta en los últimos 30 min (la hora de la venta es la de Colombia) */
+  const R=ADM.cache&&ADM.cache.resumen,co=Date.now()-5*3600e3;let n=0;
+  for(const x of (R&&R.tiendas)||[]){const s=''+((x&&x.ultima_venta)||'');const m=/^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})/.exec(s);if(!m)continue;
+    const t=Date.parse(m[1]+'T'+m[2]+':'+m[3]+':00Z');const d=co-t;if(d>=-5*60e3&&d<=ADM316_MIN*60e3)n++;}
+  return n;}
+const a316N=v=>(''+(Math.round(v*10)/10)).replace('.',',');
+function a316Motivo(x,m){if(!x)return '';
+  if(x.que==='ram')return 'RAM al '+a316N(x.val)+' %';
+  if(x.que==='disco')return 'disco al '+a316N(x.val)+' %';
+  if(x.que==='conexiones')return 'conexiones al '+a316N(x.val)+' %'+(m&&m.conexiones!=null&&m.conexiones_max?' ('+m.conexiones+' de '+m.conexiones_max+')':'');
+  if(x.que==='carga')return 'carga de CPU '+a316N(x.val)+' por núcleo';
+  if(x.que==='servicio')return 'Supabase reporta un problema en '+admE(x.servicio||'un servicio');
+  return admE(x.que);}
+const A316_FALTA={sin_metricas:'la función no tiene llave para la Metrics API',metricas_llave:'la Metrics API no aceptó la llave (hay que guardar RELAX_METRICS_KEY)',
+  metricas_ocupado:'la Metrics API está ocupada',metricas_vacias:'la Metrics API respondió sin datos',metricas_error:'la Metrics API no respondió',metricas_ref:'la Metrics API no respondió',
+  sin_token:'sin el token de los registros no se ve la salud de Supabase',registros_token:'el token de los registros no sirve',registros_ocupado:'Supabase está ocupado',
+  registros_error:'no se pudo leer la salud de Supabase',registros_ref:'no se pudo leer la salud de Supabase',registros_limite:'no se pudo leer la salud de Supabase'};
+function a316Html(r){
+  const vend=a316Vendiendo(),hoy=((ADM.cache&&ADM.cache.resumen&&ADM.cache.resumen.tiendas)||[]).reduce((s,x)=>s+(+x.ventas_hoy||0),0);
+  const vtx=vend?`${vend} tienda${vend===1?'':'s'} vendiendo ahora · ${hoy} venta${hoy===1?'':'s'} hoy`:`${hoy} venta${hoy===1?'':'s'} hoy`;
+  if(r.error)return `<div class="a316-t"><i></i><b class="sin">No se pudo consultar el servidor</b></div><div class="a316-d">${admE(admErrTxt(r.error.code))} · ${vtx}</div>`;
+  const S=r.data,m=S.medidas,est=['verde','ambar','rojo'].includes(S.estado)?S.estado:'sin';
+  const rojos=(S.motivos||[]).filter(x=>x.nivel==='rojo').map(x=>a316Motivo(x,m)),ambar=(S.motivos||[]).filter(x=>x.nivel==='ambar').map(x=>a316Motivo(x,m));
+  const tit=est==='verde'?(vend?'Vendiendo, todo en parámetros':'Todo en parámetros'):est==='ambar'?'Atento: '+ambar.join(' · '):est==='rojo'?'Fuera de límites: '+rojos.join(' · '):'Sin medición del servidor en este momento';
+  const d=[];
+  if(m){const p=[];if(m.ram!=null)p.push('RAM '+a316N(m.ram)+' %');if(m.carga!=null)p.push('carga '+a316N(m.carga)+' por núcleo');if(m.disco!=null)p.push('disco '+a316N(m.disco)+' %');
+    if(m.conexiones!=null)p.push('conexiones '+m.conexiones+(m.conexiones_max?' de '+m.conexiones_max:''));if(p.length)d.push(p.join(' · '));}
+  if(Array.isArray(S.salud)){const malos=S.salud.filter(x=>!x.sano);d.push(malos.length?'Supabase: '+malos.map(x=>admE(x.servicio)).join(', ')+' con problema':'Supabase: '+S.salud.length+' servicios sanos');}
+  if(est==='rojo'&&ambar.length)d.push('además: '+ambar.join(' · '));
+  const f=[];if(S.falta){if(S.falta.metricas)f.push(A316_FALTA[S.falta.metricas]||'la Metrics API no respondió');if(S.falta.salud&&S.falta.salud!=='sin_token')f.push(A316_FALTA[S.falta.salud]||'no se pudo leer la salud de Supabase');
+    if(S.falta.salud==='sin_token'&&!m)f.push(A316_FALTA.sin_token);}
+  if(f.length)d.push('Sin medir: '+f.join(' · '));
+  d.push(vtx);
+  let hr='';try{hr=new Date(S.al).toLocaleTimeString('es-CO',{hour:'numeric',minute:'2-digit'});}catch(_){}
+  if(hr)d.push('medido a las '+admE(hr));
+  return `<div class="a316-t"><i class="${est}"></i><b class="${est}">${tit}</b></div><div class="a316-d">${d.join('<br>')}</div>`;}   /* tit y d ya vienen escapados (números, textos fijos y admE) */
+async function a316Pintar(forzar){const box=document.getElementById('a316srv');if(!box)return;
+  const r=await a316Pedir(forzar);const b2=document.getElementById('a316srv');if(ADM.view!=='tiendas'||!b2)return;
+  b2.innerHTML=a316Html(r);b2.dataset.estado=r.error?'error':String(r.data.estado);}
+function a316Tiendas(){const body=document.getElementById('admBody');if(!body||ADM.view!=='tiendas'||document.getElementById('a316srv'))return false;
+  const k=body.querySelector('.adm-kpis');if(!k)return false;
+  k.insertAdjacentHTML('afterend','<div class="adm-h">Servidor</div><div class="adm-card" id="a316srv"><div class="a316-t"><i></i><b class="sin">Midiendo…</b></div></div>');
+  a316Pintar(false);
+  clearInterval(ADM316.timer);ADM316.timer=setInterval(()=>{if(ADM.view!=='tiendas'||!document.getElementById('a316srv')){clearInterval(ADM316.timer);return;}
+    if(document.visibilityState==='visible')a316Pintar(true);},60e3);
+  return true;}
+/* la tarjeta sale apenas están los números de arriba (sin esperar las barras de peticiones) */
+{const _f=admTiendas;admTiendas=async function(){const p=_f.apply(this,arguments);
+  (async()=>{for(let i=0;i<150;i++){if(ADM.view!=='tiendas')return;try{if(a316Tiendas())return;}catch(e){console.error('mods316 servidor',e);return;}if(document.getElementById('a316srv'))return;await new Promise(z=>setTimeout(z,100));}})();
+  return p;};}
 </script>

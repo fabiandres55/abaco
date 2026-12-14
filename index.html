@@ -15177,7 +15177,7 @@ async function sbLiveSync(){
   LIVE_BUSY=true;
   try{
     const sb=await sbInit();if(!sb){LIVE_BUSY=false;return;}
-    const r=await sb.from('store_docs').select('doc_key,updated_at').eq('store_id',id).in('doc_key',['products','clients','sales','mermas','receipt','purchases','porders','wipe',...MOD_DOCS.map(m=>m.key)]);
+    const r=typeof r317Sondeo==='function'?await r317Sondeo(sb,id,['products','clients','sales','mermas','receipt','purchases','porders','wipe',...MOD_DOCS.map(m=>m.key)]):await sb.from('store_docs').select('doc_key,updated_at').eq('store_id',id).in('doc_key',['products','clients','sales','mermas','receipt','purchases','porders','wipe',...MOD_DOCS.map(m=>m.key)]);   /* mods317: pregunta a relax_cambios qué cambió (si no se puede, la consulta de siempre) */
     if(!r||!r.data){LIVE_BUSY=false;return;}
     const wr=r.data.find(x=>x.doc_key==='wipe');
     if(wr&&(Date.parse(wr.updated_at)||0)>wipeSeen(id)){   // otro dispositivo vació/eliminó la tienda
@@ -17322,7 +17322,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261212221455';
+const APP_VERSION='20261214074821';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -26664,4 +26664,184 @@ function a316Tiendas(){const body=document.getElementById('admBody');if(!body||A
 {const _f=admTiendas;admTiendas=async function(){const p=_f.apply(this,arguments);
   (async()=>{for(let i=0;i<150;i++){if(ADM.view!=='tiendas')return;try{if(a316Tiendas())return;}catch(e){console.error('mods316 servidor',e);return;}if(document.getElementById('a316srv'))return;await new Promise(z=>setTimeout(z,100));}})();
   return p;};}
+
+/* ==== mods317 (2026-12-13): ETAPA 2 DEL PLAN DE SUBIDA — «la app pregunta qué cambió y baja solo eso» ====
+   Pedido (13-dic, Fabio dijo «siga con el plan»): preparar en el código, SIN publicar, el cambio de la app de la etapa 2.
+   · Revisar novedades (la revisión de cada 20 s): public.relax_cambios(p_store) en vez de leer la tabla store_docs.
+     Devuelve {docs:{doc_key:updated_at}, rev, st}. Si no existe o falla: la consulta de siempre.
+   · Pantalla principal e inventario: public.relax_pantalla(p_store, p_cursor, p_ventas). Con el cursor guardado llega solo lo que cambió:
+     docs (products, clients, sellers, cashbox, paymethods), ventas nuevas o cambiadas, quitadas (ids), stocks {id: stock} y el cursor nuevo.
+   CÓMO (el mismo método de mods315): el equipo guarda aparte una COPIA EXACTA de lo que dijo la nube (esos 5 documentos y las ventas, en texto,
+   en IndexedDB) junto con el cursor. Cuando la app iba a bajar uno de esos documentos ENTERO, pide relax_pantalla con el cursor, aplica lo que
+   llegó sobre la copia y entrega a la app exactamente lo mismo que habría bajado (el documento de esa hora). La fusión, las subidas, los avisos,
+   el libro y el modo sin conexión quedan igual: solo cambia DE DÓNDE sale lo que antes devolvía la bajada del documento.
+   · Documentos: llegan enteros cuando cambian (con su hora en el cursor); stocks reemplaza el stock de cada producto que cambió.
+   · Ventas: la copia se ancla con una bajada entera (la de siempre) y la hora y la revisión que da relax_cambios en ese momento. Después solo
+     llega lo que cambió. Se comprueba que la revisión de relax_pantalla sea la misma de relax_cambios (así la hora entregada es la de lo
+     entregado) y que la copia en filas vaya al día (si el documento cambió y la revisión no, la copia en filas no está siguiendo: 10 min por
+     la ruta de siempre).
+   · Ante cualquier duda se usa la ruta de hoy: la función no existe (antes de la etapa 1), error, sin señal, respuesta rara, 2.000 cambios
+     o más, venta repetida, posible cambio de orden. Una vez al día todo empieza de cero (bajada entera).
+   · No toca las escrituras (ventas, compras, abonos, edición de productos): eso es la etapa 3.
+   Envuelve sbPullDocTs (solo esas 6 claves), sbPullAndApply y sbPullStore (para saber qué bajadas van juntas) y clearBases (borra la copia);
+   cambia 1 línea de sbLiveSync (la consulta de novedades). Interruptor: localStorage abanico.f317=0 (todo como antes).
+   mods317b (13-dic, hallado en la tanda 317 con prueba312): el cursor lleva también la hora de lo que la app YA tiene de la nube (su base y
+   BASE_TS); antes, después de una venta armada en el equipo (mods312), la siguiente pregunta traía entero el documento de productos.
+   mods317c (13-dic, hallado en la 2.ª tanda 317 con prueba312, tienda grande en 3G): relax_pantalla manda TODO lo que cambió. Si el otro equipo
+   bajaba la caja mientras el aviso de la venta aún no llegaba, venían también los productos enteros (≈557 KB) que la app no había pedido
+   (la ruta de hoy baja solo la caja y arma los productos con el aviso). Ahora solo viene lo que esa bajada pide: para lo demás el cursor dice
+   «ya lo tengo» (una hora lejana) y, si no pidió productos, tampoco vienen saldos. La copia y el cursor guardado de lo no pedido quedan
+   exactamente como estaban (su hora de verdad), así la próxima vez que se pida llega lo que cambió. */
+function r317On(){try{return localStorage.getItem('abanico.f317')!=='0';}catch(_){return true;}}
+const R317_DOCS=['products','clients','sellers','cashbox','paymethods'],R317_KEYS=R317_DOCS.concat(['sales']);
+const R317={n:{pantalla:0,cambios:0,sondeo:0,sondeoViejo:0,docs:0,ventas:0,completa:0,ancla:0,falla:0,distinto:0,siguiendo:0,orden:0,muchos:0,otraRev:0,stocks:0,guardadas:0,salta:0},
+  mem:{},off:{},offV:{},fly:{},lock:{},last:{},fail:{},lote:{},desde:{},want:{},saved:{},why:'',ult:null};   /* conteos para las pruebas */
+const R317_LEJOS='9999-12-31T23:59:59Z';   /* mods317c: hora del cursor para lo que esta bajada no pide (la nube no lo manda) */
+const R317_DIA=86400000,R317_OFF_MS=600000,R317_MAX=2000,R317_GUARDA_MS=300000;
+function r317No(w){R317.why=w;return null;}
+const r317Obj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+const r317Num=x=>x!=null&&x!==''&&Number.isFinite(+x);
+function r317OkP(d){return r317Obj(d)&&r317Obj(d.docs)&&Array.isArray(d.ventas)&&Array.isArray(d.quitadas)&&r317Obj(d.stocks)&&r317Obj(d.cursor)&&r317Num(d.cursor.rev)&&!!d.cursor.st&&r317Obj(d.cursor.docs);}
+function r317OkC(d){return r317Obj(d)&&r317Obj(d.docs)&&r317Num(d.rev);}
+function r317Off(id){const o=R317.off[id];return !!o&&Date.now()-o<R317_OFF_MS;}
+function r317OffV(id){const o=R317.offV[id];return !!o&&Date.now()-o<R317_OFF_MS;}
+async function r317Load(id){
+  const m=R317.mem[id];if(m)return m;
+  let v=null;try{v=await Promise.race([idbKvGet('r317:'+id),new Promise(r=>setTimeout(()=>r(null),4000))]);}catch(_){v=null;}
+  if(v&&typeof v==='object'&&v.v===1&&+v.full>0&&r317Obj(v.docs)){if(!R317.mem[id])R317.mem[id]=v;return R317.mem[id];}
+  return null;}
+function r317Save(id,v,disco){if(v)R317.mem[id]=v;else{delete R317.mem[id];delete R317.last[id];}
+  if(!v||disco!==false){R317.saved[id]=Date.now();try{idbKvPut('r317:'+id,v||null);}catch(_){}}}
+function r317Err(id,r){const m=''+((r&&r.error&&(r.error.message||r.error.code))||'');
+  if(/PGRST202|Could not find the function|does not exist|relax_forbidden|relax_no_session|relax_consent|relax_ledger_off/i.test(m))R317.off[id]=Date.now();   /* nube sin la función (antes de la etapa 1) o sin permiso: 10 min por la ruta de siempre */
+  return m.slice(0,120);}
+/* la copia ya no vale: se borra (la próxima vez se empieza de cero) */
+function r317Bad(id,w){R317.n.distinto++;r317Save(id,null);return r317No('no cuadra: '+w);}
+/* una cosa a la vez por tienda (bajar y anclar no se pisan) */
+function r317Lock(id,fn){const prev=R317.lock[id]||Promise.resolve();const run=prev.then(()=>fn(),()=>fn());const tail=run.then(()=>{},()=>{});R317.lock[id]=tail;tail.then(()=>{if(R317.lock[id]===tail)delete R317.lock[id];});return run;}
+/* aplicar a la copia de ventas lo que cambió; {bad} = no se puede asegurar que quede igual a la nube */
+function r317Aplica(S,P){
+  if(P.ventas.length>=R317_MAX)return {bad:'demasiados cambios',k:'muchos'};
+  let arr=null;try{arr=JSON.parse(S.json);}catch(_){arr=null;}if(!Array.isArray(arr))return {bad:'copia'};
+  const pos=new Map();for(const x of arr){if(!r317Obj(x)||x.id==null)return {bad:'copia sin id'};const k=''+x.id;if(pos.has(k))return {bad:'copia con id repetido'};pos.set(k,x);}
+  const drop=new Set(P.quitadas.map(v=>''+v)),rep=new Map(),top=[];
+  for(const v of P.ventas){if(!r317Obj(v)||v.id==null)return {bad:'venta sin id'};const k=''+v.id;
+    if(drop.has(k)||rep.has(k))return {bad:'venta repetida'};
+    if(pos.has(k)&&canonJ(pos.get(k))===canonJ(v))return {bad:'igual a la copia (cambio de orden)',k:'orden'};   /* la nube solo la cambió de lugar (o la volvió a copiar): no se sabe el lugar nuevo, se baja entero */
+    rep.set(k,v);if(!pos.has(k))top.push(v);}   /* las nuevas van arriba, en el orden de la nube; las que ya estaban se reemplazan en su lugar */
+  if(!rep.size&&![...drop].some(k=>pos.has(k)))return {json:S.json,igual:true};
+  const out=top.slice();for(const x of arr){const k=''+x.id;if(drop.has(k))continue;out.push(rep.has(k)?rep.get(k):x);}
+  return {json:JSON.stringify(out)};}
+/* comparar dos horas de la nube (con microsegundos si los hay): -1, 0, 1; null si alguna no se entiende */
+function r317TsCmp(a,b){const x=tsUs(a),y=tsUs(b);if(!x||!y)return null;if(x.ms!==y.ms)return x.ms<y.ms?-1:1;if(x.us==null||y.us==null||x.us===y.us)return 0;return x.us<y.us?-1:1;}
+/* lo que la app YA tiene de la nube y la copia no (o la copia lo tiene más viejo): su base y la hora de esa base (BASE_TS, que solo se fija donde se
+   sabe con certeza). Esa hora va en el cursor, así la nube no vuelve a mandar entero un documento que este equipo ya armó (mods312) o escribió */
+function r317Base(id,st){const out={};
+  for(const k of R317_DOCS){const ts=BASE_TS[id+'|'+k],b=baseOf(id,k);if(!ts||!b||typeof b.json!=='string'||!tsUs(ts))continue;
+    const ct=st&&st.cur&&st.cur.docs?st.cur.docs[k]:null;
+    if(ct&&st.docs&&st.docs[k]!=null&&r317TsCmp(ts,ct)!==1)continue;   /* la copia ya está en esa hora (o en una más nueva) */
+    out[k]={json:b.json,ts};}
+  return out;}
+/* preguntar a la nube lo que cambió desde el cursor y dejar la copia al día; null = usar la ruta de siempre */
+async function r317Fetch(id,t0,want){
+  if(r317Off(id))return r317No('en espera por un error');
+  let st=await r317Load(id);
+  if(st&&Date.now()-(+st.full||0)>R317_DIA){st=null;r317Save(id,null);}   /* una vez al día se empieza de cero */
+  const seq={};R317_KEYS.forEach(k=>seq[k]=WRITE_SEQ[k]||0);
+  const S=st&&!r317OffV(id)?st.sales:null;
+  let cur=st&&(st.cur||S)?{rev:S?+S.rev:+st.cur.rev,st:st.cur?st.cur.st:null,docs:st.cur?st.cur.docs:{}}:null;   /* la primera vez: null (llega todo) */
+  const ad=r317Base(id,st),ak=Object.keys(ad);   /* mods317b: lo que la app ya tiene no se vuelve a pedir */
+  if(ak.length){cur=Object.assign({},cur||{},{docs:Object.assign({},cur?cur.docs:{})});ak.forEach(k=>{cur.docs[k]=ad[k].ts;});}
+  /* mods317c: lo que esta bajada no pide no viene (ni los saldos si no pide productos); curG = el cursor de verdad, el que se guarda para eso */
+  const pide=new Set(R317_DOCS.filter(k=>want&&want.has(k))),salta=R317_DOCS.filter(k=>!pide.has(k)),sinP=salta.includes('products'),curG=cur;
+  if(salta.length){cur=Object.assign({},cur||{},{docs:Object.assign({},cur?cur.docs:{})});salta.forEach(k=>{cur.docs[k]=R317_LEJOS;});if(sinP)cur.st=R317_LEJOS;R317.n.salta++;}
+  let P=null,C=null;
+  for(let i=0;i<2;i++){
+    const p=await lgCall('relax_pantalla',{p_store:id,p_cursor:cur,p_ventas:1});R317.n.pantalla++;   /* p_ventas:1 — sin copia anclada las ventas no se usan (van por la bajada entera) */
+    if(!p||p.net)return r317No('sin señal');
+    if(p.error){R317.n.falla++;return r317No('error: '+r317Err(id,p));}
+    const c=await lgCall('relax_cambios',{p_store:id});R317.n.cambios++;
+    if(!c||c.net)return r317No('sin señal');
+    if(c.error){R317.n.falla++;return r317No('error: '+r317Err(id,c));}
+    if(!r317OkP(p.data)||!r317OkC(c.data)){R317.n.falla++;return r317No('respuesta rara');}
+    P=p.data;C=c.data;if(+P.cursor.rev===+C.rev)break;
+    R317.n.otraRev++;}   /* entró otra venta entre las dos llamadas: se pregunta otra vez */
+  const revOk=+P.cursor.rev===+C.rev,cd=Object.assign({},P.cursor.docs),docs=Object.assign({},st?st.docs:{});let cambio=false;
+  salta.forEach(k=>{if(Object.prototype.hasOwnProperty.call(P.docs,k))return;const g=curG&&curG.docs?curG.docs[k]:null;if(g)cd[k]=g;else delete cd[k];});   /* mods317c: lo no pedido vuelve a su hora de verdad */
+  ak.forEach(k=>{docs[k]=ad[k].json;cambio=true;});
+  for(const k of Object.keys(P.docs)){if(!R317_DOCS.includes(k))continue;if(!cd[k])return r317Bad(id,'documento sin hora: '+k);docs[k]=JSON.stringify(P.docs[k]);cambio=true;}
+  for(const k of Object.keys(docs))if(!cd[k]||!C.docs[k])return r317Bad(id,'documento que ya no está: '+k);
+  for(const k of Object.keys(docs))if(r317TsCmp(C.docs[k],cd[k])!==0&&r317TsCmp(C.docs[k],cd[k])!==1)return r317Bad(id,'la nube tiene una hora anterior: '+k);   /* mods317b */
+  const sk=sinP?[]:Object.keys(P.stocks);   /* mods317c: sin pedir productos no se tocan sus saldos (el cursor guarda la hora de saldos anterior) */
+  if(sk.length&&docs.products!=null){let arr=null;try{arr=JSON.parse(docs.products);}catch(_){arr=null;}
+    if(!Array.isArray(arr))return r317Bad(id,'productos');
+    let ch=0;for(const e of arr){if(!r317Obj(e)||e.id==null)continue;const k=''+e.id;if(!Object.prototype.hasOwnProperty.call(P.stocks,k))continue;
+      const v=P.stocks[k];if(!r317Num(v)||(+e.stock||0)===+v)continue;e.stock=+v;ch++;}   /* stocks reemplaza el stock de cada producto (si ya es el mismo, no se toca) */
+    if(ch){docs.products=JSON.stringify(arr);R317.n.stocks+=ch;cambio=true;}}
+  let sales=st?st.sales:null,sOut=false;
+  if(S){const R=+P.cursor.rev;
+    if(!C.docs.sales){sales=null;R317.n.distinto++;}
+    else if(!revOk){}   /* no se pudo amarrar la hora a la revisión: la copia sigue igual y esta vez las ventas van por la ruta de siempre */
+    else if(R<+S.rev){sales=null;R317.n.distinto++;}   /* la copia en filas empezó de nuevo: las revisiones no son comparables */
+    else if(R===+S.rev){if(tsSame(C.docs.sales,S.ts))sOut=true;else{sales=null;R317.offV[id]=Date.now();R317.n.siguiendo++;}}   /* el documento cambió y las filas no: la copia en filas no está siguiendo (en pausa o con error) */
+    else{const r=r317Aplica(S,P);
+      if(r.bad){sales=null;R317.n[r.k||'distinto']++;R317.why='ventas: '+r.bad;}
+      else{sales={json:r.json,ts:C.docs.sales,rev:R};sOut=true;if(!r.igual)cambio=true;}}
+    if(sales!==S)cambio=true;}
+  else if(sales&&r317OffV(id)){sales=null;cambio=true;}
+  const nst={v:1,full:st?+st.full:Date.now(),cur:{rev:+P.cursor.rev,st:sinP?((curG&&curG.st)||null):P.cursor.st,docs:cd},docs,sales};
+  r317Save(id,nst,!st||cambio||Date.now()-(R317.saved[id]||0)>R317_GUARDA_MS);   /* al disco solo si algo cambió (o cada 5 min): la copia y el cursor se guardan siempre juntos */
+  if(cambio)R317.n.guardadas++;
+  R317.last[id]={t0,seq,st:nst,sOut,pide};
+  R317.ult={rev:+P.cursor.rev,docs:Object.keys(P.docs),ventas:P.ventas.length,quitadas:P.quitadas.length,stocks:sk.length,sOut,revOk,salta,at:Date.now()};
+  if(R317.why&&!/^ventas:/.test(R317.why))R317.why='';
+  return nst;}
+function r317Run(id,key){const t0=Date.now(),f={t0,p:null},want=new Set([key].concat(Object.keys(R317.want[id]||{})));   /* mods317c: lo que pide esta bajada y las que van con ella */
+  f.p=r317Lock(id,()=>r317Fetch(id,t0,want)).catch(e=>r317No('error '+((e&&e.message)||e))).then(x=>{if(!x)R317.fail[id]=Math.max(R317.fail[id]||0,t0);if(R317.fly[id]===f)delete R317.fly[id];return x;});
+  R317.fly[id]=f;return f;}
+/* lo que la app iba a bajar entero, sacado de la copia al día. Las bajadas que van juntas (una misma sbPullAndApply o sbPullStore) usan una sola
+   pregunta a la nube; cualquier otra bajada pregunta de nuevo (nunca se entrega algo de antes de que la app pidiera bajar). null = ruta de siempre */
+async function r317Get(id,key){
+  const desde=R317.lote[id]>0?(R317.desde[id]||0):Date.now();
+  const vale=L=>!!L&&L.t0>=desde&&L.seq[key]===(WRITE_SEQ[key]||0)&&(key==='sales'||(!!L.pide&&L.pide.has(key)));   /* si la app escribió esa clave después de preguntar, se pregunta otra vez; mods317c: y si esa pregunta no la pidió */
+  if(!vale(R317.last[id])){
+    const f=R317.fly[id];if(f&&f.t0>=desde)await f.p;
+    if(!vale(R317.last[id])){if((R317.fail[id]||-1)>=desde)return null;await r317Run(id,key).p;}}
+  const L=R317.last[id];if(!vale(L))return null;
+  const S=L.st;
+  if(key==='sales'){if(!L.sOut||!S.sales)return null;return {d:JSON.parse(S.sales.json),ts:S.sales.ts};}
+  const j=S.docs[key],ts=S.cur&&S.cur.docs&&S.cur.docs[key];if(j==null||!ts)return null;
+  return {d:JSON.parse(j),ts};}
+/* después de bajar las ventas enteras: anclar la copia (relax_cambios confirma que la nube sigue en esa hora y da la revisión de ese momento) */
+async function r317Ancla(id,ts,json){
+  if(r317Off(id)||r317OffV(id))return;
+  const c=await lgCall('relax_cambios',{p_store:id});R317.n.cambios++;
+  if(!c||c.net)return;if(c.error){r317Err(id,c);return;}
+  const C=c.data;if(!r317OkC(C)||!tsSame(C.docs.sales,ts))return;   /* la nube cambió mientras tanto: se ancla en la próxima bajada entera */
+  let st=await r317Load(id);if(st&&Date.now()-(+st.full||0)>R317_DIA)st=null;
+  if(st&&st.sales&&+st.sales.rev>+C.rev)return;   /* ya hay una copia más nueva */
+  r317Save(id,Object.assign({},st||{v:1,full:Date.now(),cur:null,docs:{}},{sales:{json,ts,rev:+C.rev}}));R317.n.ancla++;}
+/* la revisión de novedades (sbLiveSync): relax_cambios en vez de leer la tabla; mismo formato de filas. Si no se puede: la consulta de siempre */
+async function r317Sondeo(sb,id,keys){
+  if(r317On()&&!r317Off(id)){
+    const c=await lgCall('relax_cambios',{p_store:id});
+    if(c&&c.data&&r317OkC(c.data)){R317.n.sondeo++;const d=c.data.docs;return {data:keys.filter(k=>Object.prototype.hasOwnProperty.call(d,k)&&d[k]).map(k=>({doc_key:k,updated_at:d[k]}))};}
+    if(c&&c.error)r317Err(id,c);}
+  R317.n.sondeoViejo++;
+  return await sb.from('store_docs').select('doc_key,updated_at').eq('store_id',id).in('doc_key',keys);}
+function r317Lote(id,d,ks){if(!id)return;const n=(R317.lote[id]||0)+d;if(d>0)R317.desde[id]=Date.now();if(n>0)R317.lote[id]=n;else delete R317.lote[id];
+  const w=R317.want[id]||{};(ks||[]).forEach(k=>{const m=(w[k]||0)+d;if(m>0)w[k]=m;else delete w[k];});if(Object.keys(w).length)R317.want[id]=w;else delete R317.want[id];}   /* mods317c: qué claves piden las bajadas en curso */
+{const _f=sbPullDocTs;sbPullDocTs=async function(storeId,key){
+  if(!storeId||!R317_KEYS.includes(key)||!r317On())return _f.apply(this,arguments);
+  {const kk=storeId+'|'+key,c=SB_DIN[kk];if(c){if(Date.now()-c.at<15000)return _f.apply(this,arguments);delete SB_DIN[kk];}}   /* mods204: el aviso trajo el cambio: eso manda (igual que antes) */
+  let r=null;try{r=await r317Get(storeId,key);}catch(e){r=null;R317.why='error '+((e&&e.message)||e);}
+  if(r){R317.n[key==='sales'?'ventas':'docs']++;return r;}
+  const x=await _f.apply(this,arguments);
+  if(key==='sales'&&x&&Array.isArray(x.d)&&x.ts&&r317On()){R317.n.completa++;
+    try{const json=JSON.stringify(x.d);r317Lock(storeId,()=>r317Ancla(storeId,x.ts,json)).catch(()=>{});}catch(_){}}   /* foto en texto AHORA: la app puede cambiar esos objetos después */
+  return x;};}
+{const _f=sbPullAndApply;sbPullAndApply=async function(id,keys){const ks=Array.isArray(keys)?keys.slice():[];r317Lote(id,1,ks);try{return await _f.apply(this,arguments);}finally{r317Lote(id,-1,ks);}};}
+{const _f=sbPullStore;sbPullStore=function(id){r317Lote(id,1,R317_KEYS);let p;try{p=_f.apply(this,arguments);}catch(e){r317Lote(id,-1,R317_KEYS);throw e;}Promise.resolve(p).then(()=>r317Lote(id,-1,R317_KEYS),()=>r317Lote(id,-1,R317_KEYS));return p;};}
+/* tienda vaciada o eliminada en este equipo: la copia se borra junto con la base */
+{const _f=clearBases;clearBases=function(id){try{r317Save(id,null);}catch(_){}return _f.apply(this,arguments);};}
 </script>

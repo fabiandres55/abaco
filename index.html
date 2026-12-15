@@ -17322,7 +17322,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261214074821';
+const APP_VERSION='20261214212752';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -26844,4 +26844,94 @@ function r317Lote(id,d,ks){if(!id)return;const n=(R317.lote[id]||0)+d;if(d>0)R31
 {const _f=sbPullStore;sbPullStore=function(id){r317Lote(id,1,R317_KEYS);let p;try{p=_f.apply(this,arguments);}catch(e){r317Lote(id,-1,R317_KEYS);throw e;}Promise.resolve(p).then(()=>r317Lote(id,-1,R317_KEYS),()=>r317Lote(id,-1,R317_KEYS));return p;};}
 /* tienda vaciada o eliminada en este equipo: la copia se borra junto con la base */
 {const _f=clearBases;clearBases=function(id){try{r317Save(id,null);}catch(_){}return _f.apply(this,arguments);};}
+
+/* ==== mods318 (2026-12-14): RELAX ADMIN · LA SALUD Y QUITAR CUENTAS, SOLO FABIO ====
+   Pedido de Fabio (14-dic): «yo sea el único de quitar a usuario de la plataforma … el único que vea la salud de cada tienda. El socio
+   administrador solo debe ver lo demás». Decisiones (14-dic): Bloquear (con Volver a permitir) y Borrar en cada cuenta de dueño; quitar
+   vendedores solo Fabio; al socio se le ocultan la sección «Salud», la etiqueta «Pesada», la tarjeta «Servidor», las peticiones al servidor y
+   las ventas por día y por hora.
+   · Socio: el servidor (SQL de mods318) ya no le manda nada de eso y le niega las peticiones y la actividad; aquí además se limpia lo que
+     llegue (por si el servidor todavía es el de antes) y no se pide lo que no va a ver.
+   · Fabio, en la ficha de la tienda: «Bloquear» / «Volver a permitir» y «Borrar cuenta» en cada cuenta de dueño (función relax-admin) y la lista
+     de vendedores con «Quitar» (relax_admin_quitar_vendedor). En Tiendas: «Cuentas de vendedor sueltas» con «Borrar» (relax_admin_borrar_sueltas).
+   Solo envuelve admRpc, admBody, adm302Tiendas, adm302Tienda y a316Tiendas, y agrega textos de error a ADM_ERR. No toca ventas ni sincronización. */
+(function(){const st=document.createElement('style');st.id='adm318css';st.textContent=`
+.a318-acc{display:flex;flex-wrap:wrap;gap:8px}
+.a318-acc .btn{flex:1 1 auto;min-width:0}
+.btn.a318-rojo{color:var(--red,#c8452f)}
+.a318-v{display:flex;align-items:center;gap:10px;padding:10px 0 0;margin-top:10px;border-top:1px solid var(--line,rgba(0,0,0,.08))}
+.a318-v>div{flex:1 1 auto;min-width:0}
+#adm301 .a318-v .btn{flex:0 0 auto;width:auto;min-width:110px;min-height:44px;margin:0;padding:10px 18px}
+#adm301 .btn.a318-rojo:disabled{opacity:.4;cursor:not-allowed}
+.a318-nota{font-size:12.5px;color:var(--muted,#6b6b6b);margin-top:6px}`;document.head.appendChild(st);})();
+Object.assign(ADM_ERR,{cuenta_catalogo:'Esa cuenta administra el catálogo Explorar: no se puede borrar.',
+  'dato_invalido:confirmar':'El usuario escrito no coincide. No se borró nada.','dato_invalido:vendedor':'No se encontró ese vendedor.'});
+Object.assign(ADM_ACC,{bloquear:'bloqueó la cuenta',desbloquear:'volvió a permitir la cuenta',borrar_cuenta:'borró la cuenta',quitar_vendedor:'quitó al vendedor',borrar_sueltas:'borró cuentas de vendedor sueltas'});
+const A318={busy:false};
+function a318P(){return typeof ADM!=='undefined'&&!!ADM&&ADM.rol==='principal';}
+function a318Quieta(ult){if(!ult)return true;const lim=new Date(Date.now()-5*3600e3-3*864e5).toISOString().slice(0,10);return (''+ult).slice(0,10)<lim;}   /* como el servidor: hora de Colombia */
+function a318SinSalud(t){if(!t||typeof t!=='object')return t;const o=Object.assign({},t);
+  delete o.riesgo;delete o.ventas_bytes;delete o.fotos_bytes;delete o.datos_bytes;delete o.vendedores_lista;
+  if(o.estado!=='bien'&&o.estado!=='quieta')o.estado=a318Quieta(o.ultima_venta)?'quieta':'bien';return o;}
+/* socio: lo de salud no se muestra aunque llegue (servidor de antes) */
+{const _f=admRpc;admRpc=async function(name){const r=await _f.apply(this,arguments);
+  try{if(!a318P()&&r&&r.data&&!r.error){
+    if(name==='relax_admin_resumen'&&Array.isArray(r.data.tiendas))return {data:Object.assign({},r.data,{tiendas:r.data.tiendas.map(a318SinSalud)})};
+    if(name==='relax_admin_tienda')return {data:a318SinSalud(r.data)};}}catch(e){console.error('mods318 socio',e);}
+  return r;};}
+/* socio: ni peticiones al servidor ni ventas por día y por hora (mods302), ni tarjeta «Servidor» (mods316) */
+{const _f=adm302Tiendas;adm302Tiendas=async function(){if(!a318P())return;return _f.apply(this,arguments);};}
+{const _f=adm302Tienda;adm302Tienda=async function(){if(!a318P())return;return _f.apply(this,arguments);};}
+{const _f=a316Tiendas;a316Tiendas=function(){if(!a318P())return true;return _f.apply(this,arguments);};}
+/* lo que se agrega o se quita justo al pintar (sin parpadeo) */
+function a318QuitaSalud(){const b=document.getElementById('admBody');if(!b)return;
+  [...b.querySelectorAll('.adm-h')].forEach(h=>{if(h.textContent!=='Salud')return;const c=h.nextElementSibling;if(c&&c.classList.contains('adm-card'))c.remove();h.remove();});}
+function a318Ficha(T){const b=document.getElementById('admBody');if(!b||!T||document.getElementById('a318ok'))return;
+  const hs=[...b.querySelectorAll('.adm-h')].find(h=>h.textContent==='Cuentas');const card=hs&&hs.nextElementSibling;if(!card)return;
+  card.insertAdjacentHTML('afterbegin','<i id="a318ok" hidden></i>');
+  (T.cuentas||[]).forEach(c=>{if(!c||!('bloqueada' in c))return;   /* solo con el servidor de mods318 */
+    const rb=[...card.querySelectorAll('[data-adm^="reset:"]')].find(x=>x.dataset.adm==='reset:'+c.user_id);const btns=rb&&rb.closest('.adm-btns');if(!btns)return;
+    const row=btns.previousElementSibling,nb=row&&row.querySelector('.adm-b');if(nb&&c.bloqueada)nb.insertAdjacentHTML('beforeend',' <span class="adm-pill bad">bloqueada</span>');
+    const u=admE(c.usuario),id=admE(c.user_id);
+    btns.classList.add('a318-acc');
+    btns.insertAdjacentHTML('beforeend',(c.bloqueada?`<button type="button" class="btn ghost" data-a318="desbloquear:${id}" data-u="${u}">Volver a permitir</button>`
+      :`<button type="button" class="btn ghost" data-a318="bloquear:${id}" data-u="${u}">Bloquear</button>`)+
+      (c.catalogo?`<button type="button" class="btn ghost a318-rojo" disabled title="Administra el catálogo Explorar">Borrar cuenta</button>`
+        :`<button type="button" class="btn ghost a318-rojo" data-a318="borrar:${id}" data-u="${u}">Borrar cuenta</button>`));
+    if(c.catalogo)btns.insertAdjacentHTML('afterend','<div class="a318-nota">Esta cuenta administra el catálogo Explorar: no se puede borrar.</div>');});
+  const L=Array.isArray(T.vendedores_lista)?T.vendedores_lista:null;if(!L)return;
+  const vr=[...card.querySelectorAll('.adm-row')].find(r=>/\(QR\)/.test(r.textContent||''));if(!vr)return;
+  vr.insertAdjacentHTML('afterend',L.map(v=>`<div class="a318-v"><div style="min-width:0;flex:1"><div class="adm-b">${admE(v.nombre)}</div>
+    <div class="adm-m">${+v.celulares||0} celular${(+v.celulares||0)===1?'':'es'} · último ingreso ${admE(admFecha(v.ultimo_ingreso))}</div></div>
+    <button type="button" class="btn ghost a318-rojo" data-a318="vend:${admE(v.seller_id)}" data-n="${admE(v.nombre)}">Quitar</button></div>`).join(''));}
+function a318Tiendas(R){const b=document.getElementById('admBody');if(!b||!R||document.getElementById('a318sueltas'))return;const n=+R.vendedores_sueltos||0;if(!n)return;
+  if(![...b.querySelectorAll('.adm-h')].some(h=>h.textContent==='Tiendas'))return;   /* solo sobre la lista ya pintada (no sobre «Cargando…») */
+  const w=b.querySelector('.adm-wrap')||b;
+  w.insertAdjacentHTML('beforeend',`<div class="adm-h">Cuentas de vendedor sueltas</div><div class="adm-card" id="a318sueltas"><div class="adm-m">${n} cuenta${n===1?'':'s'} de celular de vendedor que ya no está${n===1?'':'n'} en ninguna tienda (de hace más de un día). No tienen datos de ninguna tienda.</div>
+    <div class="adm-btns"><button type="button" class="btn ghost a318-rojo" data-a318="sueltas" data-n="${n}">Borrar</button></div></div>`);}
+{const _f=admBody;admBody=function(){const r=_f.apply(this,arguments);
+  try{if(typeof ADM==='undefined'||!ADM)return r;
+    if(!a318P()){if(ADM.view==='tienda')a318QuitaSalud();}
+    else if(ADM.view==='tienda'&&ADM.cache&&ADM.cache.tienda&&ADM.cache.tienda.id===ADM.store)a318Ficha(ADM.cache.tienda);
+    else if(ADM.view==='tiendas'&&ADM.cache&&ADM.cache.resumen)a318Tiendas(ADM.cache.resumen);}catch(e){console.error('mods318 pintar',e);}
+  return r;};}
+/* acciones (solo Fabio; el servidor lo vuelve a revisar todo) */
+async function a318Accion(k,v,el){if(A318.busy||!a318P())return;const u=(el.dataset.u||''),n=(el.dataset.n||'');let r=null;
+  if(k==='bloquear'){if(!await appConfirm('¿Bloquear a «'+u+'»?\n\nNo podrá volver a entrar a Relax. Lo que tenga abierto se corta en máximo una hora.\n\nLos datos de la tienda no se tocan. Se puede deshacer con «Volver a permitir».'))return;
+    A318.busy=true;toast('Un momento…');r=await admFn('bloquear',{user_id:v});A318.busy=false;if(!r||r.error||!r.ok)return appAlert(admErrTxt(r&&r.error));toast('Cuenta bloqueada');}
+  else if(k==='desbloquear'){if(!await appConfirm('¿Volver a permitir a «'+u+'»?\n\nPodrá entrar otra vez con su contraseña.'))return;
+    A318.busy=true;toast('Un momento…');r=await admFn('desbloquear',{user_id:v});A318.busy=false;if(!r||r.error||!r.ok)return appAlert(admErrTxt(r&&r.error));toast('Puede entrar otra vez');}
+  else if(k==='borrar'){if(!await appConfirm('¿Borrar la cuenta «'+u+'»?\n\nSe borra para siempre y NO se puede deshacer. La tienda y sus datos quedan guardados, pero nadie podrá entrar con esa cuenta.\n\nSi solo quieres que no entre, usa «Bloquear».'))return;
+    const t=await appPrompt('Para confirmar, escribe el usuario: '+u,'');if(t==null)return;
+    if((''+t).trim().toLowerCase()!==u.toLowerCase())return appAlert(ADM_ERR['dato_invalido:confirmar']);
+    A318.busy=true;toast('Un momento…');r=await admFn('borrar_cuenta',{user_id:v,confirmar:(''+t).trim()});A318.busy=false;if(!r||r.error||!r.ok)return appAlert(admErrTxt(r&&r.error));toast('Cuenta borrada');}
+  else if(k==='vend'){if(!await appConfirm('¿Quitar al vendedor «'+n+'» de esta tienda?\n\nSu celular deja de entrar y su cuenta de vendedor se borra.\n\nEn la app del dueño sigue en su lista hasta que él lo quite.'))return;
+    A318.busy=true;toast('Un momento…');r=await admRpc('relax_admin_quitar_vendedor',{p_store:ADM.store,p_seller:v});A318.busy=false;if(!r||r.error)return appAlert(admErrTxt(r&&r.error));toast('Vendedor quitado');}
+  else if(k==='sueltas'){if(!await appConfirm('¿Borrar '+n+' cuenta'+(n==='1'?'':'s')+' de vendedor suelta'+(n==='1'?'':'s')+'?\n\nSon cuentas de celular que ya no están en ninguna tienda. No tienen datos de ninguna tienda.'))return;
+    A318.busy=true;toast('Un momento…');r=await admRpc('relax_admin_borrar_sueltas');A318.busy=false;if(!r||r.error)return appAlert(admErrTxt(r&&r.error));
+    const d=r.data||{};await appAlert('Se borraron '+(+d.borradas||0)+' de '+(+d.encontradas||0)+'.');}
+  else return;
+  if(ADM.view==='tienda'&&ADM.store)admTienda(ADM.store);else if(ADM.view==='tiendas')admTiendas();}
+document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-a318]');if(!el||!el.closest('#adm301'))return;e.stopPropagation();
+  const a=el.dataset.a318,i=a.indexOf(':');a318Accion(i<0?a:a.slice(0,i),i<0?'':a.slice(i+1),el);},true);
 </script>

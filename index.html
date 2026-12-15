@@ -17322,7 +17322,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261214212752';
+const APP_VERSION='20261214225030';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -26868,6 +26868,13 @@ Object.assign(ADM_ERR,{cuenta_catalogo:'Esa cuenta administra el catálogo Explo
   'dato_invalido:confirmar':'El usuario escrito no coincide. No se borró nada.','dato_invalido:vendedor':'No se encontró ese vendedor.'});
 Object.assign(ADM_ACC,{bloquear:'bloqueó la cuenta',desbloquear:'volvió a permitir la cuenta',borrar_cuenta:'borró la cuenta',quitar_vendedor:'quitó al vendedor',borrar_sueltas:'borró cuentas de vendedor sueltas'});
 const A318={busy:false};
+/* mods318b (14-dic): la caja del usuario al «Borrar cuenta» deja lo escrito TAL CUAL (minúsculas o mayúsculas): fuera de la regla de MAYÚSCULAS
+   de mods219, sin mayúsculas automáticas ni autocorrector del teclado. Solo mientras está abierta ESA pregunta; al cerrarse la caja queda como estaba. */
+function a318Exacto(msg){const p=appPrompt(msg,'');let i=null;try{i=askEl().querySelector('.askin');}catch(_){}if(!i)return p;
+  const A=['data-case','autocapitalize','autocorrect','spellcheck','autocomplete'],prev=A.map(a=>i.getAttribute(a));
+  i.setAttribute('data-case','keep');i.setAttribute('autocapitalize','none');i.setAttribute('autocorrect','off');i.setAttribute('spellcheck','false');i.setAttribute('autocomplete','off');
+  const back=()=>{A.forEach((a,k)=>{if(prev[k]==null)i.removeAttribute(a);else i.setAttribute(a,prev[k]);});};
+  return p.then(v=>{back();return v;},e=>{back();throw e;});}
 function a318P(){return typeof ADM!=='undefined'&&!!ADM&&ADM.rol==='principal';}
 function a318Quieta(ult){if(!ult)return true;const lim=new Date(Date.now()-5*3600e3-3*864e5).toISOString().slice(0,10);return (''+ult).slice(0,10)<lim;}   /* como el servidor: hora de Colombia */
 function a318SinSalud(t){if(!t||typeof t!=='object')return t;const o=Object.assign({},t);
@@ -26922,7 +26929,7 @@ async function a318Accion(k,v,el){if(A318.busy||!a318P())return;const u=(el.data
   else if(k==='desbloquear'){if(!await appConfirm('¿Volver a permitir a «'+u+'»?\n\nPodrá entrar otra vez con su contraseña.'))return;
     A318.busy=true;toast('Un momento…');r=await admFn('desbloquear',{user_id:v});A318.busy=false;if(!r||r.error||!r.ok)return appAlert(admErrTxt(r&&r.error));toast('Puede entrar otra vez');}
   else if(k==='borrar'){if(!await appConfirm('¿Borrar la cuenta «'+u+'»?\n\nSe borra para siempre y NO se puede deshacer. La tienda y sus datos quedan guardados, pero nadie podrá entrar con esa cuenta.\n\nSi solo quieres que no entre, usa «Bloquear».'))return;
-    const t=await appPrompt('Para confirmar, escribe el usuario: '+u,'');if(t==null)return;
+    const t=await a318Exacto('Para confirmar, escribe el usuario: '+u);if(t==null)return;
     if((''+t).trim().toLowerCase()!==u.toLowerCase())return appAlert(ADM_ERR['dato_invalido:confirmar']);
     A318.busy=true;toast('Un momento…');r=await admFn('borrar_cuenta',{user_id:v,confirmar:(''+t).trim()});A318.busy=false;if(!r||r.error||!r.ok)return appAlert(admErrTxt(r&&r.error));toast('Cuenta borrada');}
   else if(k==='vend'){if(!await appConfirm('¿Quitar al vendedor «'+n+'» de esta tienda?\n\nSu celular deja de entrar y su cuenta de vendedor se borra.\n\nEn la app del dueño sigue en su lista hasta que él lo quite.'))return;

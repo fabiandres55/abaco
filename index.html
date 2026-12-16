@@ -7208,11 +7208,12 @@ function saveSale(){if(typeof cjSaleBlock==='function'&&cjSaleBlock())return;   
   if(cobrar&&init0>0&&init0>=cartTotal()-0.005){toast(t('init_too_much'));return;}
   if(typeof mpgSaveBlock==='function'&&mpgSaveBlock(cobrar))return;   /* mods270 */if(mxBlock(cobrar))return;   /* mods248: el pago mixto tiene que cuadrar con el total */
   if(cobrar){const ps=(state.saleSched||[]).filter(x=>x&&+x.p>0),sm=ps.reduce((a,x)=>a+(+x.p||0),0);if(ps.length&&sm>Math.max(0,cartTotal()-init0)+0.005){appAlert(t('sched_over')).then(()=>openSched('sale'));return;}}   /* mods148: el carrito cambió después de programar */
+  if(typeof m321Gate==='function'&&m321Gate())return;   /* mods321: aprobar una cotización = resumen y «Confirmar» antes de crear nada */
   const fol=nextSaleFolio();const id='S'+uidPart();
   if(!lgNow())items.forEach(i=>{const p=P(i.id);if(p)stockAdd(p,-cBaseQ(i));});   /* mods239: con el libro lo resta el servidor */
   const d=new Date();const tm=`${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;const tot=cartTotal();
   const sale={id,folio:fol,ts:Date.now(),dev:deviceId(),addr:(state.saleAddr||'').trim()||undefined,date:(opts().manualDate&&state.saleDate)||todayISO(),time:tm,items:items.map(i=>itemSnap(i.id,i.q,linePrice(i.id))),total:tot,pay:state.salePay||'',client:canonCli(state.saleClient),tag:(state.saleTag||'').trim(),note:(state.saleNote||'').trim(),status:state.saleStatus||'pagado',...sellerSign()};   /* mods206: firmada por el vendedor */
-  {const sv=svcLinesForSale();if(sv.length)sale.svcs=sv;}{const mx=mxForSale();if(mx)sale.mix=mx;}   /* mods248 */if(typeof mpgSaleCash==='function')mpgSaleCash(sale);   /* mods270 */
+  {const sv=svcLinesForSale();if(sv.length)sale.svcs=sv;}if(typeof m321Stamp==='function')m321Stamp(sale);   /* mods321 */{const mx=mxForSale();if(mx)sale.mix=mx;}   /* mods248 */if(typeof mpgSaleCash==='function')mpgSaleCash(sale);   /* mods270 */
   if(cobrar){if(init0>0)sale.pays=[{f:sale.date,h:tm,p:init0,id:'Y'+uidPart(),...(typeof mpgInitM==='function'?mpgInitM():{})}];   /* mods270: + medio */if((state.saleSched||[]).length)sale.sched=state.saleSched.map(x=>({f:x.f,h:x.h||'00:00',p:+x.p||0}));}   // Pago Inicial = primer abono
   if(state.saleFromQuote&&!lgNow()){const qq=quoteById(state.saleFromQuote);if(qq){qq.soldSale=fol;qq.edited=Date.now();sale.fromQuote=qq.folio;}state.saleFromQuote=null;}
   if(lgNow()){const _q=state.saleFromQuote,_qq=_q?quoteById(_q):null;if(_qq)sale.fromQuote=_qq.folio;   /* mods239: la confirma el servidor */
@@ -17344,7 +17345,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261215211003';
+const APP_VERSION='20261216051625';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -27130,4 +27131,224 @@ function m320Paint(){if(!m320On())return;const q=quoteById(state.qtOpen),b=docum
 function m320Upd(q){try{if(!m320On()||!q)return '';const H=Array.isArray(q.hist)?q.hist:[];return H.length?m320When(H[H.length-1].at):'';}catch(_){return '';}}
 function m320UpdL(q){const u=m320Upd(q);return u?[t('m320_upd')+': '+u]:[];}
 function m320UpdP(q){const u=m320Upd(q);return u?[[t('m320_upd')+':',u]]:[];}
+/* ===== mods321 (15-dic-2026): PARTE 3 de «Cuatro integraciones» — al tocar APROBAR: forma de pago y registro completo.
+   Antes: APROBAR creaba la venta de un toque, con la forma de pago por defecto, sin preguntar cómo se paga ni guardar quién aprobó.
+   Ahora (nada se crea hasta el final):
+     1. el inventario se revisa con la ventana que ya existe (qeShortAsk, mods262): sin resolver no se sigue;
+     2. la pantalla de Ventas en «modo aprobación»: los productos de la cotización quedan fijos (para cambiarlos está «Editar», mods320)
+        y el cobro es el de siempre: «Se paga ahora» (pago rápido de mods281, mixto, billetes, recibido y cambio) o «Queda por cobrar»
+        (pago inicial con su medio y cuotas, mods270);
+     3. «Continuar» pasa por TODOS los controles de siempre de saveSale y, justo antes de crear nada (m321Gate), muestra el resumen:
+        cliente, productos, total, pago, vendedor y quién aprueba, con «Confirmar y generar venta».
+   Al confirmar la venta se crea por el MISMO camino de siempre (saveSale → cola del equipo, mods267 → relax_sale_confirm):
+     · firmada con el vendedor de la cotización (QT_SIGN, como antes);
+     · campos nuevos y opcionales DENTRO de la venta: apr = {by:{r,n}, uid, at (ISO con zona)} = quién aprobó y cuándo; fromQ = id de
+       la cotización (además de fromQuote = su folio, como siempre);
+     · la cotización queda «Vendida · venta #…» cuando el servidor confirma (qtMarkSold), con apBy / apAt / apSale (quién, cuándo, cuál).
+   Cancelar en cualquier paso (o salir de la pantalla): no se crea nada, la cotización sigue «Por aprobar» y vuelve el pedido que
+   estaba en curso. Doble toque: el botón se apaga y la puerta (M321.go) se consume una sola vez. Sin conexión: venta y pago son un
+   solo registro en la cola. Antes de confirmar se relee la cotización en la nube: si otro equipo la aprobó, vendió o cambió, no se crea nada.
+   Interruptor: localStorage abanico.m321='0' → todo como antes. */
+(function(){try{
+  Object.assign(I18N.es,{m321_ban:'Aprobando la cotización #{n}',m321_ban_v:'Vendedor: {v} · Total {t}',m321_ban_h:'Elige cómo se paga. La venta se registra solo cuando confirmes.',
+    m321_cancel:'Cancelar aprobación',m321_cancel_q:'¿Cancelar la aprobación? No se crea ninguna venta y la cotización #{n} sigue «Por aprobar».',
+    m321_cancelled:'Aprobación cancelada: la cotización #{n} sigue «Por aprobar».',
+    m321_now:'Se paga ahora',m321_later:'Queda por cobrar',m321_next:'Continuar',
+    m321_sum_h:'Confirmar la venta',m321_q:'Cotización',m321_cli:'Cliente',m321_prods:'Productos',m321_total:'Total',
+    m321_pay:'Forma de pago',m321_due:'Queda por cobrar',m321_init:'Pago inicial',m321_sched:'Cuotas programadas',m321_vend:'Vendedor',m321_by:'Aprueba',
+    m321_back:'Volver',m321_ok:'Confirmar y generar venta',
+    m321_changed:'La cotización #{n} ya no está «Por aprobar» como estaba: se aprobó, se vendió o se cambió en otro equipo. No se creó ninguna venta. Ábrela para ver cómo quedó.',
+    m321_diff:'Los productos de la venta ya no son los de la cotización #{n} (cambió el inventario o la lista). No se creó ninguna venta: revisa la cotización y vuelve a aprobarla.',
+    m321_wait:'Aprobada · venta en espera',m321_wait_d:'Aprobada: la venta está en espera de confirmar (se ve en Ventas). La cotización queda «Vendida» cuando se confirme.',
+    m321_done_wait:'Cotización #{n} aprobada: venta #{s} en espera de confirmar',
+    m321_from:'Viene de la cotización #{n}',m321_apr_by:'Aprobada por {w} · {d}',m321_sale_n:'venta #{s}'});
+  Object.assign(I18N.en,{m321_ban:'Approving quote #{n}',m321_ban_v:'Seller: {v} · Total {t}',m321_ban_h:'Choose how it is paid. The sale is recorded only when you confirm.',
+    m321_cancel:'Cancel approval',m321_cancel_q:'Cancel the approval? No sale is created and quote #{n} stays «Pending approval».',
+    m321_cancelled:'Approval canceled: quote #{n} stays «Pending approval».',
+    m321_now:'Paid now',m321_later:'To be collected',m321_next:'Continue',
+    m321_sum_h:'Confirm the sale',m321_q:'Quote',m321_cli:'Customer',m321_prods:'Products',m321_total:'Total',
+    m321_pay:'Payment method',m321_due:'To be collected',m321_init:'Initial payment',m321_sched:'Scheduled payments',m321_vend:'Seller',m321_by:'Approved by',
+    m321_back:'Back',m321_ok:'Confirm and create sale',
+    m321_changed:'Quote #{n} is no longer «Pending approval» as it was: it was approved, sold or changed on another device. No sale was created. Open it to see how it is now.',
+    m321_diff:'The products of the sale are no longer those of quote #{n} (inventory or the list changed). No sale was created: check the quote and approve it again.',
+    m321_wait:'Approved · sale waiting',m321_wait_d:'Approved: the sale is waiting to be confirmed (see Sales). The quote becomes «Sold» once it is confirmed.',
+    m321_done_wait:'Quote #{n} approved: sale #{s} waiting to be confirmed',
+    m321_from:'From quote #{n}',m321_apr_by:'Approved by {w} · {d}',m321_sale_n:'sale #{s}'});
+  const st=document.createElement('style');st.textContent=
+    '#device.m321 .cartwrap .crow .qbtn,#device.m321 .cartwrap .crow-ico,#device.m321 .ctot-ico,#device.m321 .acx-allrow,#device.m321 .acx-fld,#device.m321 .cartwrap .pkchip:not(.on){display:none!important}'+
+    '#device.m321 .cartwrap .crow input{pointer-events:none;background:transparent;border-color:transparent;box-shadow:none}'+
+    '.m321-ban{background:#e8f5e9;color:#1b5e20;align-items:flex-start}.m321-ban span{line-height:1.4}.m321-ban small{display:block;font-weight:500;color:#2e7d32;margin-top:2px}'+
+    '.m321dlg .m321-card{max-width:440px;width:calc(100% - 36px)}.m321-h{font-weight:700;font-size:17px;margin:0 0 10px;color:var(--ink)}'+
+    '.m321-sum{display:flex;flex-direction:column;gap:7px;margin-bottom:14px;max-height:62vh;overflow:auto}'+
+    '.m321-r{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:14px}.m321-r span{color:var(--muted);flex:none}'+
+    '.m321-r b{text-align:right;color:var(--ink);overflow-wrap:anywhere;min-width:0}.m321-r.big b{font-size:18px}'+
+    '.m321-sub{font-size:13px;color:var(--ink);text-align:right;margin-top:-3px}.m321-sep{border-top:1px solid var(--line,#e3e6ea);margin:3px 0}'+
+    '.m321-btns{flex-wrap:wrap}.m321-btns .m321-ok{background:#1e8e3e;color:#fff}.m321-btns .m321-ok[disabled]{opacity:.55}'+
+    '.qt-st.m321p{background:#fff4d6;color:#8a5a00}';
+  document.head.appendChild(st);
+}catch(_){}})();
+function m321On(){try{return localStorage.getItem('abanico.m321')!=='0';}catch(_){return true;}}
+/* la aprobación en curso (solo en memoria; si la app se cierra, no queda nada a medias: el borrador guardado es el pedido de antes) */
+var M321=null;
+/* todo lo de la venta en curso: se aparta al entrar y vuelve al salir (los mismos objetos: el carrito trae sus presentaciones) */
+const M321_K=['cart','cartAt','cartPrice','cartTxt','cartAdj','cartAc','scart','scPrice','scName','invAdj','saleClient','saleAddr','salePay','salePayCleared','saleMix','saleRec','saleTag','saleNote','saleStatus','saleInit','saleSched','saleDate','saleFromQuote','acxNote','pgr','q'];
+function m321Act(){try{return !!M321&&m321On()&&currentDataId()===M321.store;}catch(_){return false;}}
+function m321Who(){return {r:'d',n:(''+((state.profile&&state.profile.name)||'')).slice(0,60)};}
+function m321WhoTxt(by){try{if(typeof m320WhoTxt==='function')return m320WhoTxt(by);}catch(_){}by=by||{};return (by.n||'');}
+/* la huella de lo que se vende: productos, presentaciones, cantidades, precios y total */
+function m321Sig(){try{const a=cartItems().map(i=>{const k=cPk(i.id);return [''+i.id,+i.q||0,Math.round((+linePrice(i.id)||0)*100),k?''+k.id+':'+k.f:''];}).map(x=>JSON.stringify(x)).sort();
+  const b=svcCartItems().map(i=>JSON.stringify([''+i.id,+i.q||0,Math.round((+svcLinePrice(i.id)||0)*100)])).sort();
+  return JSON.stringify([a,b,Math.round(cartTotal()*100)]);}catch(_){return '';}}
+function m321Dlg(){let d=document.getElementById('m321dlg');if(d)return d;
+  d=document.createElement('div');d.className='permdlg askdlg m321dlg';d.id='m321dlg';
+  d.innerHTML='<div class="askcard m321-card" role="dialog" aria-modal="true"><div class="m321-h"></div><div class="m321-sum"></div><div class="askbtns m321-btns"><button type="button" data-m321="back"></button><button type="button" class="m321-ok" data-m321="ok"></button></div></div>';
+  (document.getElementById('device')||document.body).appendChild(d);
+  d.addEventListener('click',e=>{if(e.target===d)m321DlgClose();});return d;}
+function m321DlgClose(){const d=document.getElementById('m321dlg');if(d)d.classList.remove('on');}
+
+/* ---------- 1. APROBAR: inventario y a la pantalla de cobro (nada se crea) ---------- */
+async function m321Approve(){const q=quoteById(state.qtOpen);if(!q||isSeller()||quoteStatus(q)!=='pend')return;
+  if(state.editSale||state.quoteMode||M321){toast(t('qt_busy'));return;}
+  if(qtPendFor(q)){await appAlert(ti('qt_pend_dup',{n:q.folio}));return;}
+  if(typeof qeShortAsk==='function'&&await qeShortAsk(q))return;   /* la ventana de inventario de siempre: sin resolver, no se sigue */
+  const qq=quoteById(q.id);if(!qq||quoteStatus(qq)!=='pend'||qtPendFor(qq))return;   /* de nuevo, tras la pregunta */
+  if(state.editSale||state.quoteMode||M321){toast(t('qt_busy'));return;}
+  const c=quoteLinesToCart(qq.lines);if(c.chg.length&&!await appConfirm(qtChgTxt(c.chg)+'\n\n'+t('qt_chg_apr')))return;   /* mods240: presentaciones que cambiaron */
+  if(M321||state.editSale||state.quoteMode)return;
+  try{saveCartDraft();}catch(_){}   /* el pedido que estaba en curso queda guardado tal como estaba */
+  const stash={};M321_K.forEach(k=>{stash[k]=state[k];});
+  M321={qid:qq.id,folio:qq.folio,store:currentDataId(),sign:{vend:qq.tat.by,vendN:qq.tat.n||''},vendN:qq.tat.n||'',total:+qq.total||0,stash,
+    ver:+qq.ver||0,sig:typeof m320Sig==='function'?m320Sig(qq):'',go:false,stamp:false,saving:false,busy:false,saleId:null,sale:null};
+  state.cart=c.cart;cartOrderFrom(c.order);state.cartPrice=c.cp;state.scart=c.sc;state.scPrice=c.sp;state.scName=c.sn;
+  state.cartTxt={};state.cartAdj={};state.cartAc={};state.invAdj={};state.acxNote='';state.pgr=null;state.saleMix=null;state.saleRec='';state.q='';
+  state.saleClient=qq.client||'';state.saleAddr='';state.saleNote=ti('qt_sale_note',{n:qq.folio})+(qq.note?' · '+qq.note:'');
+  state.salePay='';state.salePayCleared=false;state.saleTag='';state.saleStatus='pagado';state.saleInit='';state.saleSched=[];state.saleDate='';state.saleFromQuote=qq.id;
+  M321.sig0=m321Sig();
+  closeQuote();go('nueva');}
+{const _qa=qtApprove;qtApprove=function(){if(!m321On())return _qa.apply(this,arguments);return m321Approve();};}
+/* el inventario frena la venta al «Continuar» o al confirmar (otro equipo vendió mientras se cobraba): el aviso de siempre
+   y se vuelve a la cotización, sin crear nada y con el pedido de antes, como hoy (los productos están fijos: aquí no se pueden corregir) */
+{const _icb=invCartBlock;invCartBlock=function(){const r=_icb.apply(this,arguments);if(r&&m321Act()){const M=M321;m321End();try{go('quotes');if(quoteById(M.qid))openQuote(M.qid);}catch(_){}}return r;};}
+
+/* ---------- salir sin crear nada: vuelve el pedido de antes ---------- */
+function m321End(){const M=M321;if(!M)return;M321=null;m321DlgClose();
+  try{document.getElementById('device').classList.remove('m321');}catch(_){}
+  if(currentDataId()===M.store){const S=M.stash;M321_K.forEach(k=>{state[k]=S[k];});try{_draftLast=null;saveCartDraft();}catch(_){}}}
+async function m321Cancel(ask){const M=M321;if(!M||M.saving||M.busy)return;
+  if(ask&&!await appConfirm(ti('m321_cancel_q',{n:M.folio})))return;
+  if(M321!==M||M.saving||M.busy)return;
+  m321End();go('quotes');try{if(quoteById(M.qid))openQuote(M.qid);}catch(_){}toast(ti('m321_cancelled',{n:M.folio}));}
+/* la cotización ya no está como estaba (otro equipo la aprobó, vendió o cambió) o la venta ya no es la cotización */
+function m321Stop(key){const M=M321;if(!M)return;m321End();try{go('quotes');if(quoteById(M.qid))openQuote(M.qid);}catch(_){}appAlert(ti(key,{n:M.folio}));}
+/* irse a otra pantalla, a otra tienda, o que algo quite la cotización de la venta = cancelar */
+function m321Watch(){if(!M321)return;
+  if(!m321On()||currentDataId()!==M321.store){M321=null;m321DlgClose();try{document.getElementById('device').classList.remove('m321');}catch(_){}return;}
+  if(M321.saving)return;
+  if(state.screen!=='nueva'||state.quoteMode||state.editSale||state.saleFromQuote==null||''+state.saleFromQuote!==''+M321.qid){const f=M321.folio;m321End();toast(ti('m321_cancelled',{n:f}));}}
+
+/* ---------- 2. la pantalla de cobro ---------- */
+{const _sn=SCREENS.nueva;SCREENS.nueva=function(){if(!m321Act()||state.quoteMode||state.editSale)return _sn.apply(this,arguments);
+  try{const q=quoteById(M321.qid);
+    return `<div class="stickhead"><div class="backrow" data-m321="cancel">${svg('<path d="M15 6l-6 6 6 6"/>')} ${exEsc(t('m321_cancel'))}</div><div class="editbanner m321-ban">${svg('<path d="M5 12l5 5L20 7"/>')}<span><b>${exEsc(ti('m321_ban',{n:M321.folio}))}</b><br>${exEsc(ti('m321_ban_v',{v:M321.vendN||'—',t:money(q?(+q.total||0):M321.total)}))}<small>${exEsc(t('m321_ban_h'))}</small></span></div></div>
+  <div class="pad" style="padding-top:10px">${saleHas()?saleCartHTML():''}</div>`;}
+  catch(e){console.error('mods321 pantalla',e);return _sn.apply(this,arguments);}};}
+/* después de dibujar: productos fijos (sin teclado), «Se paga ahora / Queda por cobrar» y «Continuar» */
+function m321Paint(){const dev=document.getElementById('device');const on=m321Act()&&state.screen==='nueva'&&!state.quoteMode&&!state.editSale;
+  if(dev)dev.classList.toggle('m321',on);if(!on)return;const body=document.getElementById('body');if(!body)return;
+  body.querySelectorAll('.cartwrap .crow input').forEach(el=>{el.readOnly=true;el.tabIndex=-1;});
+  const lb=(sel,k)=>{const b=body.querySelector(sel);if(!b)return;const n=b.lastChild;if(n&&n.nodeType===3)n.textContent=' '+t(k);};
+  lb('[data-act="salestatus:pagado"]','m321_now');lb('[data-act="salestatus:cobrar"]','m321_later');lb('.saveact .savebtn[data-act="savesale"]','m321_next');}
+{const _r=render;render=function(){try{m321Watch();}catch(e){console.error('mods321 vigilar',e);}const x=_r.apply(this,arguments);try{m321Paint();}catch(e){console.error('mods321 pintar',e);}return x;};}
+{const _l=cartLiveRefresh;cartLiveRefresh=function(){const x=_l.apply(this,arguments);try{m321Paint();}catch(_){}return x;};}
+/* los toques: cancelar, volver, confirmar; y nada de lo que cambia productos, cantidades, precios o descuentos */
+document.addEventListener('click',e=>{try{const el=e.target&&e.target.closest&&e.target.closest('[data-m321]');
+  if(el){e.preventDefault();e.stopPropagation();const a=el.dataset.m321;if(a==='cancel')m321Cancel(true);else if(a==='back')m321DlgClose();else if(a==='ok')m321Confirm();return;}
+  if(!m321Act()||state.screen!=='nueva'||!e.target.closest)return;
+  if(e.target.closest('#body .cartwrap .crow .qbtn,#body .cartwrap .crow .cico,#body .cartwrap .crow [data-cdel],#body .cartwrap .pkchip,#body .ctot-ico,#body .acx-allrow,#body .acx-fld')){e.preventDefault();e.stopPropagation();}}
+  catch(err){console.error('mods321 toque',err);}},true);
+{const _sc=saleCancel;saleCancel=async function(){if(m321Act())return m321Cancel(true);return _sc.apply(this,arguments);};}
+{const _sd=saveCartDraft;saveCartDraft=function(){if(m321Act())return;return _sd.apply(this,arguments);};}   /* el borrador guardado sigue siendo el pedido de antes */
+{const _fs=finishSale;finishSale=function(){if(m321Act())return;return _fs.apply(this,arguments);};}
+
+/* ---------- 3. «Continuar»: los controles de siempre y, antes de crear nada, el resumen ---------- */
+/* toda llamada a saveSale en modo aprobación lleva la firma del vendedor de la cotización (también las que vuelven solas tras una pregunta) */
+{const _s=saveSale;saveSale=function(){if(!m321Act())return _s.apply(this,arguments);const p=QT_SIGN;QT_SIGN=M321.sign;try{return _s.apply(this,arguments);}finally{QT_SIGN=p;}};}
+{const _qb=qtSoldBlock;qtSoldBlock=function(){try{if(m321Act()){const q=quoteById(M321.qid);
+    if(!q||quoteStatus(q)!=='pend'||q.soldSale!=null||qtPendFor(q)||lgPend().some(x=>x&&x.kind==='sale'&&x.qid!=null&&''+x.qid===''+M321.qid&&(!M321.saleId||!x.sale||''+x.sale.id!==''+M321.saleId))){m321Stop('m321_changed');return true;}
+    return false;}}catch(e){console.error('mods321 vendida',e);}return _qb.apply(this,arguments);};}
+/* dentro de saveSale, después de TODOS los controles y antes de restar inventario o numerar: true = no se crea nada (todavía) */
+function m321Gate(){try{if(!m321Act())return false;
+  if(M321.saving&&!M321.go)return true;   /* ya se está guardando */
+  const q=quoteById(M321.qid);if(!q||quoteStatus(q)!=='pend'){m321Stop('m321_changed');return true;}
+  if(m321Sig()!==M321.sig0){m321Stop('m321_diff');return true;}
+  if(M321.go){M321.go=false;M321.stamp=true;return false;}   /* confirmado: se crea */
+  m321Review();return true;}catch(e){console.error('mods321 puerta',e);return true;}}
+/* dentro de saveSale, con la venta armada y antes de guardarla: quién aprobó, cuándo y de qué cotización viene */
+function m321Stamp(sale){try{if(!m321Act()||!M321.stamp||!sale)return;M321.stamp=false;
+  sale.fromQ=M321.qid;sale.apr={by:m321Who(),at:new Date().toISOString()};try{const u=typeof sqUid==='function'?sqUid():'';if(u)sale.apr.uid=u;}catch(_){}
+  M321.saleId=sale.id;M321.sale=sale;}catch(e){console.error('mods321 sello',e);}}
+function m321SumHTML(){const tot=cartTotal(),cob=(state.saleStatus||'pagado')==='cobrar',n=cartItems().length+svcCartItems().length;
+  const R=(l,v,c)=>`<div class="m321-r${c?' '+c:''}"><span>${exEsc(l)}</span><b>${v}</b></div>`,S=x=>`<div class="m321-sub">${exEsc(x)}</div>`;
+  let pay='';
+  if(!cob){const ps={total:tot,pay:state.salePay||'',status:'pagado'};const mx=mxForSale();if(mx)ps.mix=mx;try{mpgSaleCash(ps);}catch(_){}
+    let L=[];try{L=mxLines(ps)||[];}catch(_){}
+    pay=R(t('m321_now'),exEsc((ps.pay?(payLbl(ps.pay)||ps.pay):'—')+(mx?'':' · '+money(tot))))+L.map(x=>S((''+x).trim())).join('');}
+  else{const ini=saleInitAmt(),m=(typeof mpgInitM==='function'&&mpgInitM().m)||'',sch=(state.saleSched||[]).filter(x=>x&&+x.p>0).length;
+    pay=R(t('m321_due'),exEsc(money(Math.max(0,tot-ini))))+(ini>0?R(t('m321_init'),exEsc(money(ini)+(m?' · '+(payLbl(m)||m):''))):'')+(sch?R(t('m321_sched'),exEsc(''+sch)):'');}
+  return R(t('m321_q'),exEsc('#'+M321.folio))+R(t('m321_cli'),exEsc((state.saleClient||'').trim()||'—'))+R(t('m321_prods'),exEsc(''+n))+R(t('m321_total'),exEsc(money(tot)),'big')+
+    '<div class="m321-sep"></div>'+pay+'<div class="m321-sep"></div>'+R(t('m321_vend'),exEsc(M321.vendN||'—'))+R(t('m321_by'),exEsc(m321WhoTxt(m321Who())+' · '+qeWhen(Date.now())));}
+function m321Review(){const d=m321Dlg();d.querySelector('.m321-h').textContent=t('m321_sum_h');d.querySelector('.m321-sum').innerHTML=m321SumHTML();
+  const b=d.querySelector('[data-m321="back"]'),ok=d.querySelector('[data-m321="ok"]');b.textContent=t('m321_back');ok.textContent=t('m321_ok');ok.disabled=false;
+  d.classList.add('on');try{if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();}catch(_){}}
+/* la cotización en la nube: si otro equipo ya la aprobó, vendió, rechazó o cambió, no se crea nada (sin respuesta: sigue lo del equipo) */
+async function m321Fresh(M){try{if(!sbOnline())return true;
+  const r=await Promise.race([sbPullDoc(M.store,'quotes'),new Promise(res=>setTimeout(()=>res(undefined),6000))]);
+  if(!Array.isArray(r))return true;const cq=r.find(x=>x&&''+x.id===''+M.qid);if(!cq)return true;
+  const gone=!!cq.del||cq.soldSale!=null||cq.ap==='ok'||cq.ap==='no';
+  let dirty=true;try{dirty=!!SB_DIRTY[M.store+'|quotes'];}catch(_){}
+  const changed=(+cq.ver||0)>M.ver||(!dirty&&!!M.sig&&typeof m320Sig==='function'&&m320Sig(cq)!==M.sig);
+  if(gone||changed){if(M321===M)m321Stop('m321_changed');return false;}
+  return true;}catch(e){console.error('mods321 nube',e);return true;}}
+function m321Made(id){try{return !!id&&((state.sales||[]).some(s=>s&&''+s.id===''+id)||lgPend().some(x=>x&&x.sale&&''+x.sale.id===''+id));}catch(_){return false;}}
+/* «Confirmar y generar venta» */
+async function m321Confirm(){const M=M321;if(!M||!m321Act()||M.busy||M.saving)return;M.busy=true;
+  const ok=document.querySelector('#m321dlg [data-m321="ok"]');if(ok)ok.disabled=true;
+  try{if(!await m321Fresh(M))return;if(M321!==M||!m321Act())return;
+    m321DlgClose();M.go=true;M.saving=true;
+    let r=null;try{r=saveSale();}catch(e){console.error('mods321 guardar',e);}
+    if(r&&typeof r.then==='function'){try{await r;}catch(e){console.error('mods321 guardar',e);}}
+    M.go=false;M.stamp=false;
+    if(M.saleId&&m321Made(M.saleId)){m321Finish(M);return;}
+    M.saving=false;if(M321===M)render();}   /* algo lo frenó (y ya lo dijo): sigue la aprobación, nada se creó */
+  finally{M.busy=false;if(ok)ok.disabled=false;}}
+/* la venta quedó creada: vuelve el pedido de antes; la cotización se marca cuando la venta existe en firme */
+function m321Finish(M){if(M321===M)M321=null;m321DlgClose();try{document.getElementById('device').classList.remove('m321');}catch(_){}
+  if(currentDataId()===M.store){const S=M.stash;M321_K.forEach(k=>{state[k]=S[k];});try{_draftLast=null;saveCartDraft();}catch(_){}}
+  const q=quoteById(M.qid);const sold=!!q&&q.soldSale!=null;if(sold)m321Mark(q,M.sale);   /* sin la cola (libro apagado): ya quedó vendida */
+  try{persist();}catch(_){}try{QT_SEEN=qtSnap();}catch(_){}render();
+  toast(sold?ti('qt_apr_done',{n:M.folio,s:q.soldSale}):ti('m321_done_wait',{n:M.folio,s:(M.sale&&M.sale.folio)||''}));}
+/* quién aprobó, cuándo y cuál venta, en la cotización (campos nuevos y opcionales) */
+function m321Mark(q,sale){try{if(!q||!sale||!sale.apr||q.apSale===sale.id)return false;
+  if(q.tat&&q.ap!=='ok')q.ap='ok';q.apAt=Date.parse(sale.apr.at)||Date.now();q.apBy=sale.apr.by||null;q.apSale=sale.id;q.edited=Date.now();return true;}catch(_){return false;}}
+/* al confirmar el servidor la venta de la cola: la cotización de ESA venta (por su id; el folio puede repetirse) */
+{const _qm=qtMarkSold;qtMarkSold=function(sale,sv){const r=_qm.apply(this,arguments);try{if(m321On()&&sale&&sale.apr&&sale.fromQ!=null){const q=quoteById(sale.fromQ);
+    if(q){if(q.soldSale==null){q.soldSale=(sv&&sv.folio)||sale.folio;q.edited=Date.now();}m321Mark(q,sale);}}}catch(e){console.error('mods321 marcar',e);}return r;};}
+
+/* ---------- lo que se ve después ---------- */
+/* la lista: «Vendida · venta #…» (el dueño) y «Aprobada · venta en espera» mientras la venta está en la cola */
+{const _ql=quoteStLbl;quoteStLbl=function(q){try{if(m321On()&&q&&!isSeller()){const st=quoteStatus(q);
+    if(st==='pend'&&qtPendFor(q))return `<span class="qt-st m321p">${exEsc(t('m321_wait'))}</span>`;
+    if(st==='sold')return `<span class="qt-st sold">${exEsc(ti('qt_sold_n',{n:q.soldSale}))}</span>`;}}catch(_){}return _ql.apply(this,arguments);};}
+/* el detalle de la cotización: quién aprobó y cuándo; con la venta en espera, sin «Aprobar» otra vez */
+{const _qd=qtDecorate;qtDecorate=function(){const r=_qd.apply(this,arguments);try{if(!m321On())return r;const q=quoteById(state.qtOpen),b=document.getElementById('quoteBody');if(!q||!b)return r;
+    const acts=b.querySelector('.qt-acts');
+    if(!isSeller()&&q.tat&&quoteStatus(q)==='pend'&&qtPendFor(q)){b.querySelectorAll('.qt-apr,[data-act="qtedit"]').forEach(e=>e.remove());if(!b.querySelector('.m321w')){const h=`<div class="qt-wait m321w">${exEsc(t('m321_wait_d'))}</div>`;if(acts)acts.insertAdjacentHTML('beforebegin',h);else b.insertAdjacentHTML('beforeend',h);}}
+    if(q.apBy&&!b.querySelector('.m321-apby')){const h=`<div class="qt-tatby m321-apby">${svg('<path d="M5 12l5 5L20 7"/>')}<span>${exEsc(ti('m321_apr_by',{w:m321WhoTxt(q.apBy),d:qeWhen(q.apAt||Date.now())}))}${q.soldSale!=null?' · '+exEsc(ti('m321_sale_n',{s:q.soldSale})):''}</span></div>`;
+      if(acts)acts.insertAdjacentHTML('beforebegin',h);else b.insertAdjacentHTML('beforeend',h);}}
+  catch(e){console.error('mods321 detalle',e);}return r;};}
+/* el detalle de la venta: de qué cotización viene y quién la aprobó */
+function m321SaleDeco(id){try{if(!m321On())return;const s=(state.sales||[]).find(x=>x&&''+x.id===''+id),body=document.getElementById('saleBody');if(!s||!body||s.fromQuote==null||body.querySelector('.m321-from'))return;
+  const d=body.querySelector('.sd-date');if(!d)return;const a=s.apr&&s.apr.by?' · '+ti('m321_apr_by',{w:m321WhoTxt(s.apr.by),d:qeWhen(Date.parse(s.apr.at)||Date.now())}):'';
+  d.insertAdjacentHTML('afterend',`<div class="sd-date m321-from">${svg('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>')} ${exEsc(ti('m321_from',{n:s.fromQuote})+a)}</div>`);}catch(e){console.error('mods321 venta',e);}}
+{const _od=openSaleDet;openSaleDet=async function(id){const r=await _od.apply(this,arguments);m321SaleDeco(id);return r;};}
 </script>

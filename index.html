@@ -14424,7 +14424,7 @@ try{['input','keydown','compositionupdate'].forEach(ev=>document.addEventListene
 /* ---- Protección: una lista vacía nunca pisa automáticamente una con datos ---- */
 // Documentos de los módulos tipo Mi Negocio: key = documento en la nube, st = campo en state, core = protegido contra vacíos
 // (las listas core usan borrado suave del:true, así nunca quedan vacías por una acción del usuario)
-const MOD_DOCS=[{key:'invlog',st:'invLog',core:true},{key:'extras',st:'extraMoves',core:true},{key:'extracats',st:'extraCats'},{key:'providers',st:'providers',core:true},{key:'employees',st:'employees',core:true},{key:'payroll',st:'payroll',core:true},{key:'attendance',st:'attendance',core:true},{key:'services',st:'services',core:true},{key:'events',st:'events',core:true},{key:'quotes',st:'quotes',core:true},{key:'units',st:'units'},{key:'paymethods',st:'payMethods'},{key:'saletags',st:'saleTags'},{key:'sellers',st:'sellers',core:true},{key:'cashcuts',st:'cashCuts',core:true},{key:'cashdenoms',st:'cashDenoms'},{key:'autocons',st:'autoCons',core:true},{key:'visits',st:'visits',core:true},{key:'cashbox',st:'cashBox',core:true},{key:'routes',st:'routes',core:true},{key:'rounds',st:'rounds',core:true},{key:'live',st:'live',core:true}];   /* mods275: rutas de visita · mods276: recorridos · mods277: última ubicación del recorrido en curso */   /* mods271: cierres y aperturas de caja */   /* mods266: visitas a clientes */   /* mods248: autoconsumo */   /* mods243: billetes y monedas de la caja */   /* mods207: cierres de caja */   /* mods205: vendedores de la tienda */
+const MOD_DOCS=[{key:'invlog',st:'invLog',core:true},{key:'extras',st:'extraMoves',core:true},{key:'extracats',st:'extraCats'},{key:'providers',st:'providers',core:true},{key:'employees',st:'employees',core:true},{key:'payroll',st:'payroll',core:true},{key:'attendance',st:'attendance',core:true},{key:'services',st:'services',core:true},{key:'events',st:'events',core:true},{key:'quotes',st:'quotes',core:true},{key:'units',st:'units'},{key:'paymethods',st:'payMethods'},{key:'saletags',st:'saleTags'},{key:'sellers',st:'sellers',core:true},{key:'cashcuts',st:'cashCuts',core:true},{key:'cashdenoms',st:'cashDenoms'},{key:'autocons',st:'autoCons',core:true},{key:'visits',st:'visits',core:true},{key:'cashbox',st:'cashBox',core:true},{key:'routes',st:'routes',core:true},{key:'rounds',st:'rounds',core:true},{key:'live',st:'live',core:true},{key:'vmown',st:'vmown',core:true}];   /* mods322: el nombre del dueño en modo vendedor (uno por tienda) */   /* mods275: rutas de visita · mods276: recorridos · mods277: última ubicación del recorrido en curso */   /* mods271: cierres y aperturas de caja */   /* mods266: visitas a clientes */   /* mods248: autoconsumo */   /* mods243: billetes y monedas de la caja */   /* mods207: cierres de caja */   /* mods205: vendedores de la tienda */
 const modDoc=k=>MOD_DOCS.find(x=>x.key===k);
 function modLocal(){const o={};MOD_DOCS.forEach(m=>o[m.st]=state[m.st]||[]);return o;}
 const CORE_KEYS=new Set(['products','sales','clients','purchases','porders'/* mods147e */,...MOD_DOCS.filter(m=>m.core).map(m=>m.key)]);
@@ -17345,7 +17345,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261216051625';
+const APP_VERSION='20261216125215';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -27351,4 +27351,222 @@ function m321SaleDeco(id){try{if(!m321On())return;const s=(state.sales||[]).find
   const d=body.querySelector('.sd-date');if(!d)return;const a=s.apr&&s.apr.by?' · '+ti('m321_apr_by',{w:m321WhoTxt(s.apr.by),d:qeWhen(Date.parse(s.apr.at)||Date.now())}):'';
   d.insertAdjacentHTML('afterend',`<div class="sd-date m321-from">${svg('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>')} ${exEsc(ti('m321_from',{n:s.fromQuote})+a)}</div>`);}catch(e){console.error('mods321 venta',e);}}
 {const _od=openSaleDet;openSaleDet=async function(id){const r=await _od.apply(this,arguments);m321SaleDeco(id);return r;};}
+/* ===== mods322 (16-dic-2026): PARTE 4 de «Cuatro integraciones» (documento de Fabio del 14-dic) — el dueño en modo Vendedor TAT igual
+   que un vendedor TAT, y su recorrido visible desde otro dispositivo. Plan: cambios/mods322/PLAN_mods322.md (autorizado el 16-dic).
+   4.2 UNA identidad: el nombre con que el dueño firma en modo vendedor queda en la tienda (documento nuevo `vmown`, en MOD_DOCS:
+       [{id:'DM'+tienda, n, at, edited}]), no solo en el equipo (abanico.vmn, mods295). Un equipo con nombre y la tienda sin nombre: lo sube
+       sin preguntar (solo si pudo leer la nube). Tienda y equipo con nombres distintos: pregunta una vez «¿Con qué nombre quedas…?».
+       Antes de guardar se relee la nube: si otro equipo guardó otro nombre, se pregunta (no se pisa en silencio). Lo guardado antes
+       (vm.n de cada venta, tat.n de cada cotización) no se reescribe: todo se enlaza por el id 'DM…', que ya era el mismo en todos los equipos.
+   4.3 Rutas: el selector «Vendedor asignado» suma «Nombre · Dueño» (id 'DM…') y la lista de rutas lo reconoce. «Mi ruta» (que ya filtra
+       por id) le aparece al dueño en modo TAT. «Compró» cuenta también sus ventas (firmadas vm.id en vez de vend).
+   4.4 Otro dispositivo:
+       · solo el equipo que tiene el recorrido (rd.dev, que ya existía) envía la ubicación; otro equipo de la misma persona ve en «Mi ruta»
+         «Recorrido en curso en otro dispositivo desde hh:mm» y «Continuar en este dispositivo» (pasa el envío aquí; el otro deja de enviar);
+       · iniciar un recorrido pide conexión y relee los recorridos de la nube antes de crear (un doble toque, un reintento o dos equipos a la
+         vez dejan uno solo: si aun así quedan dos abiertos, los dos equipos se quedan con el más antiguo y el otro se marca borrado);
+       · el dueño que vuelve a modo Dueño con su recorrido abierto en ESTE equipo sigue enviando, con el aviso «Compartiendo tu ubicación…»
+         y «Finalizar recorrido» en el aviso.
+   4.5 Privacidad en el servidor: la ubicación en vivo va en un documento por persona, 'live:<id>' (no en el documento compartido 'live').
+       Con la regla nueva del servidor (cambios/mods322/sql/ubicacion_privada_up.sql) un vendedor solo lee y escribe el suyo y el dueño lee
+       todos. Un servidor sin esa regla descarta en silencio el documento nuevo de un vendedor: la app lo nota (relee una vez) y para ese
+       vendedor sigue con el documento 'live' de siempre (como hoy). El dueño siempre lee los dos.
+   Interruptor: localStorage abanico.m322='0' → todo queda como antes (mods321). */
+function m322On(){try{return localStorage.getItem('abanico.m322')!=='0';}catch(_){return true;}}
+(function(){try{
+  Object.assign(I18N.es,{m322_name_pick:'¿Con qué nombre quedas como vendedor? Desde ahora lo usarán todos tus equipos.',
+    m322_other_dev:'Recorrido en curso en otro dispositivo · desde las {h}',m322_take:'Continuar en este dispositivo',
+    m322_took:'El recorrido sigue en este dispositivo: desde aquí se comparte la ubicación',
+    m322_need_net:'Necesitas conexión para iniciar el recorrido',m322_need_net_take:'Necesitas conexión para pasar el recorrido a este dispositivo',
+    m322_cant_check:'No se pudo revisar en la nube. Intenta de nuevo.',m322_dup:'Ya había un recorrido en curso: sigues en ese',
+    m322_ended_there:'Ese recorrido ya se finalizó en el otro dispositivo'});
+  Object.assign(I18N.en,{m322_name_pick:'Which name do you want as a seller? All your devices will use it from now on.',
+    m322_other_dev:'Round in progress on another device · since {h}',m322_take:'Continue on this device',
+    m322_took:'The round continues on this device: the location is shared from here',
+    m322_need_net:'You need a connection to start the round',m322_need_net_take:'You need a connection to move the round to this device',
+    m322_cant_check:'Could not check the cloud. Try again.',m322_dup:'A round was already in progress: you continue on that one',
+    m322_ended_there:'That round was already finished on the other device'});
+  if(m322On()){
+    Object.assign(I18N.es,{vm_name_q:'¿Con qué nombre quedan tus ventas y cotizaciones en modo vendedor? Se pide una sola vez y lo usarán todos tus equipos.'});
+    Object.assign(I18N.en,{vm_name_q:'Which name should your sales and quotes carry in seller mode? Asked only once; all your devices will use it.'});
+    const css=document.createElement('style');css.id='m322Style';
+    css.textContent='.pf-dchip[hidden]{display:none}'+   /* la pastilla vacía del menú del dueño (estaba desde antes): oculta de verdad */
+      '.rk-ind .m322-end{order:2;flex:none;font:700 11.5px var(--ui);color:#2e7d4f;background:#fff;border:0;border-radius:999px;padding:3px 10px;min-height:24px;cursor:pointer}'+
+      '.rk-ind.warn .m322-end{color:#ef6c00}';
+    document.head.appendChild(css);}
+  document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-m322]');if(!el||!m322On())return;e.preventDefault();e.stopPropagation();
+    const k=el.dataset.m322;if(k==='end')m322End();else if(k==='take')m322Take();},true);
+}catch(e){console.error('mods322 arranque',e);}})();
+
+/* lee un documento de la tienda en la nube: {ok:false} si no se pudo (sin conexión, error, más de 8 s) */
+async function m322Cloud(key){try{const id=currentDataId();if(!id||!sbOnline())return {ok:false};const sb=await sbInit();if(!sb)return {ok:false};
+    const r=await Promise.race([sb.from('store_docs').select('data').eq('store_id',id).eq('doc_key',key).maybeSingle(),new Promise(res=>setTimeout(()=>res(null),8000))]);
+    if(!r||r.error||id!==currentDataId())return {ok:false};return {ok:true,id,data:r.data?r.data.data:null};}catch(_){return {ok:false};}}
+
+/* ---------------- 4.2 una sola identidad ---------------- */
+const M322_VMN=vmName,M322_VMN_SET=vmNameSet;   /* el nombre guardado en ESTE equipo (mods295) */
+let M322_NM=false;
+function m322OwnRec(){try{const id=vmId();return (state.vmown||[]).find(x=>x&&''+x.id===id&&!x.del)||null;}catch(_){return null;}}
+function m322OwnName(){const r=m322OwnRec();return r?(''+(r.n||'')).trim().slice(0,40):'';}
+function m322DevName(){try{return (''+(M322_VMN()||'')).trim().slice(0,40);}catch(_){return '';}}
+{const _f=vmName;vmName=function(){try{if(m322On()&&vmOwner()){const n=m322OwnName();if(n)return n;}}catch(_){}return _f.apply(this,arguments);};}
+function m322OwnPut(rec,push){state.vmown=(state.vmown||[]).filter(x=>!(x&&''+x.id===''+rec.id)).concat([rec]);if(push)persist();else persistLocal();}
+/* deja n como el nombre de la tienda y de este equipo. quiet: si no se pudo leer la nube, no hace nada (se reintenta después).
+   force: el dueño ya escogió n en la pregunta (no se vuelve a preguntar). Vuelve el nombre que quedó, o null. */
+async function m322NameSave(n,quiet,force){n=(''+(n||'')).trim().slice(0,40);if(!n)return null;
+  const c=await m322Cloud('vmown');if(!c.ok&&quiet)return null;
+  if(c.ok){const L=Array.isArray(c.data)?c.data:[],cr=L.find(x=>x&&''+x.id===vmId()&&!x.del),cn=cr?(''+(cr.n||'')).trim().slice(0,40):'';
+    if(cn===n){m322OwnPut(cr,false);M322_VMN_SET(n);return n;}
+    if(cn&&!force){if(ASK_DONE)return null;const i=await appMenu(t('m322_name_pick'),[cn,n]);if(i!==0&&i!==1)return null;
+      if(i===0){m322OwnPut(cr,false);M322_VMN_SET(cn);try{vmSync();renderDrawer();}catch(_){}return cn;}}}
+  m322OwnPut({id:vmId(),n,at:Date.now(),edited:Date.now()},true);M322_VMN_SET(n);try{vmSync();renderDrawer();}catch(_){}return n;}
+/* la tienda y este equipo: sin nombre en la tienda → sube el del equipo; nombres distintos → pregunta (si ask) */
+async function m322NameCheck(ask){if(!m322On()||M322_NM)return;try{if(!vmCan())return;}catch(_){return;}
+  const cn=m322OwnName(),ln=m322DevName();if(!ln||cn===ln)return;
+  M322_NM=true;try{if(!cn){await m322NameSave(ln,true);return;}
+    if(!ask||ASK_DONE)return;const i=await appMenu(t('m322_name_pick'),[cn,ln]);
+    if(i===0){M322_VMN_SET(cn);try{vmSync();renderDrawer();}catch(_){}}else if(i===1)await m322NameSave(ln,false,true);}
+  catch(e){try{console.error('mods322 nombre',e);}catch(_){}}finally{M322_NM=false;}}
+{const _f=vmSet;vmSet=async function(k){if(!m322On()||M322_NM)return _f.apply(this,arguments);
+  /* «Mi ruta» es una pantalla del modo vendedor: al volver a Dueño se cierra (el recorrido sigue; el aviso de ubicación queda arriba) */
+  if(!k){const r=await _f.apply(this,arguments);try{if(!vmTipo()&&typeof RJ!=='undefined'&&RJ)rjClose();}catch(_){}return r;}
+  let can=false;try{can=vmCan();}catch(_){}if(!can)return _f.apply(this,arguments);
+  try{await m322NameCheck(true);}catch(_){}
+  const r=await _f.apply(this,arguments);
+  try{if(vmTipo()&&!m322OwnName()){const ln=m322DevName();if(ln&&!M322_NM){M322_NM=true;try{await m322NameSave(ln,true);}finally{M322_NM=false;}}}}catch(_){}
+  return r;};}
+/* después de bajar la tienda: el nombre del equipo sube solo; la pregunta, solo si está en modo vendedor y no hay nada abierto */
+{const _f=sbPullStore;sbPullStore=async function(id){const r=await _f.apply(this,arguments);
+  try{if(r&&m322On()&&id===currentDataId())setTimeout(()=>{try{if(id!==currentDataId()||!vmCan())return;const idle=!ASK_DONE&&!(typeof topLayer==='function'&&topLayer());m322NameCheck(!!vmTipo()&&idle);}catch(_){}},1500);}catch(_){}
+  return r;};}
+
+/* ---------------- 4.3 el dueño en las rutas ---------------- */
+function m322OwnLbl(){const n=m322OwnName()||m322DevName();return (n?n+' · ':'')+t('vm_owner');}
+{const _f=rtSel;rtSel=function(id,cur,first,opts){try{if(id==='rtSeller'&&m322On()){const v=vmId();let can=false;try{can=vmCan();}catch(_){}
+    if((can||''+cur===v)&&!(opts||[]).some(o=>o&&o[0]===v))opts=(opts||[]).concat([[v,m322OwnLbl()]]);}}catch(_){}return _f.call(this,id,cur,first,opts);};}
+{const _f=rtSellerName;rtSellerName=function(id){try{if(m322On()&&id!=null&&vmIsId(''+id)&&''+id===vmId())return m322OwnLbl();}catch(_){}return _f.apply(this,arguments);};}
+/* «Compró»: las ventas del dueño en modo vendedor van firmadas vm:{id} (no vend). Solo mientras se calcula un recorrido 'DM…' */
+let M322_VMC=0;
+{const _f=rjSalesAll;rjSalesAll=function(){const L=_f.apply(this,arguments);if(!M322_VMC)return L;return L.map(s=>s&&s.vend==null&&s.vm&&s.vm.id!=null?Object.assign({},s,{vend:''+s.vm.id}):s);};}
+{const _f=rjBuys;rjBuys=function(rd){if(!m322On()||!rd||!vmIsId(''+rd.sid))return _f.apply(this,arguments);M322_VMC++;try{return _f.apply(this,arguments);}finally{M322_VMC--;}};}
+
+/* ---------------- 4.4 un recorrido, un dispositivo que envía ---------------- */
+/* quién envía desde este equipo: el vendedor (o el dueño en modo vendedor) y, en modo Dueño, el dueño con su id 'DM…' */
+function m322Who(){try{if(isSeller())return rjMe();if(vmCan())return {id:vmId(),n:(''+(vmName()||'')).slice(0,60)};}catch(_){}return null;}
+function m322Open(me){if(!me)return null;return rjRounds().find(x=>''+x.sid===me.id&&!x.t1)||null;}
+function m322Here(rd){try{return !!rd&&(!rd.dev||rd.dev===deviceId());}catch(_){return true;}}
+function m322OwnHere(){try{if(!m322On()||isSeller()||!vmCan()||!rkOn())return false;const rd=m322Open({id:vmId()});return !!rd&&m322Here(rd);}catch(_){return false;}}
+/* lo que la nube tiene de los recorridos de esta persona: los abiertos que aquí no estaban se agregan; los que allá ya se cerraron, se cierran aquí */
+function m322MergeOpen(me,data){if(!Array.isArray(data))return;let ch=false;const L=(state.rounds||[]).slice();
+  data.forEach(x=>{if(!x||!x.id||''+x.sid!==me.id)return;const i=L.findIndex(y=>y&&y.id===x.id);
+    if(i<0){if(!x.del&&!x.t1){L.push(x);ch=true;}return;}const y=L[i];if(y&&!y.t1&&!y.del&&(x.t1||x.del)){L[i]=x;ch=true;}});
+  if(ch){state.rounds=L;persistLocal();}}
+let M322_ST=false;
+{const _f=rjStart;rjStart=async function(rid){if(!m322On())return _f.apply(this,arguments);if(M322_ST)return;M322_ST=true;
+  try{const me=rjMe();if(!me)return _f.apply(this,arguments);
+    if(!sbOnline()){toast(t('m322_need_net'));return;}
+    const c=await m322Cloud('rounds');if(!c.ok){toast(t('m322_cant_check'));return;}
+    m322MergeOpen(me,c.data);
+    if(rjOpenRound()){toast(t('rj_one'));try{rjRender();}catch(_){}return;}
+    const r=await _f.apply(this,arguments);
+    const now=rjOpenRound();if(now&&m322Here(now)&&Date.now()-(+now.t0||0)<120000)setTimeout(()=>m322Dedupe(me),3000);
+    return r;}finally{M322_ST=false;}};}
+/* dos equipos crearon a la vez: se quedan con el más antiguo (los dos equipos llegan a lo mismo) y el otro se marca borrado */
+async function m322Dedupe(me){try{const c=await m322Cloud('rounds');if(!c.ok)return;
+  const m=new Map();(Array.isArray(c.data)?c.data:[]).concat(state.rounds||[]).forEach(x=>{if(x&&x.id&&!x.del&&!x.t1&&''+x.sid===me.id)m.set(x.id,x);});
+  if(m.size<2)return;const L=[...m.values()].sort((a,b)=>(+a.t0||0)-(+b.t0||0)||(''+a.id).localeCompare(''+b.id)),win=L[0],lose=new Set(L.slice(1).map(x=>x.id));
+  let R=(state.rounds||[]).slice();if(!R.some(x=>x&&x.id===win.id))R.push(win);
+  R=R.map(x=>x&&lose.has(x.id)&&!x.del?Object.assign({},x,{del:true,edited:Date.now()}):x);
+  state.rounds=R;persist();toast(t('m322_dup'));try{if(typeof RJ!=='undefined'&&RJ)rjRender();}catch(_){}try{rkTick(true);}catch(_){}}catch(e){try{console.error('mods322 dos recorridos',e);}catch(_){}}}
+/* «Continuar en este dispositivo» */
+async function m322Take(){try{const me=m322Who(),rd=m322Open(me);if(!rd||m322Here(rd))return;
+  if(!sbOnline()){toast(t('m322_need_net_take'));return;}
+  const c=await m322Cloud('rounds');if(!c.ok){toast(t('m322_cant_check'));return;}
+  m322MergeOpen(me,c.data);const now=m322Open(me);if(!now||now.id!==rd.id){toast(t('m322_ended_there'));try{rjRender();}catch(_){}return;}
+  state.rounds=(state.rounds||[]).map(x=>x&&x.id===rd.id?Object.assign({},x,{dev:deviceId(),edited:Date.now()}):x);persist();
+  toast(t('m322_took'));try{rjRender();}catch(_){}rkTick(true);}catch(e){try{console.error('mods322 continuar',e);}catch(_){}}}
+/* «Mi ruta» en el equipo que no envía */
+{const _f=rjRender;rjRender=function(){const x=_f.apply(this,arguments);try{if(m322On()&&typeof RJ!=='undefined'&&RJ&&RJ.view==='route'){const rd=rjOpenRound();
+    if(rd&&rd.rid===RJ.rid&&!m322Here(rd)){const box=document.querySelector('#rjTop .rj-box.on');if(box&&!box.querySelector('[data-m322="take"]')){
+      const d=box.firstElementChild;if(d&&!d.classList.contains('rj-prog'))d.textContent=ti('m322_other_dev',{h:rjHour(rd.t0)});
+      const h=`<button class="btn rj-go m322-take" data-m322="take">${rtE(t('m322_take'))}</button>`,st=box.querySelector('.rj-stop');
+      if(st)st.insertAdjacentHTML('beforebegin',h);else box.insertAdjacentHTML('beforeend',h);}}}}catch(_){}return x;};}
+/* «Finalizar recorrido» desde el aviso, en modo Dueño (en modo vendedor está en «Mi ruta», como siempre) */
+async function m322End(){try{if(isSeller())return;const me=m322Who(),rd=m322Open(me);if(!rd)return;const c=rjCount(rjStates(rd));
+  if(!await appConfirm(c.n-c.vis?ti('rj_end_q',{n:c.n-c.vis}):t('rj_end_q0')))return;
+  const now=m322Open(m322Who());if(!now||now.id!==rd.id)return;
+  state.rounds=(state.rounds||[]).map(x=>x&&x.id===rd.id?Object.assign({},x,{t1:Date.now(),edited:Date.now()}):x);persist();toast(t('rj_ended'));
+  rkEndIfClosed();rkWake(false);rkIndSync();}catch(e){try{console.error('mods322 finalizar',e);}catch(_){}}}
+
+/* ---------------- 4.5 la ubicación en vivo: un documento por persona ---------------- */
+const M322_LV={mine:null,all:null,cap:{},dirty:false,chain:null,pulling:false,pt:0};
+function m322MineRec(){const id=currentDataId();if(!id)return null;
+  if(!M322_LV.mine||M322_LV.mine.store!==id){M322_LV.mine=null;try{const o=JSON.parse(localStorage.getItem('abanico.m322.lv')||'null');if(o&&o.store===id&&o.rec&&o.rec.id!=null)M322_LV.mine=o;}catch(_){}}
+  return M322_LV.mine?M322_LV.mine.rec:null;}
+function m322Legacy(rec){const L=(state.live||[]).filter(x=>x&&x.id!=null);state.live=L.some(x=>x.id===rec.id)?L.map(x=>x.id===rec.id?rec:x):L.concat([rec]);try{persistLocal();}catch(_){}rkPush();}
+function m322Put(me,o){const id=currentDataId();if(!id||!me)return;const rec=Object.assign({id:'L'+me.id,sid:me.id,sn:me.n},o,{edited:Date.now()});try{rec.dev=deviceId();}catch(_){}
+  M322_LV.mine={store:id,rec};try{localStorage.setItem('abanico.m322.lv',JSON.stringify(M322_LV.mine));}catch(_){}
+  if(M322_LV.cap[id]===false){m322Legacy(rec);return;}
+  m322LiveSend();}
+/* sube el registro propio a 'live:<id>' (uno a la vez y siempre el más nuevo) y avisa sin la posición dentro del aviso */
+function m322LiveSend(){const run=async()=>{const m=M322_LV.mine;if(!m||!m.rec)return;const id=m.store;if(id!==currentDataId()||M322_LV.cap[id]===false)return;
+    if(!sbOnline()){M322_LV.dirty=true;return;}
+    try{const sb=await sbInit();if(!sb){M322_LV.dirty=true;return;}const rec=m.rec,key='live:'+rec.sid;
+      const up=await sb.from('store_docs').upsert({store_id:id,doc_key:key,data:[rec],updated_at:new Date().toISOString()},{onConflict:'store_id,doc_key'});
+      if(up&&up.error)throw up.error;
+      if(M322_LV.cap[id]===undefined){const r=await sb.from('store_docs').select('doc_key').eq('store_id',id).eq('doc_key',key).maybeSingle();
+        if(r&&!r.error){if(!r.data){M322_LV.cap[id]=false;M322_LV.dirty=false;m322Legacy(M322_LV.mine.rec);return;}M322_LV.cap[id]=true;}}   /* servidor sin la regla nueva: como hoy */
+      M322_LV.dirty=M322_LV.mine!==m;try{sbBroadcast(key);}catch(_){}
+      if(M322_LV.dirty)setTimeout(m322LiveSend,300);}
+    catch(e){M322_LV.dirty=true;}};
+  M322_LV.chain=(M322_LV.chain||Promise.resolve()).then(run,run);return M322_LV.chain;}
+/* el dueño: trae los documentos 'live:%' de la tienda (al abrir Seguimiento, cada 20 s mientras está abierto y con cada aviso) */
+async function m322LivePull(){const id=currentDataId();if(!id||M322_LV.pulling||!sbOnline())return;try{if(!rkAdmin())return;}catch(_){return;}M322_LV.pulling=true;
+  try{const sb=await sbInit();if(!sb)return;const r=await sb.from('store_docs').select('doc_key,data').eq('store_id',id).like('doc_key','live:%');
+    if(r&&!r.error&&Array.isArray(r.data)&&id===currentDataId()){const m=new Map();r.data.forEach(row=>{(Array.isArray(row&&row.data)?row.data:[]).forEach(x=>{if(x&&x.id!=null)m.set(''+x.id,x);});});
+      M322_LV.all={store:id,map:m,t:Date.now()};try{if(typeof RK!=='undefined'&&RK)rkCheck();}catch(_){}}}
+  catch(_){}finally{M322_LV.pulling=false;}}
+function m322LiveSoon(){clearTimeout(M322_LV.pt);M322_LV.pt=setTimeout(()=>{try{if(m322On()&&rkAdmin())m322LivePull();}catch(_){}},800);}
+{const _f=rkLive;rkLive=function(){const L=_f.apply(this,arguments);if(!m322On())return L;const id=currentDataId(),m=new Map();
+  const put=x=>{if(!x||x.id==null)return;const k=''+x.id,o=m.get(k);if(!o||(+x.edited||0)>(+o.edited||0))m.set(k,x);};
+  L.forEach(put);if(M322_LV.all&&M322_LV.all.store===id)M322_LV.all.map.forEach(put);put(m322MineRec());return [...m.values()];};}
+function m322Mine(me){return me?(rkLive().find(x=>''+x.id==='L'+me.id)||null):null;}
+{const _f=rkMine;rkMine=function(){if(!m322On())return _f.apply(this,arguments);return m322Mine(m322Who());};}
+{const _f=rkPut;rkPut=function(o){if(!m322On())return _f.apply(this,arguments);const me=m322Who();if(!me||!currentDataId())return;m322Put(me,o);};}
+{const _f=rkEndIfClosed;rkEndIfClosed=function(){if(!m322On())return _f.apply(this,arguments);try{const me=m322Who();if(!me)return;const cur=m322Mine(me);if(!cur||cur.end||!cur.rd)return;
+    const raw=(state.rounds||[]).find(x=>x&&x.id===cur.rd);if(!raw)return;if(raw.t1)m322Put(me,{rd:cur.rd,end:raw.t1});else if(raw.del&&!m322Open(me))m322Put(me,{rd:cur.rd,end:Date.now()});}catch(_){}};}
+/* la revisión de la ubicación (la de mods277) con la persona de m322Who y solo en el equipo del recorrido */
+async function m322Tick(force){try{if(!rkOn()){rkIndSync();return;}const me=m322Who();if(!me){rkIndSync();return;}
+    const rd=m322Open(me);if(!rd){rkEndIfClosed();rkWake(false);rkIndSync();return;}
+    if(!m322Here(rd)){rkWake(false);rkIndSync();return;}
+    if(M322_LV.dirty)m322LiveSend();
+    rkWake(true);rkIndSync();if(RK_S.busy)return;if(!force&&Date.now()-RK_S.t<RK_CFG.every-3000)return;RK_S.busy=true;RK_S.t=Date.now();
+    try{const p=await rjGeo(RK_CFG.geo);const me2=m322Who(),now=me2&&me2.id===me.id?m322Open(me2):null;if(!now||now.id!==rd.id||!m322Here(now)||!rkOn())return;
+      const st=p&&!p.err?'ok':(p&&p.err==='denied'?'denied':'nosig'),cur=m322Mine(me),same=!!cur&&cur.rd===rd.id&&!cur.end,had=same&&cur.lat!=null&&!!cur.at;
+      if(st!=='ok'){if(!same||cur.st!==st)m322Put(me,Object.assign({rd:rd.id,st},had?{lat:cur.lat,lng:cur.lng,acc:cur.acc,at:cur.at}:{}));}
+      else{const far=had?rtDist({lat:+cur.lat,lng:+cur.lng},{lat:p.lat,lng:p.lng}):Infinity,min=Math.max(RK_CFG.move,Math.min(+p.acc||0,100));
+        if(!had||cur.st!=='ok'||far>=min||Date.now()-cur.at>=RK_CFG.beat)m322Put(me,{rd:rd.id,st:'ok',lat:p.lat,lng:p.lng,acc:p.acc,at:Date.now()});}
+      RK_S.st=st;}finally{RK_S.busy=false;rkIndSync();}}catch(e){try{console.error('mods322 ubicación',e);}catch(_){}}}
+{const _f=rkTick;rkTick=async function(force){if(!m322On())return _f.apply(this,arguments);return m322Tick(force);};}
+/* el aviso «Compartiendo tu ubicación…»: solo en el equipo que envía, en modo vendedor y en modo Dueño (con «Finalizar recorrido») */
+function m322IndClean(){try{document.querySelectorAll('.rk-ind .m322-end').forEach(b=>b.remove());}catch(_){}}
+{const _f=rkIndSync;rkIndSync=function(){if(!m322On()){m322IndClean();return _f.apply(this,arguments);}
+  try{const me=rkOn()?m322Who():null,rd=me?m322Open(me):null,on=!!rd&&m322Here(rd),own=on&&!isSeller(),st=RK_S.st;if(!on)RK_S.st='';
+    const k=!on?'':st==='denied'?'rk_ind_denied':st==='nosig'?'rk_ind_nosig':st==='ok'?(sbOnline()?'rk_ind_ok':'rk_ind_off'):'rk_ind_wait';
+    ['rkInd','rkInd2'].forEach(id=>{const e=document.getElementById(id);if(!e)return;e.hidden=!on;const sp=e.querySelector(':scope > span');
+      if(on&&e.dataset.k!==k){e.dataset.k=k;e.classList.toggle('warn',k!=='rk_ind_ok');if(sp)sp.textContent=t(k);}if(!on)e.dataset.k='';
+      let b=e.querySelector('.m322-end');if(own&&id==='rkInd'){if(!b){e.insertAdjacentHTML('beforeend','<button type="button" class="m322-end" data-m322="end"></button>');b=e.querySelector('.m322-end');}
+        if(b&&b.textContent!==t('rj_end'))b.textContent=t('rj_end');}else if(b)b.remove();});}catch(_){}};}
+/* en modo Dueño nadie más llama la revisión (mods277 solo lo hace con isSeller()): la llama este bloque si el recorrido es de este equipo */
+let M322_RT=0;
+setInterval(()=>{try{if(m322OwnHere())rkTick(false);}catch(_){}},RK_CFG.every);
+setInterval(()=>{try{if(m322On()&&typeof RK!=='undefined'&&RK&&!document.hidden)m322LivePull();}catch(_){}},20000);
+document.addEventListener('visibilitychange',()=>{try{if(!document.hidden&&m322OwnHere())rkTick(true);}catch(_){}});
+{const _f=render;render=function(){const x=_f.apply(this,arguments);try{if(m322On()&&!isSeller()&&vmCan()&&rkOn()){clearTimeout(M322_RT);
+    M322_RT=setTimeout(()=>{try{if(isSeller())return;rkEndIfClosed();rkIndSync();if(m322OwnHere())rkTick(false);}catch(_){}},500);}}catch(_){}return x;};}
+{const _f=rkOpen;rkOpen=function(){const r=_f.apply(this,arguments);try{if(m322On())m322LivePull();}catch(_){}return r;};}
+/* el aviso de otro equipo con una clave 'live:…' no es un documento de la sincronización: aquí se trae la ubicación (solo el dueño) */
+{const _f=sbApplyChange;sbApplyChange=function(id,keys){if(m322On()&&Array.isArray(keys)&&keys.some(k=>typeof k==='string'&&k.slice(0,5)==='live:')){
+    const ks=keys.filter(k=>!(typeof k==='string'&&k.slice(0,5)==='live:'));if(id===currentDataId())m322LiveSoon();if(!ks.length)return Promise.resolve();return _f.call(this,id,ks);}
+  return _f.apply(this,arguments);};}
 </script>

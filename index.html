@@ -17345,7 +17345,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261216125215';
+const APP_VERSION='20261218081223';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -27569,4 +27569,71 @@ document.addEventListener('visibilitychange',()=>{try{if(!document.hidden&&m322O
 {const _f=sbApplyChange;sbApplyChange=function(id,keys){if(m322On()&&Array.isArray(keys)&&keys.some(k=>typeof k==='string'&&k.slice(0,5)==='live:')){
     const ks=keys.filter(k=>!(typeof k==='string'&&k.slice(0,5)==='live:'));if(id===currentDataId())m322LiveSoon();if(!ks.length)return Promise.resolve();return _f.call(this,id,ks);}
   return _f.apply(this,arguments);};}
+/* ===== mods324 (17-dic-2026): «una cotización, una sola venta» (PARTE 3, criterio 9; diseño autorizado por Fabio el 17-dic).
+   El servidor (cambios/mods324/sql/una_venta_por_cotizacion_up.sql) revisa la cotización DENTRO de la misma operación que guarda la
+   venta: si ya tiene venta o ya está aprobada, si se canceló o se rechazó, o si cambió de versión, la venta se rechaza (ok:false, como un
+   rechazo por existencias: no descuenta ni guarda nada). Si la acepta, la cotización queda vendida en esa misma operación y la respuesta
+   la trae. Aquí, en la app:
+   1. la venta que sale de aprobar una cotización (mods321) lleva también la versión aprobada (fromQv);
+   2. la cotización que devolvió el servidor se copia tal cual (soldSale, apSale, apAt, apBy, ap, edited: hora del servidor) en vez de
+      marcarla con la hora del equipo; luego se trae la cotización de la nube y se avisa a los otros equipos;
+   3. los rechazos de la cotización se dicen claro («ya se vendió en otro equipo… devuelve el dinero»), con un aviso en el momento y en
+      «Ventas por subir»; esa venta ya no ofrece «Reintentar» (daría el mismo rechazo) y no deja la cotización como «venta en espera».
+   Lo anterior no cambia: ventas normales, ventas de vendedor, cotizaciones sin aprobar. Un servidor sin mods324 responde como hoy y la
+   app hace lo de siempre (mods321). Interruptor: localStorage abanico.m324='0' → todo como antes (el servidor igual protege). */
+function m324On(){try{return localStorage.getItem('abanico.m324')!=='0';}catch(_){return true;}}
+(function(){try{
+  Object.assign(I18N.es,{m324_sold:'La cotización #{q} ya se vendió en otro equipo (venta #{s}). Esta venta no se registró y el inventario no cambió. Si recibiste dinero por ella, devuélvelo al cliente.',
+    m324_sold_ns:'La cotización #{q} ya fue aprobada en otro equipo. Esta venta no se registró y el inventario no cambió. Si recibiste dinero por ella, devuélvelo al cliente.',
+    m324_changed:'La cotización #{q} cambió en otro equipo mientras cobrabas. Esta venta no se registró y el inventario no cambió. Abre la cotización, revisa el total nuevo y apruébala otra vez; lo que hayas recibido, ajústalo con el cliente.',
+    m324_gone:'La cotización #{q} fue cancelada o rechazada en otro equipo. Esta venta no se registró y el inventario no cambió. Si recibiste dinero por ella, devuélvelo al cliente.',
+    m324_t:'Venta no registrada',m324_noretry:'Esta venta no se puede reintentar: la cotización ya no se puede cobrar. Descártala.'});
+  Object.assign(I18N.en,{m324_sold:'Quote #{q} was already sold on another device (sale #{s}). This sale was not recorded and stock did not change. If you received money for it, give it back to the customer.',
+    m324_sold_ns:'Quote #{q} was already approved on another device. This sale was not recorded and stock did not change. If you received money for it, give it back to the customer.',
+    m324_changed:'Quote #{q} changed on another device while you were charging. This sale was not recorded and stock did not change. Open the quote, check the new total and approve it again; settle what you received with the customer.',
+    m324_gone:'Quote #{q} was cancelled or rejected on another device. This sale was not recorded and stock did not change. If you received money for it, give it back to the customer.',
+    m324_t:'Sale not recorded',m324_noretry:'This sale cannot be retried: the quote can no longer be charged. Discard it.'});
+}catch(e){console.error('mods324 textos',e);}})();
+const M324_C=['quote_sold','quote_changed','quote_gone'],M324_Q={},M324_AL={};
+function m324Is(errs){return Array.isArray(errs)&&errs.some(e=>e&&M324_C.indexOf(e.code)>=0);}
+function m324Txt(e){const q=e&&e.q!=null?e.q:'';if(e.code==='quote_sold')return e.sold!=null?ti('m324_sold',{q,s:e.sold}):ti('m324_sold_ns',{q});
+  if(e.code==='quote_changed')return ti('m324_changed',{q});return ti('m324_gone',{q});}
+/* la cotización como la dejó el servidor: solo los campos de «vendida»; lo demás (líneas, total, historial) no se toca */
+function m324Put(sq){const q=(state.quotes||[]).find(y=>y&&''+y.id===''+sq.id);if(!q)return false;
+  ['soldSale','apSale','apAt','apBy','ap','edited'].forEach(f=>{if(sq[f]!==undefined)q[f]=sq[f];});return true;}
+/* traer la cotización de la nube y avisar a los otros equipos (una vez, al rato) */
+let M324_PT=null;
+function m324Pull(id){if(!id)return;clearTimeout(M324_PT);M324_PT=setTimeout(async()=>{try{if(id!==currentDataId())return;await sbPullAndApply(id,['quotes']);
+    if(SB_CHAN&&SB_CHAN_ID===id)SB_CHAN.send({type:'broadcast',event:'changed',payload:{keys:['quotes']}});}catch(e){console.error('mods324 traer',e);}},300);}
+
+/* 1. la versión aprobada viaja con la venta (solo la venta que sale de aprobar una cotización, mods321) */
+{const _f=m321Stamp;m321Stamp=function(sale){const had=!!(typeof M321!=='undefined'&&M321&&M321.stamp),M=had?M321:null;const r=_f.apply(this,arguments);
+  try{if(m324On()&&M&&sale&&sale.fromQ!=null&&''+sale.fromQ===''+M.qid)sale.fromQv=+M.ver||0;}catch(e){console.error('mods324 versión',e);}return r;};}
+/* 2. la cotización que devuelve el servidor (en la respuesta, o en relax_op_status si la respuesta se perdió) */
+{const _f=lgCall;lgCall=async function(fn,args){const r=await _f.apply(this,arguments);
+  try{if(m324On()&&r&&r.data){const d=fn==='relax_sale_confirm'?r.data:(fn==='relax_op_status'&&r.data.found?r.data.result:null);
+      if(d&&d.ok===true&&d.quote&&d.quote.id!=null&&d.sale&&d.sale.id!=null)M324_Q[''+d.sale.id]=d.quote;}}catch(_){}
+  return r;};}
+{const _f=qtMarkSold;qtMarkSold=function(sale,sv){try{if(m324On()&&sale&&sale.id!=null){const k=''+sale.id,sq=M324_Q[k];
+      if(sq){delete M324_Q[k];if(m324Put(sq)){try{persistLocal();}catch(_){}m324Pull(currentDataId());}}}}catch(e){console.error('mods324 cotización',e);}
+  return _f.apply(this,arguments);};}   /* lo de siempre después: con la cotización ya vendida no cambia nada más (mods240/mods321 ven soldSale y apSale) */
+/* 3. los rechazos de la cotización: el texto, el aviso, sin «Reintentar» y sin dejar la cotización «en espera» */
+{const _f=lgErrList;lgErrList=function(errs){try{if(m324On()&&m324Is(errs)){const a=[],b=[];(errs||[]).forEach(e=>{if(e&&M324_C.indexOf(e.code)>=0)a.push(m324Txt(e));else b.push(e);});
+      return a.concat(b.length?_f.call(this,b):[]);}}catch(e){console.error('mods324 textos',e);}return _f.apply(this,arguments);};}
+{const _f=sqSend;sqSend=async function(id,x){const r=await _f.apply(this,arguments);
+  try{if(m324On()&&r==='rev'&&x&&x.op){const y=lgPend(id).find(z=>z&&z.op===x.op);
+      if(y&&y.st==='revision'&&m324Is(y.why)){m324Pull(id);if(!M324_AL[x.op]&&id===currentDataId()){M324_AL[x.op]=1;
+          appAlert(t('m324_t')+'\n\n'+lgErrList(y.why).join('\n'));}}}}catch(e){console.error('mods324 rechazo',e);}
+  return r;};}
+{const _f=sqFill;sqFill=function(){const r=_f.apply(this,arguments);try{if(!m324On())return r;
+    sqList().forEach(x=>{if(!x||x.st!=='revision'||!m324Is(x.why)||!sqMine(x))return;
+      const row=document.querySelector('#sqBody [data-sqop="'+(window.CSS&&CSS.escape?CSS.escape(x.op):x.op)+'"]');if(!row)return;
+      row.querySelectorAll('[data-act^="sqretry:"]').forEach(b=>b.remove());
+      const w=row.querySelector('.lgp-why');if(w)w.innerHTML=lgErrList(x.why).map(exEsc).join('<br>');});}
+  catch(e){console.error('mods324 cola',e);}return r;};}
+{const _f=sqAct;sqAct=async function(a,op){try{if(m324On()&&a==='sqretry'){const id=currentDataId(),x=id?lgPend(id).find(y=>y&&y.op===op):null;
+      if(x&&x.st==='revision'&&m324Is(x.why)){toast(t('m324_noretry'));try{sqFill();}catch(_){}return;}}}catch(_){}
+  return _f.apply(this,arguments);};}
+{const _f=qtPendFor;qtPendFor=function(q){if(!m324On())return _f.apply(this,arguments);
+  try{return !!q&&lgPend().some(x=>x&&x.kind==='sale'&&x.sale&&x.sale.fromQuote!=null&&''+x.sale.fromQuote===''+q.folio&&!(x.st==='revision'&&m324Is(x.why)));}catch(_){return false;}};}
 </script>

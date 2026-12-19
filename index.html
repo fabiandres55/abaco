@@ -11083,7 +11083,7 @@ const QT_ICO='<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8
 function quotesLive(){return (state.quotes||[]).filter(q=>q&&!q.del);}
 function quoteById(id){return quotesLive().find(q=>''+q.id===''+id)||null;}
 function quoteStatus(q){if(q.soldSale!=null)return 'sold';if(q.tat){if(q.ap==='no')return 'rej';if(q.ap!=='ok')return 'pend';}return (q.due&&q.due<todayISO())?'expired':'open';}   /* mods223: + pend / rej (cotizaciones del TAT) */
-function quoteStLbl(q){const st=quoteStatus(q);return `<span class="qt-st ${st}">${st==='sold'?ti(q.tat?'qt_aprd_n':'qt_sold_n',{n:q.soldSale}):t({expired:'qt_expired',pend:'qt_pend',rej:'qt_rej'}[st]||'qt_open')}</span>`;}
+function quoteStLbl(q){const st=quoteStatus(q);return `<span class="qt-st ${st}">${st==='sold'?ti(q.tat?'qt_aprd_n':'qt_sold_n',{n:(typeof m325Fol==='function'?m325Fol(q):q.soldSale)}):t({expired:'qt_expired',pend:'qt_pend',rej:'qt_rej'}[st]||'qt_open')}</span>`;}
 /* ===== mods223: perfil TAT = solo cotizaciones; la tienda aprueba (→ venta) o rechaza ===== */
 function isTat(){return isSeller()&&myTipo()==='tat';}
 function qtMine(q){const v=state.profile&&state.profile.seller;return !!q&&!!q.tat&&!!v&&q.tat.by===v.id;}
@@ -11233,7 +11233,7 @@ function closeQuote(){const d=document.getElementById('quotedlg');if(d)d.classLi
 {const _oq=openQuote;openQuote=function(id){const r=_oq.apply(this,arguments);try{qtDecorate();}catch(e){console.error('qtDecorate',e);}return r;};}   /* mods223 */
 async function quoteToSale(){
   const q=quoteById(state.qtOpen);if(!q)return;
-  if(q.soldSale!=null){toast(ti('qt_sold_n',{n:q.soldSale}));return;}if(qtPendFor(q)){await appAlert(ti('qt_pend_dup',{n:q.folio}));return;}   /* mods240: sin conversiones duplicadas */
+  if(q.soldSale!=null){toast(ti('qt_sold_n',{n:(typeof m325Fol==='function'?m325Fol(q):q.soldSale)}));return;}if(qtPendFor(q)){await appAlert(ti('qt_pend_dup',{n:q.folio}));return;}   /* mods240: sin conversiones duplicadas */
   if(saleHas()&&!await appConfirm(t('qt_replace_cart')))return;
   const c=quoteLinesToCart(q.lines);
   state.cart=c.cart;cartOrderFrom(c.order);state.cartPrice=c.cp;state.scart=c.sc;state.scPrice=c.sp;state.scName=c.sn;state.cartAdj={};
@@ -11842,7 +11842,7 @@ function qtChgAlert(chg){if(chg&&chg.length)setTimeout(()=>{try{appAlert(qtChgTx
 function qtPendFor(q){try{return !!q&&lgPend().some(x=>x&&x.kind==='sale'&&x.sale&&x.sale.fromQuote!=null&&''+x.sale.fromQuote===''+q.folio);}catch(_){return false;}}
 function qtSoldBlock(){const id=state.saleFromQuote;if(id==null)return false;const q=quoteById(id);if(!q)return false;
   const sold=q.soldSale!=null,pend=!sold&&qtPendFor(q);if(!sold&&!pend)return false;
-  appConfirm(sold?ti('qt_sold_again',{n:q.folio,s:q.soldSale}):ti('qt_pend_again',{n:q.folio})).then(ok=>{if(!ok)return;if(state.saleFromQuote===id)state.saleFromQuote=null;saveSale();});return true;}
+  appConfirm(sold?ti('qt_sold_again',{n:q.folio,s:(typeof m325Fol==='function'?m325Fol(q):q.soldSale)}):ti('qt_pend_again',{n:q.folio})).then(ok=>{if(!ok)return;if(state.saleFromQuote===id)state.saleFromQuote=null;saveSale();});return true;}
 function qtMarkSold(sale,sv){try{const f=sale&&sale.fromQuote;if(f==null)return;const q=quotesLive().find(y=>''+y.folio===''+f);if(!q||q.soldSale!=null)return;
   q.soldSale=(sv&&sv.folio)||sale.folio;q.edited=Date.now();if(q.tat&&q.ap!=='ok'){q.ap='ok';q.apAt=Date.now();}}catch(_){}}
 function qtFromDraft(s){const f=s&&s.fromQuote;if(f==null)return null;const q=quotesLive().find(y=>''+y.folio===''+f);return q&&q.soldSale==null?q.id:null;}
@@ -17345,7 +17345,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261219060128';
+const APP_VERSION='20261219121629';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -23240,7 +23240,7 @@ function qsQuoteTags(){try{const dl=document.getElementById('quotedlg'),b=docume
   const st=quoteStatus(q);
   if(st==='sold'){const cv=q.conv;if(!cv||!Array.isArray(cv.rows)||!cv.rows.length)return;const by={};cv.rows.forEach(r=>{if(r)by[r.pid]=r;});let n=0;
     L.forEach((l,i)=>{const p=qeProd(l),r=(p&&by[p.id])||(l.pid!=null&&by[l.pid])||null;if(!r)return;put(rows[i],'qs-conv',qsConvTxt(r));n++;});
-    if(n){const h=document.createElement('div');h.className='qs-convh';h.textContent=ti('qs_cv_h',{s:q.soldSale});const sh=list.previousElementSibling;if(sh&&sh.parentNode)sh.parentNode.insertBefore(h,sh);}
+    if(n){const h=document.createElement('div');h.className='qs-convh';h.textContent=ti('qs_cv_h',{s:(typeof m325Fol==='function'?m325Fol(q):q.soldSale)});const sh=list.previousElementSibling;if(sh&&sh.parentNode)sh.parentNode.insertBefore(h,sh);}
     return;}
   if(st==='rej'||!qsOn())return;const sh={};invShort(qeNeed(q)).forEach(x=>{sh[x.p.id]=x;});
   L.forEach((l,i)=>{const p=qeProd(l),x=p&&sh[p.id];if(x)put(rows[i],'qs-tag',qsTagTxt(x));});}catch(e){try{console.error('mods283 detalle',e);}catch(_){}}}
@@ -27338,7 +27338,7 @@ function m321Mark(q,sale){try{if(!q||!sale||!sale.apr||q.apSale===sale.id)return
 /* la lista: «Vendida · venta #…» (el dueño) y «Aprobada · venta en espera» mientras la venta está en la cola */
 {const _ql=quoteStLbl;quoteStLbl=function(q){try{if(m321On()&&q&&!isSeller()){const st=quoteStatus(q);
     if(st==='pend'&&qtPendFor(q))return `<span class="qt-st m321p">${exEsc(t('m321_wait'))}</span>`;
-    if(st==='sold')return `<span class="qt-st sold">${exEsc(ti('qt_sold_n',{n:q.soldSale}))}</span>`;}}catch(_){}return _ql.apply(this,arguments);};}
+    if(st==='sold')return `<span class="qt-st sold">${exEsc(ti('qt_sold_n',{n:(typeof m325Fol==='function'?m325Fol(q):q.soldSale)}))}</span>`;}}catch(_){}return _ql.apply(this,arguments);};}
 /* el detalle de la cotización: quién aprobó y cuándo; con la venta en espera, sin «Aprobar» otra vez */
 {const _qd=qtDecorate;qtDecorate=function(){const r=_qd.apply(this,arguments);try{if(!m321On())return r;const q=quoteById(state.qtOpen),b=document.getElementById('quoteBody');if(!q||!b)return r;
     const acts=b.querySelector('.qt-acts');
@@ -27648,4 +27648,53 @@ function m324Pull(id){if(!id)return;clearTimeout(M324_PT);M324_PT=setTimeout(asy
   return _f.apply(this,arguments);};}
 {const _f=qtPendFor;qtPendFor=function(q){if(!m324On())return _f.apply(this,arguments);
   try{return !!q&&lgPend().some(x=>x&&x.kind==='sale'&&x.sale&&x.sale.fromQuote!=null&&''+x.sale.fromQuote===''+q.folio&&!(x.st==='revision'&&m324Is(x.why)));}catch(_){return false;}};}
+/* ===== mods325 (19-dic-2026): dos huecos alrededor de mods324 (plan cambios/mods325/PLAN_mods325.md; «Autorizo» de Fabio el 19-dic).
+   A. La cotización vendida muestra el número ACTUAL de su venta. La cotización guarda el folio de la venta (soldSale) cuando se vende;
+      si después la venta cambia de número (dos equipos tomaron el mismo y fixFolioClash renumera la más nueva), la cotización seguía
+      diciendo el viejo. m325Fol(q) da el número que se MUESTRA; lo guardado no se toca (ni en el equipo ni en la nube):
+        1. con apSale (mods321/mods324: el id de su venta) → el folio actual de esa venta;
+        2. sin apSale → las ventas no anuladas que vienen de ella (fromQuote = folio de la cotización): si alguna tiene el número
+           guardado, ese; si hay una sola, la suya; si hay varias, la del mismo cliente y el mismo total (si es una sola);
+        3. si no, el guardado (como hoy).
+      Se usa en los cinco lugares que mostraban q.soldSale como texto (los cambia cambios/mods325.js, una expresión en cada uno).
+   B. Una venta rechazada por la cotización (quote_sold / quote_changed / quote_gone, mods324) ya no ofrece «Abrir en el carrito» en
+      «Ventas por subir»: al abrirla se soltaba de la cotización ya vendida y, cobrada, era una venta NUEVA de lo mismo (el inventario
+      bajaba otra vez). Queda «Descartar». Si se fuerza por otro camino, avisa y no abre nada. Las demás ventas en revisión, igual.
+   Interruptor por equipo: localStorage abanico.m325='0' → como antes. Sin cambios en el servidor. */
+function m325On(){try{return localStorage.getItem('abanico.m325')!=='0';}catch(_){return true;}}
+(function(){try{
+  Object.assign(I18N.es,{m325_nocart:'Esta venta no se puede abrir en el carrito: la cotización ya no se puede cobrar. Descártala.'});
+  Object.assign(I18N.en,{m325_nocart:'This sale cannot be opened in the cart: the quote can no longer be charged. Discard it.'});
+}catch(e){console.error('mods325 textos',e);}})();
+
+/* A. el número de la venta de una cotización vendida (solo para mostrar) */
+let M325_IX=null;
+/* índice de las ventas por id y por cotización: se rehace si cambia la lista (otra lista u otro largo) o pasó más de 1,5 s */
+function m325Ix(){const S=state.sales||[],now=Date.now();if(M325_IX&&M325_IX.ref===S&&M325_IX.n===S.length&&now-M325_IX.t<1500)return M325_IX;
+  const id=new Map(),fq=new Map();for(const s of S){if(!s)continue;if(s.id!=null)id.set(''+s.id,s);
+    if(s.fromQuote!=null){const k=''+s.fromQuote;let a=fq.get(k);if(!a)fq.set(k,a=[]);a.push(s);}}
+  return M325_IX={ref:S,n:S.length,t:now,id,fq};}
+function m325Fol(q){if(!q)return undefined;const g=q.soldSale;if(g==null)return g;
+  try{if(!m325On())return g;const X=m325Ix();
+    if(q.apSale!=null){const s=X.id.get(''+q.apSale);if(s&&s.folio!=null)return s.folio;}
+    if(q.folio==null)return g;const C=(X.fq.get(''+q.folio)||[]).filter(s=>s&&!s.del&&s.folio!=null);if(!C.length)return g;
+    if(C.some(s=>''+s.folio===''+g))return g;
+    if(C.length===1)return C[0].folio;
+    const D=C.filter(s=>(''+(s.client||''))===(''+(q.client||''))&&Math.abs((+s.total||0)-(+q.total||0))<0.01);
+    return D.length===1?D[0].folio:g;}catch(_){return g;}}
+
+/* B. «Abrir en el carrito» en las ventas rechazadas por la cotización */
+/* los mismos tres motivos de mods324 (m324Is): quote_sold, quote_changed, quote_gone */
+function m325Rej(x){try{return !!x&&x.kind==='sale'&&x.st==='revision'&&m324Is(x.why);}catch(_){return false;}}
+function m325Sel(v){return window.CSS&&CSS.escape?CSS.escape(v):(''+v).replace(/["\\]/g,'\\$&');}
+{const _f=sqFill;sqFill=function(){const r=_f.apply(this,arguments);try{if(!m325On())return r;
+    const id=currentDataId();if(!id)return r;lgPend(id).forEach(x=>{if(!m325Rej(x)||!x.op)return;document.querySelectorAll('#sqBody [data-act="sqcart:'+m325Sel(x.op)+'"]').forEach(b=>b.remove());});}
+  catch(e){console.error('mods325 cola',e);}return r;};}
+{const _f=lgPendFill;lgPendFill=function(){const r=_f.apply(this,arguments);try{if(!m325On())return r;const id=currentDataId();if(!id)return r;
+    lgPend(id).forEach(x=>{if(!m325Rej(x)||!x.op)return;document.querySelectorAll('#lgpBody [data-act="lgpcart:'+m325Sel(x.op)+'"]').forEach(b=>b.remove());});}
+  catch(e){console.error('mods325 pendientes',e);}return r;};}
+function m325NoCart(op){try{if(!m325On())return false;const id=currentDataId(),x=id?lgPend(id).find(y=>y&&y.op===op):null;if(!m325Rej(x))return false;
+    toast(t('m325_nocart'));try{sqFill();}catch(_){}try{lgPendFill();}catch(_){}return true;}catch(_){return false;}}
+{const _f=sqAct;sqAct=async function(a,op){if(a==='sqcart'&&m325NoCart(op))return;return _f.apply(this,arguments);};}
+{const _f=lgPendAct;lgPendAct=async function(a,op){if(a==='lgpcart'&&m325NoCart(op))return;return _f.apply(this,arguments);};}
 </script>

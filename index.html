@@ -17345,7 +17345,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261218081223';
+const APP_VERSION='20261219060128';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -27569,6 +27569,18 @@ document.addEventListener('visibilitychange',()=>{try{if(!document.hidden&&m322O
 {const _f=sbApplyChange;sbApplyChange=function(id,keys){if(m322On()&&Array.isArray(keys)&&keys.some(k=>typeof k==='string'&&k.slice(0,5)==='live:')){
     const ks=keys.filter(k=>!(typeof k==='string'&&k.slice(0,5)==='live:'));if(id===currentDataId())m322LiveSoon();if(!ks.length)return Promise.resolve();return _f.call(this,id,ks);}
   return _f.apply(this,arguments);};}
+/* ===== mods323 (16-dic-2026): privacidad — la visita ya no guarda la posición exacta de quien la registra. Plan: cambios/mods323/PLAN_mods323.md
+   (aprobado por Fabio el 16-dic). rjLocate (mods276) ponía en cada visita `pos` = {lat, lng, acc}, dentro del documento compartido 'visits'
+   que baja cualquier miembro de la tienda; la app nunca la muestra. Ahora solo se guarda lo que se ve: la distancia al cliente (`dist`,
+   `site`: «En el sitio (12 m)» / «Lejos del cliente») o `nopos` («Sin ubicación del vendedor»), con el mismo texto en la nota.
+   Es la misma función de siempre sin la línea de `pos`. Interruptor: localStorage abanico.m323='0' → como antes (guarda `pos`). */
+function m323On(){try{return localStorage.getItem('abanico.m323')!=='0';}catch(_){return true;}}
+{const _f=rjLocate;rjLocate=async function(vid,pp){if(!m323On())return _f.apply(this,arguments);
+  let p=null;try{p=await pp;}catch(_){}
+  const v=(state.visits||[]).find(x=>x&&x.id===vid&&!x.del);if(!v)return;const c=rtCli(v.cid);
+  if(p&&!p.err){if(c&&rtHas(c)){v.dist=Math.round(rtDist({lat:p.lat,lng:p.lng},{lat:+c.loc.lat,lng:+c.loc.lng}));v.site=v.dist<RJ_NEAR;}}
+  else v.nopos=(p&&p.err)||'fail';
+  v.note=[v.nb,rjSiteTxt(v)].filter(Boolean).join(' · ').slice(0,300);persist();try{if(RJ)rjRender();}catch(_){}};}
 /* ===== mods324 (17-dic-2026): «una cotización, una sola venta» (PARTE 3, criterio 9; diseño autorizado por Fabio el 17-dic).
    El servidor (cambios/mods324/sql/una_venta_por_cotizacion_up.sql) revisa la cotización DENTRO de la misma operación que guarda la
    venta: si ya tiene venta o ya está aprobada, si se canceló o se rechazó, o si cambió de versión, la venta se rechaza (ok:false, como un

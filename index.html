@@ -6251,7 +6251,7 @@ function shPrep(){const S=SH;if(!S)return;const fmt=state.shareFmt||'pdf';
 async function shBuild(S,fmt){const d=shDoc(S);if(!d)return null;
   if(S.kind==='quote'){const r=await qtBlob(d);   /* mods181: con los Ajustes del recibo (ticket / Extra) como MN */if(!r)return null;if(fmt==='pdf')return r;return shPdfToJpg(r,'img_recibo_1.jpg');}   /* mods169 */
   if(S.kind==='purchase'){const r=await purchPDF(d,true);if(!r)return null;if(fmt==='pdf')return r;return shPdfToJpg(r,'img_recibo_1.jpg');}
-  const r=await buildSaleReceiptBlob(d);if(!r||!r.blob)return null;if(fmt==='jpg')return shPdfToJpg(r,'img_recibo_1.jpg');return {blob:r.blob,name:r.name};}   /* mods165: el JPG es la hoja del PDF, como MN */
+  const r=await (typeof m326Blob==='function'?m326Blob(d):buildSaleReceiptBlob(d));if(!r||!r.blob)return null;if(fmt==='jpg')return shPdfToJpg(r,'img_recibo_1.jpg');return {blob:r.blob,name:r.name};}   /* mods165: el JPG es la hoja del PDF, como MN */
 // las hojas del PDF (hasta 8) una debajo de otra en un JPG, con el pdf.js del visor (≤ ~11 M píxeles: sirve en el iPhone)
 async function shPdfToJpg(r,name){const L=await pvTimeout(pvLib(),20000);const task=L.getDocument({data:new Uint8Array(await r.blob.arrayBuffer()),isOffscreenCanvasSupported:!pvWebKit(),verbosity:0});
   try{const doc=await pvTimeout(task.promise,30000),n=Math.min(doc.numPages,8),pages=[];let W=0,H=0;
@@ -14863,14 +14863,14 @@ function puenteImprimir(bytes,impresora,tipo){const q='?'+(impresora?'impresora=
 async function imprPermiso(){try{const p=await navigator.permissions.query({name:'local-network-access'});return (p&&p.state)||null;}catch(_){return null;}}
 // sin puente (fetch falló, tiempo agotado, otra cosa en el puerto) vs. el navegador lo bloqueó vs. el puente respondió error
 async function imprErrMsg(e){if(e&&e.puente)return t('ip_err')+': '+e.message;if((await imprPermiso())==='denied')return t('ip_blocked');return t('ip_nobridge');}
-async function imprEnviar(sale,o){o=o||{};if(!sellerPrnOk()){if(!o.auto)toast(t('vd_prn_no'));return false;}   /* mods210 */const ic=imprCfg();let bytes,tipo;   /* mods188: impresora elegida + formato de Recibo / Ticket */
+async function imprEnviar(sale,o){o=o||{};if(!sellerPrnOk()){if(!o.auto)toast(t('vd_prn_no'));return false;}   /* mods210 */const ic=(typeof m326Cfg==='function'?m326Cfg():imprCfg());let bytes,tipo;   /* mods188: impresora elegida + formato de Recibo / Ticket */
   {const rm=prnParse(ic.impresora);if(rm)return prnRemoto(sale,rm,o);}   /* mods190: por el PC de la tienda */
   if(imprEsPC()&&!ic.impElegida&&ic.impresora===IMPR_SIS){const E0=await imprEstadoReciente();if(E0&&E0.ok)ic.impresora='';}   /* mods192: sin elegir y con el programa: su impresora */
   if(!imprPorPuente(ic))return imprSistema(sale);
-  try{if(opts().pdfFmt==='ticket'){bytes=await escposTicketRaster(sale,imprConAncho(ic.impresora||'',ic));tipo='escpos';}   /* mods194 */
+  try{if((typeof m326Fmt==='function'?m326Fmt():(opts().pdfFmt==='ticket'?'ticket':'normal'))==='ticket'){bytes=await escposTicketRaster(sale,imprConAncho(ic.impresora||'',ic));tipo='escpos';}   /* mods194 */
     else{const E=await imprEstadoReciente();if(!E||!E.ok){toast(await imprErrMsg(null));return false;}
       if(!E.pdf){toast(t('ip_pdf_sys'));return imprSistema(sale);}   // puente viejo o de Windows: no acepta PDF
-      const r=await buildSaleReceiptBlob(sale);if(!r||!r.blob)throw new Error(t('rc_none'));bytes=new Uint8Array(await r.blob.arrayBuffer());tipo='pdf';}}
+      const r=await (typeof m326Blob==='function'?m326Blob(sale):buildSaleReceiptBlob(sale));if(!r||!r.blob)throw new Error(t('rc_none'));bytes=new Uint8Array(await r.blob.arrayBuffer());tipo='pdf';}}
   catch(e){console.warn('impresion: no se pudo armar el recibo',e);toast(t('ip_err')+': '+((e&&e.message)||e));return false;}
   try{for(let i=0;i<ic.copias;i++){const r=await puenteImprimir(bytes,ic.impresora,tipo);if(!r.ok){const e=new Error(''+(r.error||'?'));e.puente=true;throw e;}}
     if(o.manual)toast(t('ip_sent'));return true;}
@@ -14940,7 +14940,7 @@ function imprPorPuente(c){c=c||imprCfg();return imprEsPC()&&c.impresora!==IMPR_S
 function imprNombre(c){c=c||imprCfg();const rm=prnParse(c.impresora);if(rm)return rm.printer||t('ip_default');if(!imprPorPuente(c))return t('ip_sys');return c.impresora||t('ip_default');}
 // el recibo PDF de la venta (Diseño, Ticket, Status… de los ajustes) por el diálogo de impresión del sistema
 async function imprSistema(sale){let r=null;
-  try{r=await buildSaleReceiptBlob(sale);}catch(e){console.warn('impresion: no se pudo armar el PDF',e);}
+  try{r=await (typeof m326Blob==='function'?m326Blob(sale):buildSaleReceiptBlob(sale));}catch(e){console.warn('impresion: no se pudo armar el PDF',e);}
   if(!r||!r.blob){toast(t('ip_err'));return false;}
   await pvPrint({blob:r.blob,name:r.name});return true;}
 // espera a que no haya otra pregunta abierta (p. ej. "¿Registrar cliente?" de la venta): askOpen respondería "no" a la anterior
@@ -15048,12 +15048,12 @@ const PRN_JOBQ=[],PRN_ACKIN={},PRN_ACKW=new Set(),PRN_PRE={};
    (antes, varias subidas a la vez podían llegar desordenadas y la última en llegar borraba pedidos) */
 let PRN_MYJ_P=null,PRN_UPQ=Promise.resolve();
 function prnUpJobs(c,key){const p=PRN_UPQ.then(async()=>{try{const up=await c.sb.from('store_docs').upsert({store_id:c.id,doc_key:key,data:{dev:deviceId(),jobs:PRN_MYJOBS},updated_at:new Date().toISOString()},{onConflict:'store_id,doc_key'});if(up&&up.error)throw up.error;return true;}catch(_){return false;}});PRN_UPQ=p.catch(()=>false);return p;}
-function prnMkJob(sale,rm){const job={id:'J'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),sale:''+sale.id,folio:sale.folio||'',pc:rm.dev,printer:rm.printer,fmt:opts().pdfFmt==='ticket'?'ticket':'normal',lang:LANG,at:new Date().toISOString()};
+function prnMkJob(sale,rm){const job={id:'J'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),sale:''+sale.id,folio:sale.folio||'',pc:rm.dev,printer:rm.printer,fmt:(typeof m326Fmt==='function'?m326Fmt():(opts().pdfFmt==='ticket'?'ticket':'normal')),soloFmt:(typeof m326On==='function'&&m326On())?1:undefined,lang:LANG,at:new Date().toISOString()};
   try{const sn=JSON.parse(JSON.stringify(sale));if(JSON.stringify(sn).length<60000)job.snap=sn;}catch(_){}   /* mods202: la venta va con el trabajo: el PC imprime sin esperar la sincronización */   // el PC arma el recibo en el idioma de este equipo
   return job;}
 function prnSendJob(job){let jb=job;try{if(JSON.stringify(job).length>90000){jb={...job};delete jb.snap;}}catch(_){}prnWakeSend({job:jb});}
 /* venta recién guardada con impresión automática por un PC: el pedido sale ya (antes de redibujar la pantalla); prnRemoto lo guarda en la nube y espera la respuesta */
-function prnPre(sale){try{if(!sellerPrnOk())return;   /* mods210 */const ic=imprCfg();if(ic.modo!=='auto'||!sale)return;const rm=prnParse(ic.impresora);if(!rm||!SB_CHAN||SB_CHAN_ID!==currentDataId()||(typeof sbOnline==='function'&&!sbOnline()))return;
+function prnPre(sale){try{if(!sellerPrnOk())return;   /* mods210 */const ic=(typeof m326Cfg==='function'?m326Cfg():imprCfg());if(ic.modo!=='auto'||!sale)return;const rm=prnParse(ic.impresora);if(!rm||!SB_CHAN||SB_CHAN_ID!==currentDataId()||(typeof sbOnline==='function'&&!sbOnline()))return;
   const job=prnMkJob(sale,rm);PRN_PRE[''+sale.id]={job,at:Date.now()};prnSendJob(job);}catch(_){}}
 function prnJobIn(j){if(!j||!j.id||j.pc!==deviceId()||!prnShareOn()||prnAge(j)>15*60000)return;if(!PRN_JOBQ.some(x=>x.id===j.id))PRN_JOBQ.push(j);prnPcInit().then(()=>prnPcTick(false));}
 function prnAckIn(a){if(!a||!a.id||!a.st||a.st==='busy')return;PRN_ACKIN[a.id]=a;PRN_ACKW.forEach(f=>{try{f();}catch(_){}});}
@@ -15111,7 +15111,7 @@ async function prnDo1(j,E){let sale=null;
   if(!sale)return {st:'err',msg:t('ip_rm_nosale')};
   let bytes,tipo;LANG_IMP=(j.lang&&I18N[j.lang])?j.lang:null;   // el recibo sale en el idioma del celular que lo pidió (solo mientras se arma)
   try{if(j.fmt==='ticket'){bytes=await escposTicketRaster(sale,imprConAncho(j.printer||''));tipo='escpos';}   /* mods194: el ancho de ESA impresora del PC */
-    else if(!E.pdf){bytes=await escposTicketRaster(sale,imprConAncho(j.printer||''));tipo='escpos';}   /* mods203: puente sin PDF → como ticket */
+    else if(!E.pdf){if(j.soloFmt)return {st:'err',msg:t('m326_pc_nopdf_e')};bytes=await escposTicketRaster(sale,imprConAncho(j.printer||''));tipo='escpos';}   /* mods203: puente sin PDF → como ticket */
     else{const r=await prnFmtBlob(sale,'normal');if(!r||!r.blob)return {st:'err',msg:t('rc_none')};bytes=new Uint8Array(await r.blob.arrayBuffer());tipo='pdf';}}
   catch(e){console.warn('impresion compartida: no se pudo armar',e);return {st:'err',msg:''+((e&&e.message)||e)};}
   finally{LANG_IMP=null;}
@@ -17345,7 +17345,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261219121629';
+const APP_VERSION='20261219235526';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -27697,4 +27697,198 @@ function m325NoCart(op){try{if(!m325On())return false;const id=currentDataId(),x
     toast(t('m325_nocart'));try{sqFill();}catch(_){}try{lgPendFill();}catch(_){}return true;}catch(_){return false;}}
 {const _f=sqAct;sqAct=async function(a,op){if(a==='sqcart'&&m325NoCart(op))return;return _f.apply(this,arguments);};}
 {const _f=lgPendAct;lgPendAct=async function(a,op){if(a==='lgpcart'&&m325NoCart(op))return;return _f.apply(this,arguments);};}
+/* ===== mods326 (19-dic-2026): Parte A de «Seis puntos» — switch de impresión rápida, Ticket u Hoja (plan cambios/mods326/PLAN_mods326.md;
+   «Sí» de Fabio el 19-dic a la Parte A, con el switch también para compartir).
+   - Cada equipo guarda su posición (localStorage abanico.m326fmt = 'ticket' | 'hoja'). Mientras no la cambie, usa el formato de
+     Ajustes → Recibo de la tienda (así nadie ve un cambio al publicar).
+   - La barra [ Ticket | Hoja ] [Imprimir ticket / Imprimir hoja] va:
+       · en la ventana «Recibo / Ticket · Venta Registrada» (al guardar la venta y con el botón PDF), debajo del aviso verde, solo en ventas;
+       · arriba del detalle de la venta (Ventas y Por cobrar), en lugar del ícono de imprimir del encabezado;
+       · en la pregunta del modo «Preguntar».
+     Sin el permiso de impresora del vendedor (mods210) no aparece, como hoy no aparece el ícono.
+   - Ticket = el ticket de hoy; Hoja = el «Formato Normal» de hoy (Simple o Extra). No cambia el contenido de ningún recibo.
+   - Lo que sale por cada camino usa la posición del equipo: el programa de impresión del PC (ESC/POS o PDF), el pedido al PC de la tienda
+     (el campo fmt del pedido, que ya existía) y el diálogo del sistema. También el PDF y el JPG que se comparten de una venta
+     (el texto no cambia; compras y cotizaciones, como hoy). Los cambios dentro de imprEnviar, imprSistema, prnMkJob y shBuild los hace
+     cambios/mods326.js (una expresión en cada lugar).
+   - Doble toque: mientras una venta se está imprimiendo (y al menos 2 s), otro toque no manda otra copia.
+   - Ajuste autorizado por Fabio el 19-dic: cada formato sale SOLO por su impresora. Cada equipo tiene «Impresora para ticket» e
+     «Impresora para hoja» (Ajustes → Impresión; localStorage abanico.m326imp = {ticket, hoja}). Mientras no se escoja, la impresora de
+     hoy (imprCfg().impresora, que no se toca y sigue mandando en el cajón y lo demás) es la del formato de la tienda y la otra es el
+     diálogo del sistema. imprEnviar y prnPre toman la impresora con m326Cfg(). Un PC de la tienda sin PDF no imprime hojas: el
+     celular avisa y abre su diálogo; el pedido lleva soloFmt para que un PC con esta versión no lo convierta en ticket.
+   - Segundo ajuste de Fabio (19-dic, tras la tanda): el celular que HOY imprime por un PC de la tienda que no recibe PDF sigue sacando
+     el ticket por ese PC (hoy ese PC convierte la hoja en ticket). Si el equipo no ha escogido nada (ni posición ni impresoras), la
+     tienda está en Formato Normal y su impresora de hoy es un PC que publicó que no recibe PDF: esa impresora queda como «Impresora
+     para ticket», la de hoja en el diálogo y el switch en Ticket. Queda guardado: si después ese PC recibe PDF, el equipo sigue igual.
+     Para saberlo, el celular busca la lista de PCs al mostrar la barra (una vez por minuto como mucho, y solo mientras esté pendiente)
+     y no manda el pedido adelantado (mods204) mientras no lo sepa.
+   Interruptor por equipo: localStorage abanico.m326='0' → como antes. Sin cambios en el servidor ni en los datos guardados. */
+const M326_KEY='abanico.m326fmt',M326_IMP='abanico.m326imp';
+let M326_MEM=null,M326_IMP_MEM=null;   // si el navegador no deja guardar, la posición y las impresoras duran mientras la app esté abierta
+const M326_BUSY=new Map();   // venta → se está imprimiendo
+const M326_TK='<path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z"/><path d="M9 8h6M9 12h6M9 16h4"/>';
+const M326_HJ='<path d="M6 3h9l3 3v15H6z"/><path d="M15 3v3h3"/><path d="M9 11h6M9 15h6"/>';
+function m326On(){try{return localStorage.getItem('abanico.m326')!=='0';}catch(_){return true;}}
+(function(){try{
+  Object.assign(I18N.es,{m326_tk:'Ticket',m326_hj:'Hoja',m326_pr_tk:'Imprimir ticket',m326_pr_hj:'Imprimir hoja',m326_busy:'Imprimiendo…',m326_sw:'Formato del recibo',
+    m326_imp_tk:'Impresora para ticket',m326_imp_hj:'Impresora para hoja',m326_misma:'Es la misma impresora: por ahí saldrán tickets y hojas.',
+    m326_via:'Sale por: {p}',m326_via_sys:'el diálogo de impresión',m326_pc_nopdf:'Ese PC no imprime hojas (su programa de impresión no recibe PDF): se abre el diálogo de impresión',
+    m326_pc_nopdf_e:'este PC no imprime hojas (su programa de impresión no recibe PDF)'});
+  Object.assign(I18N.en,{m326_tk:'Ticket',m326_hj:'Sheet',m326_pr_tk:'Print ticket',m326_pr_hj:'Print sheet',m326_busy:'Printing…',m326_sw:'Receipt format',
+    m326_imp_tk:'Ticket printer',m326_imp_hj:'Sheet printer',m326_misma:'Same printer: tickets and sheets will both print there.',
+    m326_via:'Prints on: {p}',m326_via_sys:'the print dialog',m326_pc_nopdf:'That PC cannot print sheets (its print program does not take PDF): opening the print dialog',
+    m326_pc_nopdf_e:'this PC cannot print sheets (its print program does not take PDF)'});
+  const st=document.createElement('style');st.id='m326css';
+  st.textContent='.m326bar{display:flex;flex-direction:column;gap:10px}.m326sw{gap:8px}.m326sw .seg{padding:10px 8px;font-size:15px}'+
+    '.m326sw .seg svg,.m326bar .btn svg{width:20px;height:20px}.m326bar .btn{margin:0}.m326bar .btn[disabled]{opacity:.6}'+
+    '.m326ask{margin:14px 0 6px}.m326sh{margin-top:16px}.m326via{font-size:13px;opacity:.75;text-align:center;margin-top:-2px;overflow-wrap:anywhere}'+
+    '.m326warn{color:#b45309;font-weight:600}';
+  document.head.appendChild(st);
+}catch(e){console.error('mods326 textos',e);}})();
+
+/* ---- la posición del equipo ---- */
+function m326Base(){try{return opts().pdfFmt==='ticket'?'ticket':'normal';}catch(_){return 'normal';}}   // el formato de la tienda (Ajustes → Recibo)
+function m326Pos(){m326Adopta();let v=M326_MEM;try{const x=localStorage.getItem(M326_KEY);if(x==='ticket'||x==='hoja')v=x;}catch(_){}
+  if(v==='ticket'||v==='hoja')return v;return m326Base()==='ticket'?'ticket':'hoja';}
+// el formato del recibo para imprimir y compartir en este equipo: 'ticket' | 'normal'
+function m326Fmt(){if(!m326On())return m326Base();return m326Pos()==='ticket'?'ticket':'normal';}
+// el PDF de la venta en ese formato (si es el mismo de la tienda, el de siempre, sin tocar nada)
+function m326Blob(sale){const f=m326Fmt();if(f===m326Base())return buildSaleReceiptBlob(sale);return prnFmtBlob(sale,f);}
+function m326Lbl(){return t(m326Pos()==='ticket'?'m326_pr_tk':'m326_pr_hj');}
+function m326Set(v){if(v!=='ticket'&&v!=='hoja')return;M326_MEM=v;try{localStorage.setItem(M326_KEY,v);}catch(_){}}
+
+/* ---- la impresora de cada formato (ajuste del 19-dic: Ticket solo por la de ticket, Hoja solo por la de hoja) ---- */
+function m326LadoTienda(){return m326Base()==='ticket'?'ticket':'hoja';}
+function m326ImpGet(){try{const o=JSON.parse(localStorage.getItem(M326_IMP)||'null');if(o&&typeof o==='object')return o;}catch(_){}return M326_IMP_MEM||{};}
+// la impresora de un formato: la escogida; si no, la de hoy para el formato de la tienda y el diálogo del sistema para el otro
+function m326ImpVal(lado){const o=m326ImpGet();if(typeof o[lado]==='string')return o[lado];
+  if(lado===m326LadoTienda()){const c=imprCfg();return imprAutoPuente(c)?'':c.impresora;}return IMPR_SIS;}
+// escoger una: queda fija; la otra también queda fija si ya era una elección (así un cambio de formato de la tienda no las cruza)
+function m326ImpPon(lado,v){if(lado!=='ticket'&&lado!=='hoja')return;const o=m326ImpGet(),n={};
+  for(const l of ['ticket','hoja']){if(typeof o[l]==='string')n[l]=o[l];else if(l!==m326LadoTienda())n[l]=IMPR_SIS;else if(imprCfg().impElegida)n[l]=imprCfg().impresora;}
+  n[lado]=''+v;M326_IMP_MEM=n;try{localStorage.setItem(M326_IMP,JSON.stringify(n));}catch(_){}}
+// la configuración de impresión con la impresora del formato que está en el switch (imprEnviar y prnPre)
+function m326Cfg(){const c=imprCfg();if(!m326On())return c;const lado=m326Fmt()==='ticket'?'ticket':'hoja',o=m326ImpGet();
+  if(typeof o[lado]==='string'){c.impresora=o[lado];c.impElegida=true;return c;}
+  if(lado===m326LadoTienda())return c;   // la de hoy, con todo lo de hoy (mods192: sin elegir y con el programa, su impresora)
+  c.impresora=IMPR_SIS;c.impElegida=true;return c;}
+// por dónde sale lo que está en el switch
+function m326Via(){try{const c=m326Cfg(),rm=prnParse(c.impresora);
+    if(rm){const p=(PRN_PCS||[]).find(x=>x&&x.dev===rm.dev);return (rm.printer||t('ip_default'))+(p&&p.name?' · '+p.name:'');}
+    if(imprEsPC()&&c.impresora!==IMPR_SIS)return c.impresora||((IMPR_EST&&IMPR_EST.ok&&IMPR_EST.impresora)||t('ip_default'));
+    if(imprEsPC()&&!c.impElegida&&IMPR_EST&&IMPR_EST.ok)return IMPR_EST.impresora||t('ip_default');
+    return t('m326_via_sys');}catch(_){return t('m326_via_sys');}}
+function m326ViaTxt(){return ti('m326_via',{p:m326Via()});}
+let M326_EST_T=0;function m326Estado(){m326Busca();if(!imprEsPC()||Date.now()-M326_EST_T<60000)return;M326_EST_T=Date.now();imprEstadoReciente().then(()=>m326Pinta(),()=>{});}
+// un PC de la tienda que publicó que su programa no recibe PDF
+function m326SinPdf(rm){if(!rm)return false;const p=(PRN_PCS||[]).find(x=>x&&x.dev===rm.dev);return !!(p&&p.pdf===false);}
+// el equipo que todavía no escogió nada, en una tienda en Formato Normal, que imprime por un PC de la tienda: {v: su impresora, rm}
+// (rm: la impresora con la que se está imprimiendo, si la trae quien llama; si no, la de hoy)
+function m326Pendiente(rm){try{if(!m326On()||m326Base()!=='normal'||M326_MEM)return null;const x=localStorage.getItem(M326_KEY);if(x==='ticket'||x==='hoja')return null;
+    const o=m326ImpGet();if(typeof o.ticket==='string'||typeof o.hoja==='string')return null;
+    const v=imprCfg().impresora,r=prnParse(v);if(!rm)return r?{v,rm:r}:null;
+    return {v:(r&&r.dev===rm.dev&&r.printer===rm.printer)?v:'pc:'+rm.dev+'|'+(rm.printer||''),rm};}catch(_){return null;}}
+// si ese PC no recibe PDF (hoy le convierte la hoja en ticket): su impresora queda para ticket, la hoja al diálogo y el switch en Ticket
+function m326Adopta(rm){const p=m326Pendiente(rm);if(!p||!m326SinPdf(p.rm))return false;const n={ticket:p.v,hoja:IMPR_SIS};M326_IMP_MEM=n;
+  try{localStorage.setItem(M326_IMP,JSON.stringify(n));}catch(_){}m326Set('ticket');return true;}
+// mientras esté pendiente y no se conozca ese PC, busca la lista de PCs (como mucho una vez por minuto)
+let M326_BUSCA=0;function m326Busca(){try{const p=m326Pendiente();if(!p)return;
+    if((PRN_PCS||[]).some(x=>x&&x.dev===p.rm.dev)){if(m326Adopta())m326Pinta();return;}
+    if(Date.now()-M326_BUSCA<60000)return;M326_BUSCA=Date.now();prnLoadPcs().then(()=>{if(m326Adopta())m326Pinta();},()=>{});}catch(_){}}
+setTimeout(m326Busca,6000);
+
+/* ---- la barra ---- */
+function m326SwHtml(){const p=m326Pos(),b=(v,ic,lb)=>`<button type="button" class="seg${p===v?' on':''}" role="radio" aria-checked="${p===v}" data-m326f="${v}">${svg(ic)} ${exEsc(t(lb))}</button>`;
+  return `<div class="segrow m326sw" role="radiogroup" aria-label="${exEsc(t('m326_sw'))}">${b('ticket',M326_TK,'m326_tk')}${b('hoja',M326_HJ,'m326_hj')}</div>`;}
+function m326BarHtml(id,cls){return `<div class="m326bar ${cls}" data-m326bar="${exEsc(id)}">${m326SwHtml()}<button type="button" class="btn m326pr" data-m326p="${exEsc(id)}">${svg(IMPR_ICO)} <span>${exEsc(m326Lbl())}</span></button><div class="m326via">${exEsc(m326ViaTxt())}</div></div>`;}
+// vuelve a pintar todas las barras a la vista (posición, texto del botón y si está imprimiendo)
+function m326Pinta(){try{const p=m326Pos();
+  document.querySelectorAll('[data-m326f]').forEach(b=>{const on=b.dataset.m326f===p;b.classList.toggle('on',on);b.setAttribute('aria-checked',''+on);});
+  document.querySelectorAll('[data-m326p]').forEach(b=>{const busy=(M326_BUSY.get(b.dataset.m326p)||0)>0;b.disabled=busy;b.setAttribute('aria-busy',''+busy);const s=b.querySelector('span');if(s)s.textContent=busy?t('m326_busy'):m326Lbl();});
+  document.querySelectorAll('.m326via').forEach(x=>{x.textContent=m326ViaTxt();});
+  const d=document.getElementById('askdlg');if(d&&d.classList.contains('on')&&d.querySelector('.m326ask')){const y=d.querySelector('[data-ask="yes"]');if(y)y.textContent=m326Lbl();}
+}catch(e){console.error('mods326 barra',e);}}
+
+/* ---- imprimir una venta (un toque; el doble toque no manda otra copia) ---- */
+async function m326Imprimir(id,sale){const k=''+id;if(M326_BUSY.get(k))return false;
+  if(!sellerPrnOk()){toast(t('vd_prn_no'));return false;}
+  const t0=Date.now();M326_BUSY.set(k,t0);m326Pinta();let ok=false;
+  try{ok=sale?await imprEnviar(sale,{manual:true}):await imprVenta(k);}
+  catch(e){console.error('mods326 imprimir',e);}
+  finally{setTimeout(()=>{if(M326_BUSY.get(k)===t0)M326_BUSY.delete(k);m326Pinta();},Math.max(0,2000-(Date.now()-t0)));}
+  return ok;}
+
+/* ---- la ventana «Recibo / Ticket · Venta Registrada» ---- */
+function m326ShBar(){try{const S=SH;const w=document.querySelector('#shareBody .shwrap');if(!w)return;const o=w.querySelector('.m326bar');if(o)o.remove();
+    if(!m326On()||!S||S.kind!=='sale'||!sellerPrnOk())return;
+    const h=m326BarHtml(S.id,'m326sh'),ok=w.querySelector('.shok');if(ok)ok.insertAdjacentHTML('afterend',h);else w.insertAdjacentHTML('afterbegin',h);m326Estado();}
+  catch(e){console.error('mods326 ventana',e);}}
+{const _f=renderShareBody;renderShareBody=function(){const r=_f.apply(this,arguments);m326ShBar();return r;};}
+// al mover el switch con la ventana abierta: los archivos ya armados eran del otro formato → se arman de nuevo.
+// Es OTRA ventana por dentro (lo que se estaba armando o enviando con el formato anterior ya no se usa: shareContent lo descarta)
+function m326ShRehacer(){try{const S=SH;if(!S||S.kind!=='sale')return;SH=Object.assign({},S,{files:{},pend:{},err:{}});shPrep();}catch(e){console.error('mods326 compartir',e);}}
+
+/* ---- el detalle de la venta (Ventas y Por cobrar) ---- */
+{const _f=imprDetBtn;imprDetBtn=function(s){if(m326On())return '';return _f.apply(this,arguments);};}   // el ícono del encabezado se cambia por la barra
+function m326Det(id){try{if(!m326On()||!sellerPrnOk())return;const dlg=document.getElementById('saledlg');if(!dlg||!dlg.classList.contains('on'))return;
+    /* solo si el detalle a la vista es el de ESTA venta (otra pudo abrirse mientras tanto) */
+    const a=document.getElementById('saleHActs');if(!a||![...a.querySelectorAll('[data-act^="sharerec:"]')].some(b=>b.dataset.act==='sharerec:'+id))return;
+    const body=document.getElementById('saleBody');const sd=body&&(body.querySelector(':scope > .sd')||body.querySelector(':scope > .g3rd'));if(!sd)return;
+    const o=sd.querySelector(':scope > .m326bar');if(o)o.remove();sd.insertAdjacentHTML('afterbegin',m326BarHtml(id,'sd-card'));m326Estado();}
+  catch(e){console.error('mods326 detalle',e);}}
+{const _f=openSaleDet;openSaleDet=async function(id){const r=await _f.apply(this,arguments);m326Det(''+id);return r;};}
+{const _f=openRecvDet;openRecvDet=async function(id){const r=await _f.apply(this,arguments);m326Det(''+id);return r;};}
+
+/* ---- la pregunta del modo «Preguntar» ---- */
+function m326AskPon(){try{const d=document.getElementById('askdlg');if(!d||!d.classList.contains('on'))return null;
+    let w=d.querySelector('.m326ask');if(!w){w=document.createElement('div');w.className='m326ask';const m=d.querySelector('.askmsg');if(!m)return null;m.insertAdjacentElement('afterend',w);}
+    w.innerHTML=m326SwHtml();const y=d.querySelector('[data-ask="yes"]');if(y)y.textContent=m326Lbl();return w;}
+  catch(e){console.error('mods326 pregunta',e);return null;}}
+function m326AskQuita(w){try{if(w&&w.parentNode)w.remove();}catch(_){}}
+{const _f=imprPreguntar;imprPreguntar=async function(sale){if(!m326On())return _f.apply(this,arguments);
+  await new Promise(r=>setTimeout(r,450));await imprEsperaAsk();
+  const p=appConfirmL(ti('ip_ask_q',{f:sale.folio||sale.id}),t('ip_ask_no'),m326Lbl());
+  const w=m326AskPon();let ok=false;try{ok=await p;}finally{m326AskQuita(w);}
+  if(ok)await m326Imprimir(sale.id,sale);};}
+
+/* ---- el PC de la tienda que no imprime hojas: no se le manda la hoja (ni el pedido adelantado de mods204) ---- */
+{const _f=prnRemoto;prnRemoto=async function(sale,rm,o){try{if(m326On()&&m326Fmt()!=='ticket'&&rm){
+      if(!(PRN_PCS||[]).some(x=>x&&x.dev===rm.dev))await prnLoadPcs();
+      if(m326SinPdf(rm)){if(m326Adopta(rm)){m326Pinta();return _f.apply(this,arguments);}toast(t('m326_pc_nopdf'));return imprSistema(sale);}}}
+    catch(e){console.error('mods326 PC sin PDF',e);}
+  return _f.apply(this,arguments);};}
+{const _f=prnPre;prnPre=function(sale){try{if(m326On()&&m326Fmt()!=='ticket'){const rm=prnParse(m326Cfg().impresora);if(m326SinPdf(rm))return;
+    if(rm&&m326Pendiente(rm)&&!(PRN_PCS||[]).some(x=>x&&x.dev===rm.dev)){m326Busca();return;}}}catch(_){}return _f.apply(this,arguments);};}   // sin saber si su PC recibe PDF, no se adelanta (prnRemoto lo averigua)
+
+/* ---- Ajustes → Impresión: «Impresora para ticket» e «Impresora para hoja» en lugar de una sola lista ---- */
+// las mismas opciones de la lista de hoy, con v escogida (si ya no está, se muestra como ausente, como hoy)
+function m326OptSel(opt,v){let h=opt.replace(/<option value="[^"]*"[^>]*\sselected disabled>[\s\S]*?<\/option>/g,'').replace(/ selected(?=[\s>])/g,'');
+  const ev=exEsc(v),k=h.indexOf('<option value="'+ev+'"');
+  if(k>=0){const e=h.indexOf('>',k),tag=h.slice(k,e);if(!/\sdisabled/.test(tag))return h.slice(0,e)+' selected'+h.slice(e);}
+  const rm=prnParse(v),lb=rm?(rm.printer||t('ip_default')):(v===''?t('ip_default'):v===IMPR_SIS?t('ip_sys'):v);
+  return h+`<option value="${ev}" selected disabled>${exEsc(lb)} · ${exEsc(t('ip_absent'))}</option>`;}
+function m326BoxHtml(h){m326Adopta();const m=/<div class="ipb-h ipb-h2">[^<]*<\/div>\s*<select class="cfg-sel" id="cfgImpr">([\s\S]*?)<\/select>/.exec(h);if(!m)return h;
+  const opt=m[1],lt=m326LadoTienda(),o=m326ImpGet();
+  const una=lado=>{const v=m326ImpVal(lado),tienda=lado===lt,op=(tienda&&typeof o[lado]!=='string')?opt:m326OptSel(opt,v);
+    return `<div class="ipb-h ipb-h2">${t(lado==='ticket'?'m326_imp_tk':'m326_imp_hj')}</div><select class="cfg-sel" id="${tienda?'cfgImpr':'m326ImpSel'}" data-m326lado="${lado}">${op}</select>${(!tienda&&prnParse(v))?prnSelStHtml(v):''}`;};
+  const nm=v=>v===IMPR_SIS?null:(v===''?((IMPR_EST&&IMPR_EST.ok&&IMPR_EST.impresora)||'@'):v),a=nm(m326ImpVal('ticket')),b=nm(m326ImpVal('hoja'));
+  const misma=(a!==null&&a===b)?`<div class="ipb-note m326warn">${t('m326_misma')}</div>`:'';
+  return h.slice(0,m.index)+una('ticket')+una('hoja')+misma+h.slice(m.index+m[0].length);}
+{const _f=imprBoxHtml;imprBoxHtml=function(){const h=_f.apply(this,arguments);if(!m326On())return h;try{return m326BoxHtml(h);}catch(e){console.error('mods326 caja',e);return h;}};}
+document.addEventListener('change',e=>{try{const el=e.target;if(!el||!m326On())return;
+    if(el.id==='m326ImpSel'){m326ImpPon(el.dataset.m326lado,el.value);imprBoxRefresh();m326Pinta();return;}
+    if(el.id==='cfgImpr'&&el.dataset.m326lado){m326ImpPon(el.dataset.m326lado,el.value);setTimeout(m326Pinta,0);return;}   // la de hoy la guarda su manejador de siempre
+    if(el.id==='ipPrinter'){const lt=m326LadoTienda();if(typeof m326ImpGet()[lt]==='string')m326ImpPon(lt,el.value);setTimeout(m326Pinta,0);}}
+  catch(err){console.error('mods326 impresoras',err);}},true);
+
+/* ---- los toques (antes que cualquier otro manejador: el switch no imprime, el botón imprime una vez) ---- */
+document.addEventListener('click',e=>{try{const el=e.target&&e.target.closest?e.target.closest('[data-m326f],[data-m326p]'):null;if(!el)return;
+    e.stopPropagation();e.preventDefault();if(!m326On())return;
+    if(el.hasAttribute('data-m326f')){const v=el.dataset.m326f;if(v===m326Pos()){m326Pinta();return;}m326Set(v);m326Pinta();
+      if(el.closest('#shareBody'))m326ShRehacer();else if(document.querySelector('#shareBody .m326bar')&&document.getElementById('sharedlg').classList.contains('on'))m326ShRehacer();return;}
+    const id=el.dataset.m326p;if(!id)return;
+    const S=SH,inSh=!!el.closest('#shareBody');const s=(inSh&&S&&''+S.id===''+id)?shDoc(S):null;
+    m326Imprimir(id,s||null);}
+  catch(err){console.error('mods326 toque',err);}},true);
 </script>

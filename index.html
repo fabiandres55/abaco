@@ -7150,7 +7150,7 @@ function saleCartHTML(){invCapCart();   /* mods245b: lo que llega de antes tambi
   const chev=svg('<path d="M6 9l6 6 6-6"/>');
   if(!state.salePay&&!state.salePayCleared&&payDef())state.salePay=payDef();   /* mods217: CONTADO si la tienda no eligió */   // forma de pago por defecto (Default)
   const fields=`
-    <div class="tagrow clirow"><div class="cfld"><input class="inp" id="saleClient" autocomplete="off" placeholder="${t('sale_client')} ${cob?t('required'):opt}" value="${(state.saleClient||'').replace(/"/g,'&quot;')}"><div class="cliac" id="cliAC"></div></div>${cliAddBtn()}${typeof vsSellBtn==='function'?vsSellBtn():''}</div>   <!-- mods226 -->
+    <div class="tagrow clirow"><div class="cfld"><input class="inp" id="saleClient" autocomplete="off" placeholder="${t('sale_client')} ${cob?t('required'):opt}" value="${(state.saleClient||'').replace(/"/g,'&quot;')}"><div class="cliac" id="cliAC"></div></div>${cliAddBtn()}${typeof vsSellBtn==='function'?vsSellBtn():''}</div>${typeof m329BalHTML==='function'?m329BalHTML():''}   <!-- mods226 -->
     <div class="cfld sellike" data-act="salepay"><span class="${state.salePay?'':'ph'}">${mxFieldLbl()||payLbl(state.salePay)||(t('sale_payform')+' '+opt)}</span>${state.salePay?`<button class="clrx" data-act="salepayclear">✕</button>`:chev}</div>
     ${opts().manualDate&&!state.editSale?`<div class="fld"><span class="fl">${t('sale_date')}</span><input autocomplete="off" class="inp" id="saleDateIn" type="date" value="${exEsc(state.saleDate||todayISO())}"></div>`:''}
     <div class="cfld tagrow"><div class="sellike tagsel" data-act="saletagpick"><span class="${state.saleTag?'':'ph'}">${state.saleTag?exEsc(state.saleTag):t('sale_label')+' '+opt}</span>${state.saleTag?`<button class="clrx" data-act="saletagclr">✕</button>`:chev}</div><button class="helpq" data-act="saletaghelp" aria-label="?">?</button></div>
@@ -7158,7 +7158,7 @@ function saleCartHTML(){invCapCart();   /* mods245b: lo que llega de antes tambi
   const actions=`<div class="saveact"><button class="cancelbtn" data-act="salecancel">${svg('<path d="M6 6l12 12M18 6L6 18"/>')}</button><button class="savebtn${acxAllOn()?' acx':''}" data-act="savesale">${svg('<path d="M5 12l5 5L20 7"/>')} ${state.editSale?t('sale_edit_save'):(acxAllOn()?t('acx_save'):t('save'))}</button></div>`;   /* mods279 */
   const cobro=cob&&!state.editSale?cobroHTML():'';
   const _ax=acxAllOn();   /* mods279: una sola taza para toda la venta */
-  return `<div class="cartwrap">${rows}${svcRowsHTML()}${acxNoteField()}${state.quoteMode||_ax?'':seg}${total}${_ax?'':cobro}${state.quoteMode?quoteFieldsHTML():(_ax?'':fields)}${state.quoteMode?'':acxAllBtn()}${state.quoteMode?quoteActionsHTML():actions}</div>`;
+  return `<div class="cartwrap">${rows}${svcRowsHTML()}${acxNoteField()}${state.quoteMode||_ax?'':(typeof m329Seg==='function'?m329Seg(seg):seg)}${total}${_ax?'':cobro}${state.quoteMode?quoteFieldsHTML():(_ax?'':fields)}${state.quoteMode?'':acxAllBtn()}${state.quoteMode?quoteActionsHTML():actions}</div>`;
 }
 /* ---------------- Editar una venta del historial ----------------
    Carga la venta en "Nueva venta" (cantidad, precio, quitar, agregar con "Seleccione el producto",
@@ -7183,7 +7183,7 @@ function saveSaleEdit(){
   const ed=state.editSale;if(!ed)return;if(cartZeroBlock())return;   // mods142a
   const s=state.sales.find(x=>''+x.id===''+ed.id);if(!s){saleEditEnd();go('ventas');return;}
   const items=cartItems();if(!items.length&&!svcCartItems().length){toast(t('sale_edit_empty'));return;}
-  if(cartIntBlock())return;if(invCartBlock())return;   /* mods245 */if(typeof m328Block==='function'&&m328Block())return;if(lgNow())return lgEditCart(ed,s);   /* mods239: con el libro, la edición la confirma el servidor */
+  if(cartIntBlock())return;if(invCartBlock())return;   /* mods245 */if(typeof m328Block==='function'&&m328Block())return;if(typeof m329EditBlock==='function'&&m329EditBlock(s))return;if(lgNow())return lgEditCart(ed,s);   /* mods239: con el libro, la edición la confirma el servidor */
   // stock: se devuelve lo que se quitó y se descuenta lo que se agregó (solo la diferencia)
   const oldQ={},newQ={};ed.items.forEach(i=>{oldQ[i.id]=(oldQ[i.id]||0)+i.q;});items.forEach(i=>{newQ[i.id]=(newQ[i.id]||0)+cBaseQ(i);});
   new Set([...Object.keys(oldQ),...Object.keys(newQ)]).forEach(k=>{const d=(newQ[k]||0)-(oldQ[k]||0);if(!d)return;const p=P(+k);if(!p)return;stockAdd(p,-d);});
@@ -7205,7 +7205,7 @@ function saveSale(){if(typeof cjSaleBlock==='function'&&cjSaleBlock())return;   
   if(invAdjAsk(()=>saveSale()))return;   /* mods245b: si una línea se recortó sola, se pregunta antes de vender menos de lo pedido */
   const items=cartItems();if(!items.length&&!svcCartItems().length){toast(t('io_empty'));return;}
   const cobrar=(state.saleStatus||'pagado')==='cobrar';const init0=saleInitAmt();
-  if(cobrar&&!(state.saleClient||'').trim()){toast(t('cli_required'));const c=document.getElementById('saleClient');if(c)c.focus();return;}
+  if(cobrar&&!(state.saleClient||'').trim()){toast(t('cli_required'));const c=document.getElementById('saleClient');if(c)c.focus();return;}if(cobrar&&typeof m329Block==='function'&&m329Block())return;   /* mods329 */
   if(cobrar&&init0>0&&init0>=cartTotal()-0.005){toast(t('init_too_much'));return;}
   if(typeof mpgSaveBlock==='function'&&mpgSaveBlock(cobrar))return;   /* mods270 */if(mxBlock(cobrar))return;   /* mods248: el pago mixto tiene que cuadrar con el total */
   if(cobrar){const ps=(state.saleSched||[]).filter(x=>x&&+x.p>0),sm=ps.reduce((a,x)=>a+(+x.p||0),0);if(ps.length&&sm>Math.max(0,cartTotal()-init0)+0.005){appAlert(t('sched_over')).then(()=>openSched('sale'));return;}}   /* mods148: el carrito cambió después de programar */
@@ -11715,7 +11715,7 @@ function lgErrList(errs){const nm=e=>{const p=e&&e.id!=null?P(+e.id):null;return
   const u=e=>{const p=e&&e.id!=null?P(+e.id):null;return p?' '+baseShort(p):'';};
   return (errs||[]).map(e=>{const c=e.code;if(c==='stock')return ti('lg_e_stock',{n:nm(e),need:qtyLoc(e.need)+u(e),have:qtyLoc(e.have)+u(e)});if(c==='config_changed')return ti('lg_e_config',{n:nm(e),f:qtyLoc(e.f)});
     if(c==='price_forbidden')return ti('lg_e_price',{n:nm(e)});if(c==='integer')return ti('lg_e_int',{n:nm(e)});if(c==='pack_qty')return ti('lg_e_pack',{n:nm(e)});
-    if(c==='product_missing'||c==='pres_missing'||c==='pres_invalid')return ti('lg_e_missing',{n:nm(e)});if(c==='total')return ti('lg_e_total',{t:money(e.total)});if((c==='discount'||c==='discount_max')&&typeof m328ErrTxt==='function')return m328ErrTxt(e);return ti('lg_e_other',{n:nm(e),c});});}
+    if(c==='product_missing'||c==='pres_missing'||c==='pres_invalid')return ti('lg_e_missing',{n:nm(e)});if(c==='total')return ti('lg_e_total',{t:money(e.total)});if((c==='discount'||c==='discount_max')&&typeof m328ErrTxt==='function')return m328ErrTxt(e);if((c==='credit_forbidden'||c==='credit_client')&&typeof m329ErrTxt==='function')return m329ErrTxt(e);return ti('lg_e_other',{n:nm(e),c});});}
 function lgErrMsg(err){const m=''+((err&&err.message)||err||'');if(/relax_ledger_off/.test(m))return t('lg_off');if(/relax_forbidden/.test(m))return t('lg_forbidden');if(/relax_consent/.test(m))return t('lg_consent');
   if(/relax_sale_paid/.test(m))return t('sd_noedit_paid');if(/relax_sale_missing/.test(m))return t('lg_missing');if(/relax_op_conflict/.test(m))return t('lg_conflict');return ti('lg_err',{m:m.slice(0,160)});}
 // confirmar una venta nueva (del carrito o de un borrador). ctx.after(saleDelServidor) hace lo de siempre al guardar
@@ -16040,7 +16040,7 @@ function ntfRender(av){
   {const fb=document.querySelector('#notifdlg [data-act="ntffilter"]'),hb=document.querySelector('#notifdlg [data-act="ntfhelp"]');if(fb)fb.setAttribute('aria-label',t('ntf_filter'));if(hb)hb.setAttribute('aria-label',t('ntf_help_lbl'));}
   const avH=f==='all'?(av||[]).map(n=>{
     const act=(n.kind==='request'&&!n.done)?`<div style="display:flex;gap:6px;margin-top:9px"><button class="add-btn" data-act="approve:${n.reqId}">${t('approve')}</button><button class="add-btn" style="border-color:var(--red);color:var(--red)" data-act="deny:${n.reqId}">${t('deny')}</button></div>`:'';
-    if(n.kind==='gain'&&typeof gvNtfCard==='function')return gvNtfCard(n);   /* mods285 */if(n.kind==='visits'&&typeof vsNtfCard==='function')return vsNtfCard(n);   /* mods266 */if(n.kind==='sale'&&n.sale)return notifSaleCard(n);
+    if(n.kind==='gain'&&typeof gvNtfCard==='function')return gvNtfCard(n);   /* mods285 */if(n.kind==='visits'&&typeof vsNtfCard==='function')return vsNtfCard(n);   /* mods266 */if(n.kind==='cxv'&&typeof m329NtfCard==='function')return m329NtfCard(n);if(n.kind==='sale'&&n.sale)return notifSaleCard(n);
     return `<div class="notirow ${n.read?'':'unread'}"><div class="ntext">${exEsc(n.tk?ti(n.tk,n.tp):n.text)}</div>${act}</div>`;
   }).join(''):'';
   let all=[];try{all=ntfItems().filter(x=>f==='all'||x.k===f||(f==='qt'&&x.k==='po'));}catch(_){all=[];}
@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261220205608';
+const APP_VERSION='20261221091716';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -28521,4 +28521,134 @@ function m328MineCard(){try{if(!m328On()||!isSeller())return '';const v=state.pr
   const k=base.indexOf('</div></div><div class="r">');if(k>0)return base.slice(0,k)+'<span class="m328sdc">'+exEsc(m328Dsp(l.ds))+'</span>'+base.slice(k);return base;}}catch(_){}return h;};}
 /* Mi caja (vendedor): sus descuentos del día */
 {const _f=SCREENS.micaja;if(typeof _f==='function')SCREENS.micaja=function(){const h=_f.apply(this,arguments);try{const c=m328MineCard();if(c&&h)return h+c;}catch(_){}return h;};}
+/* ==== mods329 (20-dic-2026): Parte D de «Seis puntos» — VENTAS POR COBRAR (diseño cambios/mods329/DISENO_parteD.md; «Autorizo … con la opción B» de Fabio) ====
+   1. Ficha del vendedor (Vitrina y E-commerce; TAT no): «Puede vender por cobrar», apagado por defecto. Se guarda sellers[].cxc = true solo
+      mientras está encendido (sin el campo = apagado). Solo el dueño lo cambia (el servidor no deja que un vendedor toque su ficha).
+   2. Un vendedor sin el permiso no ve «Por Cobrar» (venta nueva ni al editar; una venta suya que YA era por cobrar se sigue editando).
+   3. Opción B: toda venta por cobrar (del vendedor y del dueño, también al aprobar una cotización TAT) necesita un cliente REGISTRADO.
+      Con «Por Cobrar» se ve debajo del cliente cuánto debe hoy (o que no tiene saldo pendiente).
+   4. El dueño recibe un aviso (mensaje, sonido en el escritorio y la campana) cuando un vendedor deja una venta por cobrar: una vez por venta,
+      solo en los equipos del dueño; tocarlo abre la venta. La venta lleva cxv = {id, n, at}: lo pone el SERVIDOR, nadie más.
+   El servidor (cambios/mods329/sql/vender_por_cobrar_up.sql) revisa el permiso y el cliente registrado (credit_forbidden, credit_client).
+   Nada nuevo en facturas ni tickets. Interruptor por equipo: localStorage abanico.m329='0' (se lee al abrir la app) → todo como en mods328. */
+var M329_ON=(()=>{try{return localStorage.getItem('abanico.m329')!=='0';}catch(_){return true;}})();
+const M329_OK='<path d="M5 12l5 5L20 7"/>';
+const M329_TRI='<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>';
+function m329On(){return !!M329_ON;}
+(function(){try{
+  Object.assign(I18N.es,{m329_vperm:'Puede vender por cobrar',m329_vperm_on:'{n} ya puede dejar ventas por cobrar (con un cliente registrado)',
+    m329_vperm_off:'{n} ya no puede dejar ventas por cobrar',
+    m329_e_noperm:'No tienes permiso para dejar ventas por cobrar. El dueño lo enciende en tu ficha de vendedor.',
+    m329_e_cli:'Escoge un cliente registrado (Cliente Plantilla) o regístralo con el botón +',
+    m329_bal_due:'Este cliente debe {m}',m329_bal_none:'Este cliente no tiene saldo pendiente',m329_bal_old:'puede no estar al día',
+    m329_srv_perm:'Venta por cobrar sin permiso: «Puede vender por cobrar» está apagado en la ficha del vendedor',
+    m329_srv_cli:'Venta por cobrar con un cliente que no está registrado',
+    m329_n_h:'Venta por cobrar',m329_n:'Venta por cobrar #{n} · {v} · {c} · {t}',m329_n_many:'{k} ventas por cobrar nuevas de vendedores'});
+  Object.assign(I18N.en,{m329_vperm:'Can sell on credit',m329_vperm_on:'{n} can now leave sales on credit (with a registered customer)',
+    m329_vperm_off:'{n} can no longer leave sales on credit',
+    m329_e_noperm:'You are not allowed to leave sales on credit. The owner turns it on in your seller card.',
+    m329_e_cli:'Choose a registered customer (Customer template) or register it with the + button',
+    m329_bal_due:'This customer owes {m}',m329_bal_none:'This customer has no pending balance',m329_bal_old:'may not be up to date',
+    m329_srv_perm:'Sale on credit without permission: «Can sell on credit» is off in the seller card',
+    m329_srv_cli:'Sale on credit with a customer that is not registered',
+    m329_n_h:'Sale on credit',m329_n:'Sale on credit #{n} · {v} · {c} · {t}',m329_n_many:'{k} new sales on credit from sellers'});
+}catch(e){try{console.error('mods329 textos',e);}catch(_){}}})();
+
+/* ---------- lo de siempre: estado por cobrar, nombre del cliente como lo compara el servidor, el permiso ---------- */
+function m329Cred(st){return st==='cobrar'||st===2||st==='2';}
+function m329K(n){return (''+(n==null?'':n)).trim().toUpperCase().replace(/\s+/g,' ');}
+function m329Del(c){const d=c&&c.del;return !(d==null||d===false||d===0||d==='');}
+function m329Reg(n){const k=m329K(n);if(!k)return null;return (state.clients||[]).find(c=>c&&!m329Del(c)&&m329K(c.name)===k)||null;}
+function m329Me(){if(!isSeller())return null;const v=state.profile&&state.profile.seller;return (state.sellers||[]).find(x=>x&&v&&x.id===v.id)||null;}
+function m329Can(){if(!isSeller())return true;const r=m329Me();return !!(r&&r.cxc===true);}
+function m329EdSale(){const ed=state.editSale;return ed?(state.sales||[]).find(x=>''+x.id===''+ed.id)||null:null;}
+
+/* ---------- guardar: el permiso y el cliente registrado (antes de crear nada; el servidor lo vuelve a revisar) ---------- */
+function m329Block(){try{if(!m329On())return false;
+  if(!m329Can()){toast(t('m329_e_noperm'));return true;}
+  if(!m329Reg(state.saleClient)){toast(t('m329_e_cli'));const c=document.getElementById('saleClient');if(c)c.focus();return true;}
+}catch(e){try{console.error('mods329 revisar',e);}catch(_){}}return false;}
+/* editar: solo si la venta PASA a por cobrar o, siendo por cobrar, le cambian el cliente (lo mismo que revisa el servidor) */
+function m329EditBlock(s){try{if(!m329On()||!s||(state.saleStatus||'pagado')!=='cobrar')return false;
+  if(m329Cred(s.status)&&m329K(state.saleClient)===m329K(s.client))return false;
+  if(!(state.saleClient||'').trim()){toast(t('cli_required'));const c=document.getElementById('saleClient');if(c)c.focus();return true;}
+  return m329Block();}catch(e){try{console.error('mods329 editar',e);}catch(_){}return false;}}
+
+/* ---------- el carrito: sin el permiso, el vendedor no ve «Por Cobrar» ---------- */
+function m329Seg(seg){try{if(!m329On()||!isSeller()||m329Can())return seg;
+  if((state.saleStatus||'pagado')==='cobrar')return seg;   /* ya estaba por cobrar (borrador o venta de antes): se ve, para poder pasarla a pagada */
+  const s=m329EdSale();if(s&&m329Cred(s.status))return seg;
+  return seg.replace(/<button class="seg[^"]*" data-act="salestatus:cobrar">[\s\S]*?<\/button>/,'');}catch(_){return seg;}}
+/* debajo del cliente, con «Por Cobrar»: cuánto debe hoy ese cliente (sin contar la venta que se está editando) */
+function m329BalHTML(){try{if(!m329On()||state.quoteMode||(state.saleStatus||'pagado')!=='cobrar')return '';
+  return '<div class="m329bal" id="m329bal">'+m329BalIn(state.saleClient)+'</div>';}catch(_){return '';}}
+function m329BalIn(n){if(!m329K(n))return '';const c=m329Reg(n);
+  if(!c)return '<span class="w">'+svg(M329_TRI)+'<span>'+exEsc(t('m329_e_cli'))+'</span></span>';
+  const k=m329K(c.name),ed=state.editSale;let due=0;
+  (state.sales||[]).forEach(s=>{if(!s||s.del||!m329Cred(s.status)||m329K(s.client)!==k)return;if(ed&&''+s.id===''+ed.id)return;try{due+=recDue('sale',s);}catch(_){}});
+  const old=(typeof sbOnline==='function'&&!sbOnline())?' <small>('+exEsc(t('m329_bal_old'))+')</small>':'';
+  return due>0.5?'<span class="d">'+exEsc(ti('m329_bal_due',{m:money(Math.round(due))}))+old+'</span>':'<span class="ok">'+exEsc(t('m329_bal_none'))+old+'</span>';}
+let M329_BT=0;
+function m329BalLive(v){clearTimeout(M329_BT);M329_BT=setTimeout(()=>{try{const b=document.getElementById('m329bal');if(b)b.innerHTML=m329BalIn(v);}catch(_){}},200);}
+
+/* ---------- ficha del vendedor: «Puede vender por cobrar» (solo el dueño; Vitrina y E-commerce) ---------- */
+function m329VendHTML(v){if(!v||v.tipo==='tat')return '';const on=v.cxc===true;
+  return '<div class="m329vbox"><div class="cfg-row" data-m329="vcxc:'+exEsc(v.id)+'" style="cursor:pointer;margin-top:6px"><span class="cfg-cb '+(on?'on':'')+'">'+(on?svg(M329_OK):'')+'</span><span>'+exEsc(t('m329_vperm'))+'</span></div></div>';}
+function m329Vend(){document.querySelectorAll('#body [data-act^="vendprn:"]').forEach(row=>{const vid=row.getAttribute('data-act').slice(8),card=row.closest('.empcard');
+    if(!card)return;const v=sellersLive().find(x=>x.id===vid);if(!v)return;const h=m329VendHTML(v),old=card.querySelector('.m329vbox');
+    if(old){if(!h)old.remove();else if(old.outerHTML!==h)old.outerHTML=h;return;}if(!h)return;
+    const m8=card.querySelector('.m328vbox');if(m8){m8.insertAdjacentHTML('afterend',h);return;}
+    const bt=card.querySelector('[data-act^="vendcom:"]'),at=bt&&bt.parentElement&&bt.parentElement.parentElement===card?bt.parentElement:null;
+    if(at)at.insertAdjacentHTML('beforebegin',h);else row.insertAdjacentHTML('afterend',h);});}
+function m329VCxc(vid){if(isSeller())return;const v=sellersLive().find(x=>x.id===vid);if(!v||v.tipo==='tat')return;
+  if(v.cxc===true){delete v.cxc;persist();render();toast(ti('m329_vperm_off',{n:v.name||''}));return;}
+  v.cxc=true;persist();render();toast(ti('m329_vperm_on',{n:v.name||''}));}
+
+/* ---------- mensajes del servidor ---------- */
+function m329ErrTxt(e){return e&&e.code==='credit_forbidden'?t('m329_srv_perm'):t('m329_srv_cli');}
+
+/* ---------- el aviso al dueño: una vez por venta, solo en sus equipos ---------- */
+function m329Seen(id){try{return JSON.parse(localStorage.getItem('abanico.m329seen.'+id)||'{}')||{};}catch(_){return {};}}
+function m329SeenPut(id,o){try{const k=Object.keys(o);if(k.length>400)k.sort((a,b)=>o[a]-o[b]).slice(0,k.length-400).forEach(x=>{delete o[x];});localStorage.setItem('abanico.m329seen.'+id,JSON.stringify(o));}catch(_){}}
+function m329Incoming(incoming){if(!m329On()||isSeller()||!Array.isArray(incoming))return;const id=currentDataId();if(!id)return;
+  const loc=new Map((state.sales||[]).map(s=>[''+(s&&s.id),s])),seen=m329Seen(id),lim=Date.now()-3*864e5;
+  let have=new Set();try{have=new Set((loadNotif(id)||[]).filter(n=>n&&n.kind==='cxv').map(n=>''+n.saleId));}catch(_){}
+  const nw=incoming.filter(s=>{if(!s||s.del||!s.cxv||!s.cxv.at||!m329Cred(s.status))return false;const k=''+s.id,l=loc.get(k);
+    if(l&&l.cxv)return false;if(seen[k]||have.has(k))return false;const at=Date.parse(s.cxv.at);return !(at<lim);});
+  if(!nw.length)return;
+  const P=s=>({n:''+(s.folio||s.id),v:''+(s.cxv.n||s.vendN||''),c:''+(s.client||''),t:money(saleTotal(s))});
+  nw.slice(0,5).forEach(s=>{try{pushNotif(id,{kind:'cxv',saleId:''+s.id,...nt('m329_n',P(s))});}catch(_){}});
+  nw.forEach(s=>{seen[''+s.id]=Date.now();});m329SeenPut(id,seen);
+  const bd=document.getElementById('bellDot');if(bd)bd.hidden=false;
+  if(nw.every(s=>loc.has(''+s.id)))try{playSaleSound();}catch(_){}   /* una venta nueva ya suena (lo de siempre); una editada, aquí */
+  toast(nw.length===1?ti('m329_n',P(nw[0])):ti('m329_n_many',{k:nw.length}));}
+function m329NtfCard(n){const p=n.tp||{};
+  return '<div class="notirow m329n '+(n.read?'':'unread')+'" data-act="ntfgo:sale:'+exEsc(n.saleId||'')+'"><div class="ntext"><b>'+exEsc(t('m329_n_h'))+' #'+exEsc(p.n||'')+'</b>'+
+    '<div class="m329nd">'+exEsc([p.v,p.c,p.t].filter(Boolean).join(' · '))+'</div></div></div>';}
+
+/* ---------- antes de confirmar: el cliente creado en este equipo sube primero (como los productos, mods251) ---------- */
+async function m329CliFlush(id){if(!lgFixOn()||!sbOnline()||id!==currentDataId())return;
+  const K='clients',k=id+'|'+K,sl=ms=>new Promise(r=>setTimeout(r,ms));
+  const busy=()=>!!SB_PENDING[k]||(WRITING[K]||0)>0||FLUSHING_KEY===K;
+  if(!busy()&&!sbIsDirty(id,K))return;const t0=Date.now();let tried=false;
+  while(Date.now()-t0<5000){if(busy()){await sl(100);continue;}if(!sbIsDirty(id,K)||tried||FLUSHING)break;
+    tried=true;await Promise.race([Promise.resolve(flushDirty(true)).catch(()=>{}),sl(Math.max(200,5000-(Date.now()-t0)))]);}}
+
+/* ---------- arranque: estilos, toques, envolturas ---------- */
+(function(){try{
+  const st=document.createElement('style');st.id='m329Style';st.textContent=
+    '.m329bal{margin:6px 4px 2px;font-size:13.5px;font-weight:600;line-height:1.35}.m329bal:empty{display:none}'+
+    '.m329bal .d{color:var(--red)}.m329bal .ok{color:var(--muted)}.m329bal small{font-weight:500;color:var(--muted)}'+
+    '.m329bal .w{display:flex;align-items:flex-start;gap:6px;color:#b26a00}html[data-theme="dark"] .m329bal .w{color:#ffb74d}'+
+    '.m329bal .w svg{width:16px;height:16px;flex:none;margin-top:1px;fill:none;stroke:currentColor;stroke-width:2.2}'+
+    '.m329n{cursor:pointer}.m329nd{margin-top:3px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}';
+  document.head.appendChild(st);
+  window.addEventListener('click',e=>{const tg=e.target;if(!m329On()||!tg||!tg.closest)return;const el=tg.closest('[data-m329]');if(!el)return;
+    e.preventDefault();e.stopPropagation();const s=el.getAttribute('data-m329')||'';
+    try{if(s.indexOf('vcxc:')===0)m329VCxc(s.slice(5));}catch(x){try{console.error('mods329 clic',x);}catch(_){}}},true);
+  window.addEventListener('input',e=>{const el=e.target;if(m329On()&&el&&el.id==='saleClient'&&document.getElementById('m329bal'))m329BalLive(el.value);},true);
+}catch(e){try{console.error('mods329 arranque',e);}catch(_){}}})();
+{const _f=render;render=function(){const x=_f.apply(this,arguments);try{if(m329On()&&state.screen==='vendedores'&&!isSeller())m329Vend();}catch(e){try{console.error('mods329 pintar',e);}catch(_){}}return x;};}
+{const _f=onRemoteSales;onRemoteSales=function(incoming){try{m329Incoming(incoming);}catch(e){try{console.error('mods329 aviso',e);}catch(_){}}return _f.apply(this,arguments);};}
+{const _f=lgPreFlush;lgPreFlush=async function(id){const r=await _f.apply(this,arguments);try{if(m329On())await m329CliFlush(id);}catch(_){}return r;};}
 </script>

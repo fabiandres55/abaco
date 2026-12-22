@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261221221318';
+const APP_VERSION='20261222052828';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29149,4 +29149,100 @@ function m333Add(code){
     if(opts().newline)return m333Add(code);
     const si=document.getElementById('searchInput');if(!si)return;si.value=code;state.q=code;state.invLimit=INV_PAGE;searchSoon();toast(ti('cq_read',{c:code}));
   }catch(e){try{console.error('mods333 lectura',e);}catch(_){}}};}
+/* ==== mods334 (21-dic-2026): LA VENTA DEJA DE REESCRIBIR EL DOCUMENTO COMPLETO — diseño cambios/mods334/DISENO_ventas_en_filas.md; Fabio: «Si» ====
+   En una tienda con el «corte» encendido (lo enciende solo el servidor, tienda por tienda) las ventas viven en filas y el documento «sales» ya no
+   está en la nube. Vender, editar, anular, abonar y bajar lo nuevo ya pasaban por funciones del servidor, que ahora usan la fila. Aquí va lo que falta:
+   · bajar TODAS las ventas (equipo nuevo, una vez al día, o si algo no cuadra): public.relax_ventas_lista, por partes y de una misma foto;
+   · la subida de siempre (cuando un cambio no pudo ir como venta sola: más de 20 ventas, un choque con otro equipo): la escritura del documento se
+     vuelve «solo las ventas que cambiaron», en tandas, con la misma fusión, las mismas marcas y los mismos avisos de siempre.
+   En una tienda sin corte nada cambia: todo esto se usa solo cuando la nube dice «corte» o cuando el documento de ventas no está. No tiene
+   interruptor en el equipo a propósito: apagarlo en una tienda con corte la dejaría sin bajar ventas; se apaga en el servidor. */
+const M334={n:{lista:0,partes:0,otra:0,lee:0,tandas:0,choque:0,regla:0},corte:{},rem:{},ult:null};   /* conteos para las pruebas; corte: lo que dijo la nube; rem: lo último leído para subir */
+const M334_PARTE=2000,M334_MAX=20,M334_BYTES=350000;
+function m334On(){return true;}
+/* relax_cambios (la revisión de cada 20 s) dice si la tienda tiene el corte */
+{const _f=lgCall;lgCall=async function(fn,args){const r=await _f.apply(this,arguments);
+  try{if(fn==='relax_cambios'&&args&&r&&r.data&&typeof r.data==='object')M334.corte[args.p_store]=r.data.corte===true;}catch(_){}
+  return r;};}
+/* todas las ventas de la nube, de una misma foto: {corte:true,d,ts,rev} · {corte:false} · null = no se pudo */
+async function m334Lista(id){
+  for(let v=0;v<4;v++){
+    const out=[],ids=new Set();let a=null,ts=null,rev=null,otra=false;
+    for(let i=0;i<500;i++){
+      const r=await lgCall('relax_ventas_lista',{p_store:id,p_antes:a,p_max:v<2?M334_PARTE:5000});M334.n.partes++;
+      if(!r||r.net)return null;
+      if(r.error)return /PGRST202|Could not find the function/i.test(''+(r.error.message||r.error.code||''))?{corte:false}:null;
+      const d=r.data;if(!d||typeof d!=='object')return null;
+      if(d.corte!==true){M334.corte[id]=false;return {corte:false};}
+      if(!Array.isArray(d.ventas)||!d.ts||d.rev==null)return null;
+      if(rev==null){rev=+d.rev;ts=d.ts;}else if(+d.rev!==rev){otra=true;break;}   /* alguien vendió mientras se bajaban las partes: se empieza de nuevo */
+      for(const x of d.ventas){const k=x&&x.id!=null?''+x.id:null;if(k==null||ids.has(k))return null;ids.add(k);out.push(x);}
+      if(d.sigue==null){M334.corte[id]=true;M334.n.lista++;M334.ult={at:Date.now(),n:out.length,rev,partes:i+1};return {corte:true,d:out,ts,rev};}
+      a=d.sigue;}
+    if(!otra)return null;M334.n.otra++;}
+  return null;}
+/* bajar las ventas enteras: si el documento no está, de las filas (y se ancla la copia de mods317, así después solo llega lo que cambia) */
+{const _f=sbPullDocTs;sbPullDocTs=async function(storeId,key){const x=await _f.apply(this,arguments);
+  if(key!=='sales'||!storeId||!x||x.d!=null||x.ts!=null)return x;
+  const L=await m334Lista(storeId);if(!L)return null;if(!L.corte)return x;
+  try{if(r317On()){const json=JSON.stringify(L.d);r317Lock(storeId,()=>r317Ancla(storeId,L.ts,json)).catch(()=>{});}}catch(_){}
+  return {d:L.d,ts:L.ts};};}
+{const _f=sbPullDoc;sbPullDoc=async function(storeId,key){const d=await _f.apply(this,arguments);if(key!=='sales'||d!=null||!storeId)return d;
+  const L=await m334Lista(storeId);return L&&L.corte?L.d:d;};}
+/* ¿subir esta lista vacía borraría ventas de la nube? (ante la duda, sí) */
+{const _f=sbWouldWipeCloud;sbWouldWipeCloud=async function(sb,id,key,data){const r=await _f.apply(this,arguments);
+  if(r||key!=='sales'||!Array.isArray(data)||data.length)return r;const L=await m334Lista(id);return !L||(L.corte&&L.d.length>0);};}
+
+/* ---------- subir: la escritura del documento «sales» de sbSyncWriteOne, venta por venta ---------- */
+const m334Err=m=>({data:null,error:{message:m,code:'P0001'}}),m334Red=()=>({data:null,error:{message:'Failed to fetch (mods334)',code:''}});
+/* las ventas como están en la nube, para fusionar antes de subir */
+async function m334Lee(id){
+  let r=null;M334.n.lee++;
+  try{if(r317On())r=await r317Get(id,'sales');}catch(_){r=null;}
+  if(!r){const L=await m334Lista(id);if(!L)return null;if(!L.corte)return {corte:false};r={d:L.d,ts:L.ts};}
+  M334.rem[id]={ts:r.ts,json:JSON.stringify(r.d)};return {corte:true,d:r.d,ts:r.ts};}
+async function m334Sube(id,merged,ts,prevTs){
+  /* contra qué se fusionó: lo que se leyó para subir o, en la subida directa, la base (la nube de la hora BASE_TS) */
+  const R=M334.rem[id],b=baseOf(id,'sales');let rem=null;
+  if(R&&tsSame(R.ts,prevTs))rem=JSON.parse(R.json);else if(b&&typeof b.json==='string'&&tsSame(BASE_TS[id+'|sales'],prevTs))rem=JSON.parse(b.json);
+  if(!Array.isArray(rem)||!Array.isArray(merged)){M334.n.choque++;return {data:[],error:null};}   /* no se sabe: como «otro equipo escribió en medio», se lee la nube y se fusiona otra vez */
+  const M=new Map();for(const x of rem)M.set(''+x.id,x);const van=new Set(),ch=[];let nueva=false,lineas=false;
+  for(const x of merged){const k=''+(x&&x.id);van.add(k);const o=M.get(k);if(!o){nueva=true;continue;}
+    if(canonJ(o)===canonJ(x))continue;
+    if(r305J(x.items)!==r305J(o.items)||r305J(x.svcs)!==r305J(o.svcs)||r305J(x.total)!==r305J(o.total))lineas=true;
+    ch.push({id:k,base:o,sale:x});}
+  /* lo mismo que contesta la guardia del libro cuando se escribe el documento */
+  const regla=nueva?'las ventas se confirman en el servidor':rem.some(x=>!van.has(''+x.id))?'una venta se anula en el servidor':lineas?'las líneas de una venta se cambian en el servidor':'';
+  if(regla){M334.n.regla++;return m334Err('relax_ledger: '+regla);}
+  if(!ch.length)return {data:[{doc_key:'sales'}],error:null};   /* las mismas ventas en otro orden: no hay nada que escribir */
+  const T=[];let cur=[],peso=0;for(const c of ch){const n=JSON.stringify(c).length;if(cur.length&&(cur.length>=M334_MAX||peso+n>M334_BYTES)){T.push(cur);cur=[];peso=0;}cur.push(c);peso+=n;}T.push(cur);
+  let prev=prevTs,otro=false;
+  for(let i=0;i<T.length;i++){const op=lgOp(),tt=i===T.length-1?ts:sbNewTs();
+    let r=await lgCall('relax_sales_patch',{p_store:id,p_op:op,p_ts:tt,p_changes:T[i]});M334.n.tandas++;
+    if(r&&r.net&&r.sent){const s=await lgCall('relax_op_status',{p_store:id,p_op:op});if(s&&s.data&&s.data.found&&s.data.kind==='sales_patch')r={data:s.data.result};}   /* respuesta perdida: ¿llegó? */
+    if(!r||r.net)return m334Red();if(r.error)return {data:null,error:r.error};
+    const d=r.data;if(!d||d.ok!==true){if(d&&d.code==='lines')return m334Err('relax_ledger: las líneas de una venta se cambian en el servidor');M334.n.choque++;return {data:[],error:null};}
+    if(!tsSame(d.prev,prev))otro=true;prev=d.ts;}
+  if(otro){M334.n.choque++;return {data:[],error:null};}   /* lo nuestro llegó, pero otro equipo cambió OTRA venta en medio: se vuelve a leer para no quedar sin su cambio */
+  return {data:[{doc_key:'sales'}],error:null};}
+/* el mismo cliente de la nube; solo cambia lo que toca el documento de ventas */
+function m334Sb(sb,id){
+  const from=tabla=>{if(tabla!=='store_docs')return sb.from(tabla);
+    const ops=[];const real=()=>{let q=sb.from(tabla);for(const [k,a] of ops)q=q[k](...a);return q;};
+    const corre=async()=>{const de=k=>{const o=ops.find(z=>z[0]==='eq'&&z[1][0]===k);return o?o[1][1]:undefined;},hay=k=>ops.find(z=>z[0]===k);
+      if(de('doc_key')!=='sales'||de('store_id')!==id)return await real();
+      const up=hay('update'),sel=hay('select');
+      if(up){
+        if(M334.corte[id]!==true){const r=await real();if((r&&r.error)||!r||!Array.isArray(r.data)||r.data.length)return r;   /* sin corte: la de siempre */
+          const c=await lgCall('relax_cambios',{p_store:id});if(!c||!c.data||c.data.corte!==true)return r;}
+        return await m334Sube(id,up[1][0].data,up[1][0].updated_at,de('updated_at'));}
+      if(sel){
+        if(M334.corte[id]!==true){const r=await real();if(!r||r.error||r.data)return r;}   /* el documento está: la de siempre */
+        if(/data/.test(sel[1][0]||'')){const L=await m334Lee(id);if(!L)return m334Red();return L.corte?{data:{data:L.d,updated_at:L.ts},error:null}:await real();}
+        const c=await lgCall('relax_cambios',{p_store:id});if(!c||!c.data)return m334Red();const t=c.data.docs&&c.data.docs.sales;return {data:t?{updated_at:t}:null,error:null};}
+      return await real();};
+    const P=new Proxy(function(){},{get(_,k){if(k==='then'||k==='catch'||k==='finally'){const p=corre();return p[k].bind(p);}return (...a)=>{ops.push([k,a]);return P;};}});
+    return P;};
+  return new Proxy(sb,{get(t,k){if(k==='from')return from;const v=t[k];return typeof v==='function'?v.bind(t):v;}});}
+{const _f=sbSyncWriteOne;sbSyncWriteOne=function(sb,id,key){return key==='sales'&&sb&&id?_f.call(this,m334Sb(sb,id),id,key):_f.apply(this,arguments);};}
 </script>

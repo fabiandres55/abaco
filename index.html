@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222125122';
+const APP_VERSION='20261222141841';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29442,4 +29442,172 @@ function m338Pick(el){const v=m338Iso(el.value),b=m338Base(),d=isoAdd(b,m338Dias
   window.addEventListener('change',e=>{const el=e.target;if(!m338On()||!el||!el.getAttribute)return;try{if(el.id==='m338In'){e.stopPropagation();return m338Pick(el);}const k=el.getAttribute('data-m338in');if(k){e.stopPropagation();m338CfgSet(k,el.value);}}catch(x){try{console.error('mods338 cambio',x);}catch(_){}}},true);
   window.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-m338]');if(!b)return;e.preventDefault();e.stopPropagation();const v=b.dataset.m338;if(v.indexOf('chg:')===0)m338Cambia(v.slice(4));},true);
 }catch(e){try{console.error('mods338 arranque',e);}catch(_){}}})();
+/* ==== mods339 (22-dic-2026): RUTAS DEL DÍA, FÁCILES, PARA EL DUEÑO ====
+   Pedido de Fabio (22-dic, por llamada) y «Si» al plan con 12 clientes por ruta: escoger localidad, fecha y vendedor; salen de una vez los clientes de esa localidad, ya marcados hasta
+   el máximo; filtro Todos / Por mayor / E-commerce; un cliente que ya está en una ruta de ese día sale en gris; con la ruta llena, un botón abre otra en la misma localidad.
+   ENCENDIDO SOLO EN LAS TIENDAS DE M339_TIENDAS (hoy, Complex Store); otra tienda, con el visto bueno de Fabio. Por equipo: localStorage abanico.r339 = '1' lo prende, '0' lo apaga.
+   QUÉ ES UNA RUTA DEL DÍA: un registro más del documento `routes` (mods275) con `day` (AAAA-MM-DD). Las rutas FIJAS (sin `day`) siguen igual, con su editor, mapa y seguimiento
+   (botón «Rutas fijas, mapa y seguimiento»): sus funciones no ven las del día (rtRoutes) y guardar una fija no les quita clientes a las del día.
+   EL VENDEDOR la ve en «Mi ruta» (mods276) solo ese día, y ahí inicia, visita y vende como siempre; el avance sale de `rounds`, `visits` y las ventas. Iniciada, la ruta ya no se cambia.
+   DATOS: routes[].day y receipt.opts.rutaMax. No toca clientes, inventario ni el servidor. «Por mayor» = etiquetas MAYORISTA (la de fábrica) y POR MAYOR. */
+const M339_TIENDAS=['TDA-CYJT'],M339_MAX0=12;
+var M339=null,M339_FIJAS=false,M339_DRAG=null;
+function m339On(){let s=null;try{s=localStorage.getItem('abanico.r339');}catch(_){}if(s==='0')return false;try{return s==='1'||M339_TIENDAS.includes(''+((state.profile&&state.profile.id)||''));}catch(_){return false;}}
+(function(){try{
+  Object.assign(I18N.es,{m339_day:'Rutas del día',m339_new:'Nueva ruta',m339_none:'No hay rutas para este día.',m339_fixed:'Rutas fijas, mapa y seguimiento',m339_today:'Hoy',m339_tomo:'Mañana',m339_yest:'Ayer',m339_prev:'Día anterior',m339_next:'Día siguiente',
+    m339_prog:'{v} de {n}',m339_s0:'Sin iniciar',m339_s1:'En curso',m339_s2:'Terminada',m339_buy:'{b} compraron',m339_buy1:'1 compró',m339_taken:'Ya tienen ruta ese día ({n})',m339_zone:'Localidad',m339_zone_pick:'Escoge la localidad',m339_zone_opt:'{z} · {f} sin ruta',m339_date:'Fecha',m339_seller:'Vendedor',m339_seller_later:'Sin vendedor (lo pones después)',
+    m339_zone_n:'{n} cliente(s) en {z} · {f} sin ruta ese día',m339_nozone:'{n} cliente(s) no tienen localidad en su ficha y no salen aquí.',m339_nozones:'Ningún cliente tiene localidad. Escríbela en su ficha, en «Localidad o ruta».',m339_go:'Siguiente',m339_need_zone:'Escoge la localidad',m339_all_taken:'Todos los clientes de {z} ya tienen ruta ese día',
+    m339_all:'Todos',m339_may:'Por mayor',m339_eco:'E-commerce',m339_sel:'{n} de {m} escogidos',m339_pick:'Escoger {m}',m339_clear:'Quitar todos',m339_in:'Ya está en {r}',m339_nof:'Ningún cliente de este tipo en {z}',m339_full:'Ruta llena: {m} de {m}',m339_left:'Quedan {n} cliente(s) de {z} sin ruta para ese día.',
+    m339_save:'Guardar ruta',m339_other:'Guardar y abrir otra en {z}',m339_need1:'Escoge al menos un cliente',m339_saved:'{r} guardada con {n} cliente(s)',m339_clash:'{n} cliente(s) ya quedaron en otra ruta de ese día y se quitaron',m339_order:'Orden de visitas',m339_add:'Agregar o quitar clientes',m339_del:'Eliminar ruta',
+    m339_del_q:'¿Eliminar la ruta «{r}»?\n\nLos clientes no se borran.',m339_lock:'El vendedor ya la inició: no se puede cambiar.',m339_noaddr:'Sin dirección',m339_dup:'También está en {r}',m339_gone:'Esa ruta ya no está',m339_cfg_h:'Rutas',m339_cfg_max:'Máximo de clientes por ruta',m339_cfg_ok:'Máximo guardado',m339_cfg_bad:'Escribe un número entre 1 y 60'});
+  Object.assign(I18N.en,{m339_day:'Routes of the day',m339_new:'New route',m339_none:'No routes for this day.',m339_fixed:'Fixed routes, map and tracking',m339_today:'Today',m339_tomo:'Tomorrow',m339_yest:'Yesterday',m339_prev:'Previous day',m339_next:'Next day',
+    m339_prog:'{v} of {n}',m339_s0:'Not started',m339_s1:'In progress',m339_s2:'Finished',m339_buy:'{b} bought',m339_buy1:'1 bought',m339_taken:'Already in a route that day ({n})',m339_zone:'Area',m339_zone_pick:'Choose the area',m339_zone_opt:'{z} · {f} without route',m339_date:'Date',m339_seller:'Seller',m339_seller_later:'No seller (set it later)',
+    m339_zone_n:'{n} client(s) in {z} · {f} without route that day',m339_nozone:'{n} client(s) have no area in their record and are not listed here.',m339_nozones:'No client has an area. Write it in the client record, in «Area or route».',m339_go:'Next',m339_need_zone:'Choose the area',m339_all_taken:'Every client in {z} already has a route that day',
+    m339_all:'All',m339_may:'Wholesale',m339_eco:'E-commerce',m339_sel:'{n} of {m} chosen',m339_pick:'Choose {m}',m339_clear:'Clear all',m339_in:'Already in {r}',m339_nof:'No client of this type in {z}',m339_full:'Route full: {m} of {m}',m339_left:'{n} client(s) in {z} have no route that day.',
+    m339_save:'Save route',m339_other:'Save and open another in {z}',m339_need1:'Choose at least one client',m339_saved:'{r} saved with {n} client(s)',m339_clash:'{n} client(s) are now in another route of that day and were removed',m339_order:'Visit order',m339_add:'Add or remove clients',m339_del:'Delete route',
+    m339_del_q:'Delete the route «{r}»?\n\nClients are not deleted.',m339_lock:'The seller already started it: it cannot be changed.',m339_noaddr:'No address',m339_dup:'Also in {r}',m339_gone:'That route is gone',m339_cfg_h:'Routes',m339_cfg_max:'Maximum clients per route',m339_cfg_ok:'Maximum saved',m339_cfg_bad:'Type a number from 1 to 60'});
+  const s=document.createElement('style');s.id='m339css';s.textContent=`
+  #m339dlg .histbar{min-height:56px}#m339dlg .histbody{padding-top:12px;padding-bottom:20px}
+  #m339dlg button{font-family:var(--ui)}
+  .r339f{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px calc(14px + var(--gut,0px)) calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--card)}.r339f:empty{display:none}
+  .r339f .btn{margin:0;width:100%}.r339f .btn.sec{background:var(--card);color:var(--ink);border:1.5px solid var(--pri)}
+  .r339d{display:flex;align-items:center;gap:8px;margin-bottom:12px}.r339d button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;min-height:44px;min-width:44px;font-size:17px;cursor:pointer}.r339d .d{flex:1;font-weight:700;font-size:15.5px}
+  .r339c{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--muted);border-radius:12px;padding:12px 14px;margin-bottom:10px;color:var(--ink);cursor:pointer;font-size:14px}
+  .r339c .a{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.r339c b{font-size:16px;overflow-wrap:anywhere}.r339c .n{flex:none;font-weight:700}.r339c .m{color:var(--muted);margin-top:3px}
+  .r339b{height:7px;border-radius:4px;background:var(--sel);margin-top:9px;overflow:hidden}.r339b i{display:block;height:7px;background:var(--green)}
+  .r339l{display:block;margin:14px auto 0;border:none;background:none;color:var(--muted);text-decoration:underline;font-size:13.5px;min-height:40px;cursor:pointer}
+  .r339n{color:var(--muted);font-size:13.5px;line-height:1.4;margin:8px 2px}.r339s .fld{margin-bottom:14px}
+  .r339t{position:sticky;top:-12px;z-index:2;background:var(--bg);padding:12px 0 8px;margin-top:-12px}.r339t .a{display:flex;align-items:center;gap:10px}.r339t .a b{flex:1;font-size:16.5px}.r339t .a.full b{color:var(--green)}
+  .r339t .rt-chips{margin-top:8px}.r339t .rt-chip{min-height:38px}
+  .r339h{font-weight:700;font-size:13px;color:var(--muted);margin:12px 2px 6px;display:flex;align-items:center;gap:8px}.r339h span{flex:1;overflow-wrap:anywhere}
+  .r339r{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:6px;color:var(--ink);font-size:14px;min-height:52px;cursor:pointer}
+  .r339r .x{flex:1;min-width:0}.r339r .x b{display:block;overflow-wrap:anywhere}.r339r .x span{display:block;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere;margin-top:1px}
+  .r339k{flex:none;width:24px;height:24px;border-radius:6px;border:2px solid var(--muted);display:grid;place-items:center}.r339k svg{width:17px;height:17px;fill:none;stroke:#fff;stroke-width:3;display:none}
+  .r339r[aria-checked="true"]{border-color:var(--green)}.r339r[aria-checked="true"] .r339k{background:var(--green);border-color:var(--green)}.r339r[aria-checked="true"] .r339k svg{display:block}
+  .r339r[aria-disabled="true"]{opacity:.62;cursor:default;background:var(--sel)}.r339r.st{cursor:default}.r339r.drag{opacity:.6;outline:2px dashed var(--pri)}
+  .r339w{border:1.5px solid var(--green);border-radius:12px;padding:11px 13px;margin:4px 0 10px;background:var(--card)}.r339w b{display:block;font-size:14.5px}.r339w span{color:var(--muted);font-size:13.5px}
+  .r339x{display:inline-block!important;color:#fff!important;border-radius:8px;padding:2px 8px;margin-top:4px!important;font-weight:600}`;document.head.appendChild(s);
+  const host=document.getElementById('device');
+  if(host&&!document.getElementById('m339dlg'))host.insertAdjacentHTML('beforeend','<div class="histdlg" id="m339dlg"><div class="histbar"><button class="sheet-x" data-m339="back" aria-label="✕">✕</button><span class="histbar-t" id="m339T"></span></div><div class="histbody" id="m339B"></div><div class="r339f" id="m339F"></div></div>');
+  try{BACK_CLOSE.m339dlg=()=>m339Back();}catch(_){}
+}catch(e){try{console.error('mods339 arranque',e);}catch(_){}}})();
+/* ---------- las rutas fijas no ven las del día, y al revés ---------- */
+function m339All(){return (state.routes||[]).filter(r=>r&&r.id&&!r.del);}
+rtRoutes=function(){return m339All().filter(r=>!r.day);};
+rtById=function(id){return m339All().find(r=>r.id===id)||null;};
+{const _s=rtSave;rtSave=function(){const D=new Map((state.routes||[]).filter(r=>r&&r.day).map(r=>[r.id,r]));const x=_s.apply(this,arguments);
+  if(D.size&&(state.routes||[]).some(r=>r&&D.has(r.id)&&r!==D.get(r.id))){state.routes=state.routes.map(r=>r&&D.has(r.id)?D.get(r.id):r);persist();}return x;};}
+{const _m=rjMine;rjMine=function(){const L=_m.apply(this,arguments);try{const me=rjMe();if(!me)return L;const d=todayISO();return m339All().filter(r=>r.day===d&&r.on!==false&&r.seller!=null&&''+r.seller===me.id).concat(L);}catch(_){return L;}};}
+/* ---------- datos ---------- */
+function m339Int(v){const s=(''+(v==null?'':v)).trim();return /^\d{1,2}$/.test(s)?+s:NaN;}
+function m339Max(){const n=m339Int(opts().rutaMax);return n>=1&&n<=60?n:M339_MAX0;}
+function m339Dia(d){return m339All().filter(r=>r.day===d).sort((a,b)=>(a.ts||0)-(b.ts||0));}
+/* en qué ruta de ese día está cada cliente (la primera que lo tuvo) */
+function m339Own(d,menos){const m=new Map();m339Dia(d).forEach(r=>{if(r.id!==menos)(r.stops||[]).forEach(id=>{const k=''+id;if(!m.has(k))m.set(k,r);});});return m;}
+function m339Tipo(c){const g=fold((''+(c.tag||'')).trim().toLowerCase());return /\bmayor/.test(g)?'may':/^e[\s-]?com|online/.test(g)?'eco':'';}
+function m339Zona(k){return rtClients().filter(c=>vtKey(c.route)===k);}
+/* las localidades, de la que tiene más clientes a la que tiene menos */
+function m339Zonas(d){const own=m339Own(d),m=new Map();rtClients().forEach(c=>{const k=vtKey(c.route);if(!k)return;let z=m.get(k);if(!z){z={key:k,label:cgUp(c.route),n:0,f:0};m.set(k,z);}z.n++;if(!own.has(''+c.id))z.f++;});return [...m.values()].sort((a,b)=>b.n-a.n||a.label.localeCompare(b.label));}
+function m339Rd(r){return rjRounds().filter(x=>x.rid===r.id).sort((a,b)=>(b.t0||0)-(a.t0||0))[0]||null;}
+function m339Fecha(d){const h=todayISO(),n=d===h?'m339_today':d===isoAdd(h,1)?'m339_tomo':d===isoAdd(h,-1)?'m339_yest':'';const [y,m,dd]=d.split('-').map(Number);let x='';try{x=new Date(y,m-1,dd).toLocaleDateString(agLoc(),{weekday:'long',day:'numeric',month:'short'}).replace(/\./g,'');}catch(_){x=d;}return (n?t(n)+' · ':'')+x;}
+function m339Sig(){try{return JSON.stringify((state.routes||[]).map(r=>r&&[r.id,r.edited,r.del?1:0]))+JSON.stringify((state.rounds||[]).map(x=>x&&[x.id,x.t1,x.edited]))+'|'+(state.visits||[]).length+'|'+(state.sales||[]).length+'|'+(state.quotes||[]).length+'|'+rtClients().length+'|'+rtClients().filter(c=>vtKey(c.route)).length+'|'+sellersLive().length+'|'+todayISO();}catch(_){return '';}}
+/* ---------- la ventana ---------- */
+{const _o=rtOpen;rtOpen=function(){if(!M339_FIJAS&&m339On()&&rtOn()&&rtAdmin())return m339Open();return _o.apply(this,arguments);};}
+function m339Open(){M339={v:'day',day:todayISO(),id:null,ed:null};document.getElementById('m339dlg').classList.add('on');m339Render(true);}
+function m339Close(){const d=document.getElementById('m339dlg');if(d)d.classList.remove('on');M339=null;}
+function m339Back(){if(!M339)return m339Close();const v=M339.v,ed=M339.ed;if(v==='new2'){M339.v=ed&&ed.id?'det':'new1';return m339Render(true);}if(v==='new1'||v==='det'){M339.v='day';M339.ed=null;return m339Render(true);}m339Close();}
+function m339Render(arriba){if(!M339)return;const b=document.getElementById('m339B'),f=document.getElementById('m339F'),h=document.getElementById('m339T');if(!b||!f)return;const top=b.scrollTop;M339.sig=m339Sig();
+  const r=M339.v==='new1'?m339New1():M339.v==='new2'?m339New2():M339.v==='det'?m339Det():m339Day();if(!r)return;h.textContent=r.t;b.innerHTML=r.b;f.innerHTML=r.f||'';b.scrollTop=arriba?0:top;}
+const M339_OK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+/* 1. la lista del día */
+function m339Day(){const d=M339.day,L=m339Dia(d);
+  const cards=L.map(r=>{const rd=m339Rd(r),c=rd?rjCount(rjStates(rd)):null,n=c?c.n:rtNormal(r.stops).length,v=c?c.vis:0;
+    return '<button type="button" class="r339c" style="border-left-color:'+rtE(r.color||RT_GRAY)+'" data-m339="det:'+rtE(r.id)+'"><div class="a"><b>'+rtE(r.name)+'</b><span class="n">'+rtE(ti('m339_prog',{v,n}))+'</span></div><div class="m">'+rtE(rtSellerName(r.seller))+' · '+rtE(t(rd?(rd.t1?'m339_s2':'m339_s1'):'m339_s0'))+(c&&c.buy?' · '+rtE(c.buy===1?t('m339_buy1'):ti('m339_buy',{b:c.buy})):'')+'</div><div class="r339b"><i style="width:'+(n?Math.round(100*v/n):0)+'%"></i></div></button>';}).join('');
+  return {t:t('m339_day'),b:'<div class="r339d"><button type="button" data-m339="dia:-1" aria-label="'+rtE(t('m339_prev'))+'">‹</button><button type="button" class="d" data-m339="cal">'+rtE(m339Fecha(d))+'</button><button type="button" data-m339="dia:1" aria-label="'+rtE(t('m339_next'))+'">›</button></div>'+(cards||'<div class="rt-empty">'+rtE(t('m339_none'))+'</div>')+'<button type="button" class="r339l" data-m339="fijas">'+rtE(t('m339_fixed'))+'</button>',
+    f:d>=todayISO()?'<button type="button" class="btn" data-m339="new">+ '+rtE(t('m339_new'))+'</button>':''};}
+/* 2. localidad, fecha y vendedor */
+function m339New1(){const ed=M339.ed,Z=m339Zonas(ed.day),z=Z.find(x=>x.key===ed.zone),no=rtClients().filter(c=>!vtKey(c.route)).length;
+  return {t:t('m339_new'),b:'<div class="r339s">'+(Z.length?'<div class="fld"><span class="fl">'+rtE(t('m339_zone'))+'</span>'+rtSel('m339Z',ed.zone,t('m339_zone_pick'),Z.map(x=>[x.key,ti('m339_zone_opt',{z:x.label,f:x.f})]))+(z?'<div class="r339n">'+rtE(ti('m339_zone_n',{n:z.n,z:z.label,f:z.f}))+'</div>':'')+'</div>':'<div class="rt-empty">'+rtE(t('m339_nozones'))+'</div>')
+      +'<div class="fld"><span class="fl">'+rtE(t('m339_date'))+'</span><input class="inp" id="m339D" type="date" autocomplete="off" min="'+todayISO()+'" value="'+rtE(ed.day)+'"></div><div class="fld"><span class="fl">'+rtE(t('m339_seller'))+'</span>'+rtSel('m339V',ed.seller,t('m339_seller_later'),sellersLive().map(s=>[''+s.id,''+(s.name||'')]))+'</div>'+(no&&Z.length?'<div class="r339n">'+rtE(ti('m339_nozone',{n:no}))+'</div>':'')+'</div>',
+    f:Z.length?'<button type="button" class="btn" data-m339="paso2">'+rtE(t('m339_go'))+'</button>':''};}
+/* los clientes de la localidad en el orden del recorrido, y los que se pueden escoger */
+function m339Lista(ed){const own=m339Own(ed.day,ed.id),ids=rtAuto(m339Zona(ed.zone).map(c=>c.id));const extra=(ed.id?[...ed.sel]:[]).filter(k=>!ids.some(id=>''+id===k)&&rtCli(k));   /* al editar: los que ya estaban aunque su ficha haya cambiado de localidad */
+  const L=ids.concat(extra).map(id=>{const c=rtCli(id);return c&&{c,k:''+c.id,o:own.get(''+c.id)||null,t:m339Tipo(c)};}).filter(Boolean);return L;}
+function m339Pick(ed){const m=m339Max();ed.sel=new Set(m339Lista(ed).filter(x=>!x.o&&(ed.f==='all'||x.t===ed.f)).slice(0,m).map(x=>x.k));}
+/* 3. los clientes */
+function m339New2(){const ed=M339.ed,m=m339Max(),L=m339Lista(ed);[...ed.sel].forEach(k=>{const x=L.find(y=>y.k===k);if(!x||x.o)ed.sel.delete(k);});
+  const n=ed.sel.size,full=n>=m,left=L.filter(x=>!x.o&&!ed.sel.has(x.k)).length,cnt=k=>k==='all'?L.length:L.filter(x=>x.t===k).length,V=L.filter(x=>ed.f==='all'||x.t===ed.f);
+  const row=x=>{const on=ed.sel.has(x.k),c=x.c;return '<button type="button" class="r339r" role="checkbox" aria-checked="'+on+'"'+(x.o?' aria-disabled="true"':'')+' data-m339="tog:'+rtE(x.k)+'"><span class="r339k">'+M339_OK+'</span><span class="x"><b>'+rtE(rtName(c))+'</b><span>'+rtE([(''+(c.biz||'')).trim(),(''+(c.address||'')).trim()||t('m339_noaddr')].filter(Boolean).join(' · '))+'</span>'+(x.o?'<span>'+rtE(ti('m339_in',{r:x.o.name}))+'</span>':'')+'</span></button>';};
+  let g=null,rows='';V.filter(x=>!x.o).forEach(x=>{const h=(''+(x.c.hood||'')).trim()||t('rt_no_hood'),k=vtKey(h);if(k!==g){g=k;rows+='<div class="r339h"><span>'+rtE(h)+'</span></div>';}rows+=row(x);});
+  const O=V.filter(x=>x.o);if(O.length)rows+='<div class="r339h"><span>'+rtE(ti('m339_taken',{n:O.length}))+'</span></div>'+O.map(row).join('');   /* los que ya tienen ruta, al final: primero lo que se puede escoger */
+  return {t:ed.id?ed.name:ed.zl,b:'<div class="r339t"><div class="a'+(full?' full':'')+'"><b id="m339N">'+rtE(ti('m339_sel',{n,m}))+'</b><button type="button" class="rt-mini" data-m339="'+(n?'nada':'llena')+'">'+rtE(n?t('m339_clear'):ti('m339_pick',{m}))+'</button></div><div class="rt-chips">'+[['all','m339_all'],['may','m339_may'],['eco','m339_eco']].map(([k,l])=>'<button type="button" class="rt-chip'+(ed.f===k?' on':'')+'" data-m339="tipo:'+k+'">'+rtE(t(l))+' ('+cnt(k)+')</button>').join('')+'</div></div>'
+      +(full&&left?'<div class="r339w"><b>'+rtE(ti('m339_full',{m}))+'</b><span>'+rtE(ti('m339_left',{n:left,z:ed.zl}))+'</span></div>':'')+(rows||'<div class="rt-empty">'+rtE(ti('m339_nof',{z:ed.zl}))+'</div>'),
+    f:'<button type="button" class="btn" data-m339="guarda">'+rtE(t('m339_save'))+'</button>'+(full&&left&&!ed.id?'<button type="button" class="btn sec" data-m339="otra">'+rtE(ti('m339_other',{z:ed.zl}))+'</button>':'')};}
+/* 4. el detalle */
+function m339Det(){const r=rtById(M339.id);if(!r||!r.day){M339.v='day';toast(t('m339_gone'));m339Render(true);return null;}
+  const rd=m339Rd(r),S=rd?rjStates(rd):null,c=S?rjCount(S):null,stops=(rd?rd.stops:rtNormal(r.stops)).filter(id=>rtCli(id)),G=rtGroups(stops),own=m339Own(r.day,r.id),grip=svg('<circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/>');let n=0;
+  const rows=G.map((g,i)=>'<div class="r339g" data-m339gk="'+rtE(g.key)+'"><div class="r339h"><span>'+rtE(g.label)+' ('+g.ids.length+')</span>'+(rd||G.length<2?'':'<button type="button" class="rt-ib" data-m339="gup:'+rtE(g.key)+'" aria-label="'+rtE(t('rt_up'))+'"'+(i?'':' disabled')+'>▲</button><button type="button" class="rt-ib" data-m339="gdn:'+rtE(g.key)+'" aria-label="'+rtE(t('rt_down'))+'"'+(i<G.length-1?'':' disabled')+'>▼</button>')+'</div>'
+    +g.ids.map(id=>{const x=rtCli(id),st=S?S.get(''+id):null,o=own.get(''+id);n++;return '<div class="r339r st" data-m339c="'+rtE(id)+'">'+(rd?'':'<span class="rt-ib rt-grip" data-m339g="1" aria-hidden="true">'+grip+'</span>')+'<span class="rt-num" style="background:'+(st?RJ_COL[st.st]:rtE(r.color||RT_GRAY))+'">'+n+'</span><span class="x"><b>'+rtE(rtName(x))+'</b><span>'+rtE([(''+(x.biz||'')).trim(),(''+(x.address||'')).trim()||t('m339_noaddr')].filter(Boolean).join(' · '))+'</span>'+(st?'<span class="r339x" style="background:'+RJ_COL[st.st]+'">'+rtE(rjStateTxt(st))+'</span>':'')+(o?'<span style="color:var(--red)">'+rtE(ti('m339_dup',{r:o.name}))+'</span>':'')+'</span>'+(rd?'':'<button type="button" class="rt-ib" data-m339="quita:'+rtE(id)+'" aria-label="'+rtE(t('rt_remove'))+'">✕</button>')+'</div>';}).join('')+'</div>').join('');
+  const v=c?c.vis:0,tot=c?c.n:stops.length;
+  return {t:r.name,b:'<div class="r339c" style="cursor:default;border-left-color:'+rtE(r.color||RT_GRAY)+'"><div class="a"><b>'+rtE(ti('m339_prog',{v,n:tot}))+'</b><span class="n">'+rtE(t(rd?(rd.t1?'m339_s2':'m339_s1'):'m339_s0'))+'</span></div><div class="m">'+rtE(m339Fecha(r.day))+(c&&c.buy?' · '+rtE(c.buy===1?t('m339_buy1'):ti('m339_buy',{b:c.buy})):'')+'</div><div class="r339b"><i style="width:'+(tot?Math.round(100*v/tot):0)+'%"></i></div></div>'
+      +(rd?'<div class="r339n">'+rtE(rtSellerName(r.seller))+' · '+rtE(t('m339_lock'))+'</div>':'<div class="fld"><span class="fl">'+rtE(t('m339_seller'))+'</span>'+rtSel('m339DV',r.seller==null?'':''+r.seller,t('m339_seller_later'),sellersLive().map(s=>[''+s.id,''+(s.name||'')]))+'</div>')
+      +'<div class="rt-h">'+rtE(t('m339_order'))+'</div><div id="m339L">'+(rows||'<div class="rt-empty">'+rtE(t('rt_no_members'))+'</div>')+'</div>',
+    f:rd?'':'<button type="button" class="btn sec" data-m339="edita">'+rtE(t('m339_add'))+'</button><button type="button" class="r339l" style="margin:0 auto;color:var(--red)" data-m339="borra">'+rtE(t('m339_del'))+'</button>'};}
+/* ---------- guardar ---------- */
+function m339Upd(id,p){let ok=false;state.routes=(state.routes||[]).map(x=>{if(!x||x.id!==id||x.del)return x;ok=true;return Object.assign({},x,p,{edited:Date.now()});});if(ok)persist();return ok;}
+function m339Nombre(zl,day){const u=new Set((state.routes||[]).filter(r=>r&&!r.del&&(!r.day||r.day===day)).map(r=>vtKey(r.name)));let k=1;while(u.has(vtKey(zl+' '+k)))k++;return zl+' '+k;}
+function m339Color(day){const u=new Set(m339Dia(day).map(r=>r.color));return RT_COLORS.find(c=>!u.has(c))||RT_COLORS[m339Dia(day).length%RT_COLORS.length];}
+function m339Guarda(otra){const ed=M339&&M339.ed;if(!ed||M339.v!=='new2')return;
+  const own=m339Own(ed.day,ed.id),ya=[...ed.sel].filter(k=>own.has(k));if(ya.length){ya.forEach(k=>ed.sel.delete(k));toast(ti('m339_clash',{n:ya.length}));return m339Render();}   /* otro equipo los puso en una ruta mientras tanto */
+  if(!ed.sel.size&&!ed.id){toast(t('m339_need1'));return;}
+  if(ed.id){const r=rtById(ed.id);if(!r||m339Rd(r)){toast(t(r?'m339_lock':'m339_gone'));M339.v=r?'det':'day';M339.ed=null;return m339Render(true);}
+    const antes=rtNormal(r.stops).filter(id=>ed.sel.has(''+id)),hay=new Set(antes.map(String)),nu=m339Lista(ed).filter(x=>ed.sel.has(x.k)&&!hay.has(x.k)).map(x=>x.c.id);m339Upd(r.id,{stops:rtNormal(antes.concat(nu))});M339.v='det';M339.id=r.id;M339.ed=null;toast(ti('m339_saved',{r:r.name,n:ed.sel.size}));return m339Render(true);}
+  const [y,mo,d]=ed.day.split('-').map(Number),name=m339Nombre(ed.zl,ed.day),stops=m339Lista(ed).filter(x=>ed.sel.has(x.k)).map(x=>x.c.id);
+  const rec={id:'R'+uidPart(),day:ed.day,name,zone:ed.zl,hoods:[],seller:ed.seller===''?null:ed.seller,days:[new Date(y,mo-1,d).getDay()],color:m339Color(ed.day),on:true,stops:rtNormal(stops),ts:Date.now(),edited:Date.now()};
+  state.routes=(state.routes||[]).concat([rec]);persist();toast(ti('m339_saved',{r:name,n:stops.length}));M339.day=ed.day;
+  if(otra){M339.ed={zone:ed.zone,zl:ed.zl,day:ed.day,seller:'',f:ed.f,sel:new Set(),id:null};M339.v='new1';}else{M339.ed=null;M339.v='day';}m339Render(true);}
+async function m339Borra(){const r=M339&&rtById(M339.id);if(!r)return;if(!await appConfirm(ti('m339_del_q',{r:r.name})))return;const x=rtById(r.id);if(!x||m339Rd(x)){toast(t(x?'m339_lock':'m339_gone'));if(M339)m339Render(true);return;}
+  m339Upd(r.id,{del:true,stops:[]});toast(t('rt_deleted'));if(M339){M339.v='day';M339.id=null;m339Render(true);}}
+function m339Orden(ids){const r=M339&&rtById(M339.id);if(!r||m339Rd(r))return m339Render();const a=rtNormal(r.stops),by=new Map(a.map(x=>[''+x,x])),nu=rtNormal(ids.map(k=>by.get(''+k)).filter(x=>x!==undefined));if(nu.length===a.length&&nu.some((x,i)=>x!==a[i]))m339Upd(r.id,{stops:nu});m339Render();}
+/* ---------- arrastrar ---------- */
+function m339DragY(){const D=M339_DRAG;if(!D)return;const sib=[...D.box.children].filter(x=>x!==D.el&&x.classList.contains('r339r'));let a=null;for(const s of sib){const q=s.getBoundingClientRect();if(D.y<q.top+q.height/2){a=s;break;}}
+  if(a){if(D.el.nextElementSibling!==a)D.box.insertBefore(D.el,a);}else if(D.box.lastElementChild!==D.el)D.box.appendChild(D.el);}
+function m339DragTick(){const D=M339_DRAG;if(!D)return;const b=document.getElementById('m339B');if(b){const q=b.getBoundingClientRect(),z=56,d=D.y<q.top+z?-6:D.y>q.bottom-z?6:0;if(d){const s=b.scrollTop;b.scrollTop=s+d;if(b.scrollTop!==s)m339DragY();}}requestAnimationFrame(m339DragTick);}
+function m339DragFin(){const D=M339_DRAG;if(!D)return;M339_DRAG=null;D.el.classList.remove('drag');m339Orden([...document.querySelectorAll('#m339L [data-m339c]')].map(e=>e.dataset.m339c));}
+document.addEventListener('pointerdown',e=>{try{const g=e.target&&e.target.closest&&e.target.closest('#m339L [data-m339g]');if(!g)return;const el=g.closest('.r339r');M339_DRAG={el,box:el.parentNode,id:e.pointerId,y:e.clientY};el.classList.add('drag');try{g.setPointerCapture(e.pointerId);}catch(_){}e.preventDefault();requestAnimationFrame(m339DragTick);}catch(_){}},true);
+document.addEventListener('pointermove',e=>{const D=M339_DRAG;if(D&&e.pointerId===D.id){e.preventDefault();D.y=e.clientY;m339DragY();}},{capture:true,passive:false});
+['pointerup','pointercancel'].forEach(v=>document.addEventListener(v,e=>{if(M339_DRAG&&e.pointerId===M339_DRAG.id)m339DragFin();},true));
+/* ---------- toques y campos ---------- */
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-m339]');if(!b||!M339)return;e.preventDefault();e.stopPropagation();
+  try{const a=b.dataset.m339,i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1),ed=M339.ed;
+    if(k==='back')return m339Back();
+    if(k==='dia'){M339.day=isoAdd(M339.day,+v);return m339Render(true);}
+    if(k==='cal')return void mnDatePick(M339.day,{}).then(d=>{if(d&&M339&&M339.v==='day'){M339.day=d;m339Render(true);}});
+    if(k==='fijas'){m339Close();M339_FIJAS=true;try{rtOpen();}finally{M339_FIJAS=false;}return;}
+    if(k==='new'){M339.ed={zone:'',zl:'',day:M339.day>=todayISO()?M339.day:todayISO(),seller:'',f:'all',sel:new Set(),id:null};M339.v='new1';return m339Render(true);}
+    if(k==='det'){M339.v='det';M339.id=v;return m339Render(true);}
+    if(k==='paso2'&&ed){const z=m339Zonas(ed.day).find(x=>x.key===ed.zone);if(!z)return toast(t('m339_need_zone'));if(!z.f)return toast(ti('m339_all_taken',{z:z.label}));ed.zl=z.label;m339Pick(ed);if(!ed.sel.size&&ed.f!=='all'){ed.f='all';m339Pick(ed);}ed.toc=false;M339.v='new2';return m339Render(true);}
+    if(k==='tog'&&ed){const x=m339Lista(ed).find(y=>y.k===v);if(!x)return;if(x.o)return toast(ti('m339_in',{r:x.o.name}));if(ed.sel.has(v))ed.sel.delete(v);else{if(ed.sel.size>=m339Max())return toast(ti('m339_full',{m:m339Max()}));ed.sel.add(v);}ed.toc=true;return m339Render();}
+    if(k==='tipo'&&ed){ed.f=v;if(!ed.toc&&!ed.id)m339Pick(ed);return m339Render(true);}
+    if(k==='nada'&&ed){ed.sel=new Set();ed.toc=true;return m339Render();}
+    if(k==='llena'&&ed){m339Pick(ed);ed.toc=false;return m339Render();}
+    if(k==='guarda')return m339Guarda(false);if(k==='otra')return m339Guarda(true);
+    const r=M339.v==='det'?rtById(M339.id):null;if(!r)return;if(m339Rd(r)){toast(t('m339_lock'));return m339Render();}
+    if(k==='edita'){M339.ed={zone:vtKey(r.zone),zl:r.zone,day:r.day,seller:r.seller,f:'all',sel:new Set(rtNormal(r.stops).map(String)),id:r.id,name:r.name,toc:true};M339.v='new2';return m339Render(true);}
+    if(k==='borra')return void m339Borra();
+    if(k==='quita'){m339Upd(r.id,{stops:rtNormal(r.stops).filter(id=>''+id!==v)});return m339Render();}
+    if(k==='gup'||k==='gdn'){const G=rtGroups(r.stops),p=G.findIndex(g=>g.key===v),q=p+(k==='gup'?-1:1);if(p<0||q<0||q>=G.length)return;const x=G[p];G[p]=G[q];G[q]=x;return m339Orden([].concat(...G.map(g=>g.ids)));}
+  }catch(er){try{console.error('mods339 toque',er);}catch(_){}}},true);
+document.addEventListener('change',e=>{const el=e.target;if(!el||!el.id&&!el.dataset)return;
+  try{if(el.dataset&&el.dataset.m339in==='max'){e.stopPropagation();if(isSeller())return;const n=m339Int(el.value);if(!(n>=1&&n<=60)){toast(t('m339_cfg_bad'));return render();}if(n!==m339Max()){setOpt('rutaMax',n);toast(t('m339_cfg_ok'));}return render();}
+    if(!M339)return;const ed=M339.ed;
+    if(el.id==='m339Z'&&ed){ed.zone=el.value||'';return m339Render();}
+    if(el.id==='m339D'&&ed){const h=todayISO();ed.day=/^\d{4}-\d{2}-\d{2}$/.test(el.value)&&el.value>=h?el.value:h;return m339Render();}
+    if(el.id==='m339V'&&ed){ed.seller=el.value||'';return;}
+    if(el.id==='m339DV'){const r=rtById(M339.id);if(r&&m339Rd(r)){toast(t('m339_lock'));return m339Render();}m339Upd(M339.id,{seller:el.value||null});return m339Render();}
+  }catch(er){try{console.error('mods339 campo',er);}catch(_){}}},true);
+/* lo que llega de otro equipo o del recorrido del vendedor se ve solo */
+{const _f=render;render=function(){const x=_f.apply(this,arguments);try{if(M339&&!M339_DRAG&&M339.v!=='new1'&&M339.sig!==m339Sig())m339Render();}catch(e){try{console.error('mods339 pintar',e);}catch(_){}}return x;};}
+/* ---------- el ajuste ---------- */
+{const _f=m328CfgHTML;m328CfgHTML=function(){let h=_f.apply(this,arguments);try{if(m339On()&&!isSeller())h+='<div class="cfg-h">'+exEsc(t('m339_cfg_h'))+'</div><div class="cfg-row m338cfg"><span>'+exEsc(t('m339_cfg_max'))+'</span><input autocomplete="off" class="inp num" data-m339in="max" type="text" inputmode="numeric" maxlength="2" value="'+m339Max()+'"></div>';}catch(_){}return h;};}
 </script>

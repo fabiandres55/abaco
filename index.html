@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222052828';
+const APP_VERSION='20261222093814';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29245,4 +29245,24 @@ function m334Sb(sb,id){
     return P;};
   return new Proxy(sb,{get(t,k){if(k==='from')return from;const v=t[k];return typeof v==='function'?v.bind(t):v;}});}
 {const _f=sbSyncWriteOne;sbSyncWriteOne=function(sb,id,key){return key==='sales'&&sb&&id?_f.call(this,m334Sb(sb,id),id,key):_f.apply(this,arguments);};}
+/* ==== mods335 (22-dic-2026): AL INICIAR SESIÓN SE ENTRA DIRECTO A LA TIENDA ====
+   Fabio: «Esta parte de la aplicación no debe salir, solo debe entrar normal a la tienda, dado que un usuario solo debe tener una cuenta».
+   · Con UNA tienda: «Tus negocios» no sale; se entra igual que si se tocara su tarjeta (el mismo camino, ob:pickstore).
+   · Con MÁS de una (hoy solo pasa en una cuenta antigua): sale la lista para escoger, sin «Crear nuevo negocio».
+   · Con NINGUNA: como siempre, crear su negocio.
+   · Si el internet falla justo al preguntar por las tiendas, antes se ofrecía crear un negocio nuevo aunque ya hubiera uno. Ahora vuelve a
+     «Iniciar sesión» con el aviso de siempre (au_offline).
+   No toca el servidor, ni los vendedores que entran con su enlace, ni Relax Admin. */
+const M335={fallo:false};
+sbMyStores=async function(){const r=await sbMyStoresOrNull();M335.fallo=r===null;return r||[];};
+{const _g=obGo;obGo=function(step){
+  const L=(state.onbo&&state.onbo.stores)||[];
+  if(step==='stores'&&L.length===1){
+    if(state.profile&&''+state.profile.id===''+L[0].id&&!document.getElementById('onbo').classList.contains('on'))return;   /* doble toque en «Iniciar sesión»: ya está adentro */
+    return obAction('pickstore:'+L[0].id);}
+  if(step==='role'&&M335.fallo&&!L.length){M335.fallo=false;state.onbo={step:'auth',mode:'signin',tmp:{},email:(state.onbo&&state.onbo.email)||''};renderOnbo();toast(t('au_offline'));return;}
+  return _g.apply(this,arguments);};}
+{const _r=renderOnbo;renderOnbo=function(){const x=_r.apply(this,arguments);
+  try{if(state.onbo&&state.onbo.step==='stores'){const b=document.querySelector('#onbo [data-act="ob:start"]');if(b)b.remove();}}catch(e){try{console.error('mods335',e);}catch(_){}}
+  return x;};}
 </script>

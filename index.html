@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222141841';
+const APP_VERSION='20261222151710';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29445,14 +29445,14 @@ function m338Pick(el){const v=m338Iso(el.value),b=m338Base(),d=isoAdd(b,m338Dias
 /* ==== mods339 (22-dic-2026): RUTAS DEL DÍA, FÁCILES, PARA EL DUEÑO ====
    Pedido de Fabio (22-dic, por llamada) y «Si» al plan con 12 clientes por ruta: escoger localidad, fecha y vendedor; salen de una vez los clientes de esa localidad, ya marcados hasta
    el máximo; filtro Todos / Por mayor / E-commerce; un cliente que ya está en una ruta de ese día sale en gris; con la ruta llena, un botón abre otra en la misma localidad.
-   ENCENDIDO SOLO EN LAS TIENDAS DE M339_TIENDAS (hoy, Complex Store); otra tienda, con el visto bueno de Fabio. Por equipo: localStorage abanico.r339 = '1' lo prende, '0' lo apaga.
+   ENCENDIDO EN TODAS LAS TIENDAS desde mods340 (22-dic-2026, pedido de Fabio). Por equipo: localStorage abanico.r339 = '0' lo apaga.
    QUÉ ES UNA RUTA DEL DÍA: un registro más del documento `routes` (mods275) con `day` (AAAA-MM-DD). Las rutas FIJAS (sin `day`) siguen igual, con su editor, mapa y seguimiento
    (botón «Rutas fijas, mapa y seguimiento»): sus funciones no ven las del día (rtRoutes) y guardar una fija no les quita clientes a las del día.
    EL VENDEDOR la ve en «Mi ruta» (mods276) solo ese día, y ahí inicia, visita y vende como siempre; el avance sale de `rounds`, `visits` y las ventas. Iniciada, la ruta ya no se cambia.
    DATOS: routes[].day y receipt.opts.rutaMax. No toca clientes, inventario ni el servidor. «Por mayor» = etiquetas MAYORISTA (la de fábrica) y POR MAYOR. */
-const M339_TIENDAS=['TDA-CYJT'],M339_MAX0=12;
+const M339_MAX0=12;
 var M339=null,M339_FIJAS=false,M339_DRAG=null;
-function m339On(){let s=null;try{s=localStorage.getItem('abanico.r339');}catch(_){}if(s==='0')return false;try{return s==='1'||M339_TIENDAS.includes(''+((state.profile&&state.profile.id)||''));}catch(_){return false;}}
+function m339On(){try{return localStorage.getItem('abanico.r339')!=='0';}catch(_){return true;}}
 (function(){try{
   Object.assign(I18N.es,{m339_day:'Rutas del día',m339_new:'Nueva ruta',m339_none:'No hay rutas para este día.',m339_fixed:'Rutas fijas, mapa y seguimiento',m339_today:'Hoy',m339_tomo:'Mañana',m339_yest:'Ayer',m339_prev:'Día anterior',m339_next:'Día siguiente',
     m339_prog:'{v} de {n}',m339_s0:'Sin iniciar',m339_s1:'En curso',m339_s2:'Terminada',m339_buy:'{b} compraron',m339_buy1:'1 compró',m339_taken:'Ya tienen ruta ese día ({n})',m339_zone:'Localidad',m339_zone_pick:'Escoge la localidad',m339_zone_opt:'{z} · {f} sin ruta',m339_date:'Fecha',m339_seller:'Vendedor',m339_seller_later:'Sin vendedor (lo pones después)',

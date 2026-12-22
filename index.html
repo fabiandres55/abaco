@@ -7228,7 +7228,7 @@ function saleSaveTail(sale,items,fol,tot){   /* mods239: lo de siempre después 
   if(state.profile&&state.profile.kind==='tienda'){items.forEach(i=>{const p=P(i.id);if(p&&p.origin){pushNotif(p.origin.bid,{kind:'sold',...nt('n_sold',{t:state.profile.name,n:cBaseQ(i),p:p.name})});appendShared('bsales.'+p.origin.bid,{tid:state.profile.id,tname:state.profile.name,pid:p.origin.pid,name:p.name,qty:cBaseQ(i),amount:i.q*linePrice(i.id),ts:Date.now()},600);}});}
   state.cart={};state.cartPrice={};state.scart={};state.scPrice={};state.scName={};state.cartAdj={};state.saleDate='';state.saleAddr='';state.saleClient='';state.salePay='';state.saleTag='';state.saleNote='';state.saleStatus='pagado';state.saleInit='';state.saleSched=[];state.salePayCleared=false;
   saleNotify(sale);
-  if(opts().notifyCli&&sale.client&&!cliByName(sale.client)){const nm=sale.client;setTimeout(async()=>{if(await appConfirm(ti('cfg_reg_cli',{n:nm}))){state.clients.push({id:'C'+Date.now()+Math.floor(Math.random()*1e3),name:nm,alias:'',phone:'',email:'',address:'',notes:''});persist();toast(t('cli_saved'));}},400);}
+  if(opts().notifyCli&&sale.client&&!cliByName(sale.client)){const nm=sale.client;setTimeout(async()=>{if(await appConfirm(ti('cfg_reg_cli',{n:nm}))){if(m337Alta(nm))return;/* mods337 */state.clients.push({id:'C'+Date.now()+Math.floor(Math.random()*1e3),name:nm,alias:'',phone:'',email:'',address:'',notes:''});persist();toast(t('cli_saved'));}},400);}
   state.screen='ventas';persist();persistSales();prnPre(sale);render();toast(`${t('sale_saved')} #${fol} · ${money(tot)}`);imprAuto(sale);   /* mods204: prnPre */   /* mods156 */
   try{openShareRecibo(sale.id);}catch(e){console.error('recibo al guardar',e);}   /* mods166: "Venta Registrada" como MN */
 }
@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222105350';
+const APP_VERSION='20261222112614';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29286,4 +29286,56 @@ function m336Libre(){
   const c=document.elementFromPoint(innerWidth/2,innerHeight/2);if(!c||!c.closest('#onbo'))return false;   /* hay una ventana encima (Política, contraseña nueva, un aviso…) */
   return !(_syncPend()||state.bkLoading||IMG_SAVING>0||BK_RESTORING||FLUSHING||document.getElementById('device').classList.contains('form-open')||document.querySelector('.histdlg.on,.sheetdlg.on'));}
 {const _ub=_updBusy;_updBusy=function(){try{if(m336Libre())return false;}catch(e){try{console.error('mods336',e);}catch(_){}}return _ub.apply(this,arguments);};}
+/* ==== mods337 (22-dic-2026): LOS DATOS DEL CLIENTE SON OBLIGATORIOS ====
+   Fabio: «cuando se ponga un cliente, los datos para llenar a este cliente todos deben ser obligatorios»; con «Sí» aceptó la propuesta: obligatorios nombre, nombre
+   del negocio (ya lo eran), ETIQUETA, TELÉFONO, DIRECCIÓN, BARRIO y LOCALIDAD O RUTA; siguen opcionales correo, ubicación e información adicional.
+   · Es la misma ficha para agregar desde la lista, la venta, la cotización o los contactos, y para editar. Marca lo que falta y no borra lo escrito.
+   · «¿Registrar cliente?» al terminar una venta (Ajustes → Otras opciones) guardaba solo el nombre: ahora abre la ficha con el nombre puesto (m337Alta).
+   · «Editar datos» del vendedor (mods296): no deja vacío un dato obligatorio que él puede editar.
+   · Los clientes que ya están no se tocan: se les vende igual y lo que falte se pide solo al editar su ficha. Importar una copia sigue igual.
+   Por equipo: localStorage abanico.cli337='0' lo deja como antes. */
+function m337On(){try{return localStorage.getItem('abanico.cli337')!=='0';}catch(_){return true;}}
+const M337_REQ=[['cli_tag','m337_tag','cg_tag'],['cli_phone','m337_phone','cli_phone'],['cli_address','m337_address','cli_address'],['cli_hood','m337_hood','cg_hood'],['cli_route','m337_route','cg_route']];
+(function(){try{
+  Object.assign(I18N.es,{m337_tag:'Elige la etiqueta del cliente.',m337_tag0:'Elige una etiqueta',m337_phone:'Escribe el teléfono.',m337_address:'Escribe la dirección.',m337_hood:'Escribe el barrio.',m337_route:'Escribe la localidad o ruta.'});
+  Object.assign(I18N.en,{m337_tag:'Choose the client tag.',m337_tag0:'Choose a tag',m337_phone:'Type the phone.',m337_address:'Type the address.',m337_hood:'Type the neighborhood.',m337_route:'Type the area or route.'});
+  const s=document.createElement('style');s.id='m337css';s.textContent=`#clidlg.m337-top{z-index:17}
+  #kqBody .fld.m337-bad .inp{border-color:var(--red)}
+  #kqBody .m337-msg{color:var(--red);font-size:12.5px;line-height:1.35;margin-top:4px}`;document.head.appendChild(s);
+}catch(e){try{console.error('mods337 textos',e);}catch(_){}}})();
+/* ---- la ficha: el asterisco en lugar de «(opcional)» ---- */
+{const _p=cgPatch;cgPatch=function(){const r=_p.apply(this,arguments);
+  try{if(m337On())for(const [k,,lbl] of M337_REQ){const e=cgEl(k),f=e&&e.closest('.fld'),l=f&&f.querySelector('.fl');if(!l)continue;
+    l.innerHTML=cgEsc(t(lbl))+' <i class="cg-req" aria-hidden="true">*</i>';f.classList.add('cg-rq');e.setAttribute('aria-required','true');
+    if(k==='cli_tag'){const o=e.querySelector('option[value=""]');if(o)o.textContent=t('m337_tag0');}}}catch(e){try{console.error('mods337 ficha',e);}catch(_){}}
+  return r;};}
+/* la ficha se abre siempre desde arriba (se quedaba donde se dejó la vez anterior, y al ir a un campo marcado eso pasa más) */
+{const _o=openCliForm;openCliForm=function(){const r=_o.apply(this,arguments);try{if(m337On())document.getElementById('cliBody').scrollTop=0;}catch(_){}return r;};}
+/* doble toque en «Guardar»: el primero ya cerró la ficha; el segundo no agrega el mismo cliente otra vez */
+{const _s=saveClient;saveClient=function(){if(m337On()&&!document.getElementById('clidlg').classList.contains('on'))return;return _s.apply(this,arguments);};}
+function m337Va(e){if(!e)return;try{e.scrollIntoView({block:'center',behavior:'instant'});}catch(_){try{e.scrollIntoView();}catch(__){}}try{e.focus({preventScroll:true});}catch(_){}}
+/* ---- al guardar: lo de siempre (nombre, negocio, formato de teléfono y correo) y lo que falte ---- */
+{const _c=cgCheck;cgCheck=function(){const ok=_c.apply(this,arguments);if(!m337On()||!cgEl('cli_biz'))return ok;
+  const falta=[];for(const [k,msg] of M337_REQ){const e=cgEl(k);if(!e)continue;if(!e.value.trim()){cgMark(k,t(msg));falta.push(msg);}else if(k!=='cli_phone')cgMark(k,'');}
+  if(!falta.length)return ok;
+  const bad=document.querySelectorAll('#cliBody .fld.cg-bad');m337Va(bad[0]&&bad[0].querySelector('.inp'));toast(bad.length===1?t(falta[0]):t('cg_fix'));return false;};}
+/* la marca roja se va también al escoger una sugerencia de barrio o ruta, o al crear una etiqueta (ahí el campo cambia sin que nadie escriba) */
+function m337Limpia(){try{for(const [k] of M337_REQ){const e=cgEl(k),f=e&&e.closest('.fld.cg-bad');if(f&&k!=='cli_phone'&&e.value.trim())cgMark(k,'');}}catch(_){}}
+document.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('[data-vtsug]'))setTimeout(m337Limpia,0);},true);
+{const _t=cgTagAdd;cgTagAdd=async function(){const r=await _t.apply(this,arguments);m337Limpia();return r;};}
+/* ---- «¿Registrar cliente?» al terminar una venta: la ficha completa con el nombre puesto, encima del recibo ---- */
+function m337Alta(nm){try{if(!m337On()||!cgOn())return false;openCliForm(null);const e=cgEl('cli_name');if(!e||!cgEl('cli_biz')){closeCli();return false;}
+    e.value=nm||'';document.getElementById('clidlg').classList.add('m337-top');return true;}catch(e){try{console.error('mods337 registrar',e);}catch(_){}return false;}}
+{const _x=closeCli;closeCli=function(){try{document.getElementById('clidlg').classList.remove('m337-top');}catch(_){}return _x.apply(this,arguments);};}
+/* ---- «Editar datos» del vendedor ---- */
+const M337_KQ={address:'m337_address',hood:'m337_hood',route:'m337_route',phone:'m337_phone',biz:'cg_need_biz',tag:'m337_tag'};
+function m337KqMarca(el,msg){const f=el.closest('.fld');if(!f)return;f.classList.toggle('m337-bad',!!msg);let m=f.querySelector('.m337-msg');if(!msg){if(m)m.remove();return;}
+  if(!m){m=document.createElement('div');m.className='m337-msg';m.setAttribute('role','alert');f.appendChild(m);}m.textContent=msg;}
+{const _o=kqOpen;kqOpen=function(){const r=_o.apply(this,arguments);
+  try{if(m337On()&&KQ_ED)for(const f in M337_KQ){const e=document.getElementById('kqf_'+f),l=e&&e.closest('.fld').querySelector('.fl');if(!l)continue;l.insertAdjacentHTML('beforeend',' <i class="cg-req" aria-hidden="true">*</i>');
+    ['input','change'].forEach(v=>e.addEventListener(v,()=>{if(e.value.trim())m337KqMarca(e,'');}));}}catch(e){try{console.error('mods337 vendedor',e);}catch(_){}}
+  return r;};}
+{const _s=kqSave;kqSave=function(){if(m337On()&&KQ_ED){const bad=[];for(const x of KQ_F){const f=x[0];if(!M337_KQ[f]||!kqCan(f))continue;const e=document.getElementById('kqf_'+f);if(!e)continue;const v=!!e.value.trim();m337KqMarca(e,v?'':t(M337_KQ[f]));if(!v)bad.push([f,e]);}
+    if(bad.length){m337Va(bad[0][1]);toast(bad.length===1?t(M337_KQ[bad[0][0]]):t('cg_fix'));return;}}
+  return _s.apply(this,arguments);};}
 </script>

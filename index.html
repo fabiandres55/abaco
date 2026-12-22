@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222093814';
+const APP_VERSION='20261222105350';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29265,4 +29265,25 @@ sbMyStores=async function(){const r=await sbMyStoresOrNull();M335.fallo=r===null
 {const _r=renderOnbo;renderOnbo=function(){const x=_r.apply(this,arguments);
   try{if(state.onbo&&state.onbo.step==='stores'){const b=document.querySelector('#onbo [data-act="ob:start"]');if(b)b.remove();}}catch(e){try{console.error('mods335',e);}catch(_){}}
   return x;};}
+/* ==== mods336 (22-dic-2026): LA APP TAMBIÉN SE ACTUALIZA SOLA EN LA PANTALLA DE ENTRADA ====
+   Un equipo quieto en «Iniciar sesión» o en «Tus negocios» no se actualizaba nunca: _updBusy cuenta esa pantalla (#onbo.on) como ocupada.
+   Ahora cuenta como ocupada solo si alguien la está usando. Se puede recargar cuando TODO esto se cumple: no hay tienda abierta; se ve el formulario
+   de entrar o la lista de tiendas (no crear negocio, ni el aviso del vendedor, ni la Política, ni una ventana encima); nadie ha tocado ni escrito en
+   M336_QUIETA ms; no hay contraseña ni usuario a medio escribir; no se está entrando; y no hay nada por guardar o subir.
+   Fuera de esa pantalla nada cambia. Se quitaría con: localStorage abanico.upd336='0'. */
+const M336={t:Date.now(),n:0},M336_QUIETA=20000;
+try{['pointerdown','keydown','input','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{M336.t=Date.now();},{capture:true,passive:true}));}catch(_){}
+{const _s=authSubmit;authSubmit=async function(){M336.n++;try{return await _s.apply(this,arguments);}finally{M336.n--;M336.t=Date.now();}};}
+{const _a=afterAuth;afterAuth=async function(){M336.n++;try{return await _a.apply(this,arguments);}finally{M336.n--;M336.t=Date.now();}};}
+function m336Libre(){
+  const o=document.getElementById('onbo');
+  if(!o||!o.classList.contains('on')||state.profile||window.__CATADM||M336.n>0||Date.now()-M336.t<M336_QUIETA)return false;
+  try{if(localStorage.getItem('abanico.upd336')==='0')return false;}catch(_){}
+  if(vbActive())return false;
+  const s=state.onbo&&state.onbo.step;
+  if(s==='auth'){const e=o.querySelector('#au_email'),p=o.querySelector('#au_pass');if(!e||!p||p.value||e.value.trim()!==(''+(state.onbo.email||'')).trim())return false;}
+  else if(s!=='stores'||!o.querySelector('[data-act^="ob:pickstore"]'))return false;
+  const c=document.elementFromPoint(innerWidth/2,innerHeight/2);if(!c||!c.closest('#onbo'))return false;   /* hay una ventana encima (Política, contraseña nueva, un aviso…) */
+  return !(_syncPend()||state.bkLoading||IMG_SAVING>0||BK_RESTORING||FLUSHING||document.getElementById('device').classList.contains('form-open')||document.querySelector('.histdlg.on,.sheetdlg.on'));}
+{const _ub=_updBusy;_updBusy=function(){try{if(m336Libre())return false;}catch(e){try{console.error('mods336',e);}catch(_){}}return _ub.apply(this,arguments);};}
 </script>

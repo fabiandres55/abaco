@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261221192915';
+const APP_VERSION='20261221221318';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29106,4 +29106,47 @@ function m332Deco(id){try{if(!m332On())return;const s=(state.sales||[]).find(x=>
 }catch(_){}return out;};}
 /* el aviso de «pagado de más» */
 {const _f=onRemoteSales;onRemoteSales=function(incoming){try{m332Incoming(incoming);}catch(e){try{console.error('mods332 aviso',e);}catch(_){}}return _f.apply(this,arguments);};}
+/* ==== mods333 (21-dic-2026): LA PISTOLA EN VENTAS Y COMPRAS SIN TOCAR EL BUSCADOR — diseño en cambios/mods333/INFORME_prueba_lector.md y el chat
+   del 21-dic; Fabio: «Si». La capa del lector (mods242: hidCtx, hidDeliver y el keydown en window) ya leía sin tocar el buscador en Inventario y
+   en «Busca tu producto en Relax». Ahora también en Ventas y en Compras, con el cursor FUERA del buscador y fuera de cualquier campo:
+   - «Detectar salto de línea» encendido: el producto se agrega como al leer con el cursor en el buscador (las mismas reglas: deshabilitados de
+     mods327, existencias, «incrementar cantidad»; en Compras, pcScanAdd como siempre). No se guarda ninguna venta ni compra.
+   - Apagado: el código queda en el buscador y busca (como en Inventario).
+   - El Enter o Tab que cierra la lectura lo consume la capa (como en Inventario): ya no pulsa el botón que tenga el foco («Guardar»…).
+   Con el cursor DENTRO del buscador la capa se aparta y lo hace el manejador de siempre (nada cambia). En otro campo, escritura normal. Con un
+   recibo, un cobro u otra capa encima, el cajón de menú, el PIN o la bienvenida, la pistola no hace nada. Ajustes → «Leer con la pistola sin
+   tocar antes el buscador» apaga todo, como hoy. Ningún dato nuevo; el servidor no cambia. Interruptor por equipo: localStorage abanico.m333='0'. */
+var M333_ON=(()=>{try{return localStorage.getItem('abanico.m333')!=='0';}catch(_){return true;}})();
+function m333On(){return !!M333_ON;}
+(function(){try{if(!M333_ON)return;
+  Object.assign(I18N.es,{hid_on:'Leer con la pistola sin tocar antes el buscador (Inventario, Ventas, Compras y «Busca tu producto en Relax»)',
+    hid_note:'Funciona con lectores que escriben como un teclado (USB o Bluetooth) y con Relax abierto en primer plano. Si estás escribiendo en otro campo (precio, cantidad, notas), la lectura entra ahí como texto; con un prefijo configurado en el lector y aquí, Relax la reconoce en cualquier campo. Distinguir el lector por su rapidez es aproximado. En Inventario y en «Busca tu producto en Relax», leer solo busca. En Ventas y Compras agrega el producto como cuando lees con el cursor en el buscador (si «detectar salto de línea» está encendido; si no, busca); no guarda la venta ni la compra.'});
+  Object.assign(I18N.en,{hid_on:'Read with the scanner without tapping the search box first (Inventory, Sales, Purchases and «Find your product in Relax»)',
+    hid_note:'Works with readers that type like a keyboard (USB or Bluetooth) while Relax is in the foreground. If you are typing in another field (price, quantity, notes), the reading goes there as text; with a prefix set in the reader and here, Relax recognizes it in any field. Telling the reader apart by its speed is approximate. In Inventory and «Find your product in Relax», reading only searches. In Sales and Purchases it adds the product as when you read with the cursor in the search box (if «detect line breaks» is on; otherwise it searches); it does not save the sale or purchase.'});
+}catch(e){try{console.error('mods333 textos',e);}catch(_){}}})();
+/* ¿la pantalla de Ventas o Compras puede recibir una lectura sin el buscador? Las mismas condiciones de hidCtx (mods242) para Inventario */
+function m333Ctx(){if(!M333_ON)return null;const scr=state.screen;if(scr!=='nueva'&&scr!=='compras')return null;
+  const dev=document.getElementById('device');if(!dev||dev.classList.contains('drawer-open'))return null;
+  const ob=document.getElementById('onbo'),pg=document.getElementById('privgate');if((ob&&ob.classList.contains('on'))||(pg&&pg.classList.contains('on')))return null;
+  try{if(lockAllActive())return null;}catch(_){}if(typeof MEDDD!=='undefined'&&MEDDD)return null;
+  if(topLayer())return null;
+  const si=document.getElementById('searchInput');if(!si)return null;
+  if(document.activeElement===si)return null;   /* cursor en el buscador: lo hace el manejador de siempre */
+  return scr==='nueva'?'venta':'compra';}
+/* agrega lo leído: el mismo camino que la tecla Enter del buscador de Ventas y Compras (con mods245b y mods327), sin mover el cursor */
+function m333Add(code){
+  const p=state.products.find(x=>(''+(x.key||''))===code)||state.products.find(x=>(''+(x.key||'')).toLowerCase()===code.toLowerCase());
+  if(!p){toast(ti('scan_none',{c:code}));return;}
+  if(state.screen==='nueva'&&typeof m327Scan==='function'&&m327Scan(p,true))return;
+  if(state.screen!=='nueva')return pcScanAdd(p,'kbd');
+  if(state.cart[p.id]&&!opts().incQty){toast(t('cfg_already'));}else{if(!invCanAdd(p.id,1)){state.q='';render();invCanAdd(p.id,1);return;}state.cart[p.id]=(state.cart[p.id]||0)+1;}
+  state.q='';render();toast(p.name+' · '+t('sale_added'));}
+{const _c=hidCtx;hidCtx=function(){const c=_c.apply(this,arguments);if(c)return c;try{return m333Ctx();}catch(e){try{console.error('mods333 ctx',e);}catch(_){}return null;}};}
+{const _d=hidDeliver;hidDeliver=function(code,ctx){if(ctx!=='venta'&&ctx!=='compra')return _d.apply(this,arguments);
+  try{code=(''+code).replace(/[\r\n\t]/g,'').trim();if(!code)return;const now=performance.now();
+    if(code===HID.lc&&now-HID.lt<150)return;HID.lc=code;HID.lt=now;   /* el mismo evento dos veces (como hidDeliver); una segunda lectura deliberada sí pasa */
+    if(state.screen!==(ctx==='venta'?'nueva':'compras'))return;
+    if(opts().newline)return m333Add(code);
+    const si=document.getElementById('searchInput');if(!si)return;si.value=code;state.q=code;state.invLimit=INV_PAGE;searchSoon();toast(ti('cq_read',{c:code}));
+  }catch(e){try{console.error('mods333 lectura',e);}catch(_){}}};}
 </script>

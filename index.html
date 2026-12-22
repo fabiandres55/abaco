@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222170342';
+const APP_VERSION='20261222183628';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29680,4 +29680,98 @@ function m341Es(m,L){if(!M341.no||Date.now()-M341.no>4000||!L.some(k=>k===m||t(k
 {const _a=appAlert;appAlert=function(m){return m341Es(m,['vd_anon_off'])?_a.call(this,t('m341_no')):_a.apply(this,arguments);};}
 {const _s=secMsg;secMsg=function(k){return m341Es(k,['sec_e_cur_bad'])?_s.call(this,'m341_no'):_s.apply(this,arguments);};}
 {const _c=cadLoginDo;cadLoginDo=async function(){const x=await _c.apply(this,arguments);const e=document.getElementById('cadErr');if(e&&m341Es(e.textContent,['au_bad_creds']))e.textContent=t('m341_no');return x;};}
+/* ==== mods342 (22-dic-2026): «MI RUTA», FÁCIL PARA EL VENDEDOR EN LA CALLE ====
+   Fabio (22-dic, por llamada): «que al vendedor le quede súper fácil de usar en la calle. O sea, todo tiene que ser fácil»; dibujo aprobado con «Sí, hazlo en ese orden».
+   Medido antes: empezar, 3 toques; un cliente que compra, 5 (3 eran solo para volver a la ruta). Ahora: 1 y 2.
+   1) Su ruta de hoy sale en la primera pantalla con «Empezar» (o «Seguir»); si ya la empezó en este equipo, al abrir la app entra derecho a ella.
+   2) Con la ruta empezada, un cliente a la vez: nombre, negocio, DIRECCIÓN y dos botones grandes. Los que siguen, abajo (se puede escoger otro); los visitados, plegados al final.
+   3) Al guardar la venta o la cotización que salió de la ruta, vuelve solo con el siguiente; el recibo queda en «Compartir».
+   Es una vista más de «Mi ruta» (mods276): la Lista y el Mapa siguen igual. No guarda nada nuevo ni cambia cómo se guardan recorridos, visitas, ventas o cotizaciones.
+   ENCENDIDO SOLO EN LAS TIENDAS DE M342_TIENDAS (Complex Store); las demás, con el visto bueno de Fabio. Por equipo: localStorage abanico.r342 = '1' lo prende, '0' lo apaga. */
+const M342_TIENDAS=['TDA-CYJT'];
+var M342={cur:'',ult:'',v:null,ok:null,vis:false,t0:Date.now(),ab:false,men:0};
+function m342On(){let s=null;try{s=localStorage.getItem('abanico.r342');}catch(_){}if(s==='0')return false;try{return (s==='1'||M342_TIENDAS.includes(''+((state.profile&&state.profile.id)||'')))&&rjOn()&&!!rjMe();}catch(_){return false;}}
+(function(){try{
+  Object.assign(I18N.es,{m342_hoy:'Tu ruta de hoy',m342_va:'Tu ruta va en {v} de {n}',m342_emp:'Empezar',m342_seg:'Seguir',m342_sigue:'Sigue: {n}',m342_nc:'{n} clientes',m342_nc1:'1 cliente',m342_mas:'Ver mis {n} rutas',m342_sig:'Siguiente cliente',m342_este:'Ya lo visitaste',m342_vender:'Vender',m342_cotizar:'Cotizar',m342_no:'No compró',
+    m342_siguen:'Siguen ({n})',m342_ya:'Ya visitados ({n})',m342_dir:'Sin dirección',m342_volver:'Volver al siguiente',m342_tab:'Siguiente',m342_fin:'¡Terminaste la ruta!',m342_fin2:'{n} visitados · {b} compraron',m342_sale:'Venta #{n} guardada',m342_quote:'Cotización #{n} enviada',m342_comp:'Compartir'});
+  Object.assign(I18N.en,{m342_hoy:'Your route today',m342_va:'Your route: {v} of {n}',m342_emp:'Start',m342_seg:'Continue',m342_sigue:'Next: {n}',m342_nc:'{n} clients',m342_nc1:'1 client',m342_mas:'See my {n} routes',m342_sig:'Next client',m342_este:'Already visited',m342_vender:'Sell',m342_cotizar:'Quote',m342_no:'Did not buy',
+    m342_siguen:'Up next ({n})',m342_ya:'Already visited ({n})',m342_dir:'No address',m342_volver:'Back to the next one',m342_tab:'Next',m342_fin:'Route finished!',m342_fin2:'{n} visited · {b} bought',m342_sale:'Sale #{n} saved',m342_quote:'Quote #{n} sent',m342_comp:'Share'});
+  const s=document.createElement('style');s.textContent=`
+  .m342h{background:var(--card);border:2px solid #2e7d4f;border-radius:16px;padding:15px 16px 16px;margin:12px 14px 14px;color:var(--ink)}
+  .m342s{font-size:13px;font-weight:700;color:#2e7d4f;letter-spacing:.02em;text-transform:uppercase}html[data-theme="dark"] .m342s{color:#7ed09c}
+  .m342n{font-size:22px;font-weight:800;line-height:1.2;margin-top:4px;overflow-wrap:anywhere}.m342b{font-size:15px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+  .m342g{display:block;width:100%;box-sizing:border-box;border:0;border-radius:14px;min-height:58px;padding:12px 8px;font:800 19px var(--ui);margin-top:12px;background:#2e7d4f;color:#fff;cursor:pointer;touch-action:manipulation}.m342g:active{opacity:.85}
+  .m342g.x{background:var(--card);border:2px solid #ef6c00;color:#c55300;min-height:54px;font-size:17px;margin-top:10px}html[data-theme="dark"] .m342g.x{color:#ffa45c}
+  .m342l{display:block;width:100%;background:none;border:0;color:var(--muted);font:600 14.5px var(--ui);text-decoration:underline;padding:13px 8px 4px;min-height:44px;cursor:pointer}
+  .m342p{padding:12px 14px 20px;color:var(--ink)}.m342a{display:flex;align-items:center;gap:10px;font-weight:700;font-size:14.5px;margin:0 0 12px}.m342a i{flex:1;height:8px;border-radius:9px;background:var(--line);overflow:hidden}.m342a i b{display:block;height:100%;background:#2e7d4f}
+  .m342a button{min-height:40px;padding:6px 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 13.5px var(--ui);cursor:pointer}
+  .m342o{display:flex;align-items:center;gap:10px;background:#e3f3e9;border:1px solid #2e7d4f;color:#1d5b38;border-radius:12px;padding:4px 6px 4px 13px;margin-bottom:12px;font-size:14.5px;font-weight:600}.m342o span{flex:1;overflow-wrap:anywhere}.m342o button{background:none;border:0;color:inherit;font:700 14.5px var(--ui);text-decoration:underline;min-height:44px;padding:6px 8px;cursor:pointer}
+  html[data-theme="dark"] .m342o{background:#173524;color:#bfe8cd}
+  #rjdlg .rj-cli.m342c{border:2px solid #2e7d4f;border-radius:16px;padding:15px 16px 16px;gap:0;font-size:15px}.m342d{font-size:16.5px;font-weight:600;line-height:1.35;margin-top:9px;overflow-wrap:anywhere}.m342c .rj-stt{margin-top:9px}
+  .m342w{display:flex;gap:9px;margin-top:13px}.m342w a{flex:1;text-align:center;border:1.5px solid var(--line);border-radius:12px;padding:12px 6px;font-size:15px;font-weight:600;color:var(--ink);text-decoration:none}
+  .m342t{font-weight:700;font-size:13.5px;color:var(--muted);margin:18px 3px 7px;background:none;border:0;padding:0;text-align:left}button.m342t{display:block;width:100%;min-height:44px;margin-bottom:0;cursor:pointer;font-family:var(--ui)}
+  .m342f{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:7px;min-height:54px;color:var(--ink);font:400 14.5px var(--ui);cursor:pointer}.m342f em{font-style:normal;flex:none;width:28px;height:28px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+  .m342f div{min-width:0;flex:1}.m342f b{display:block;overflow-wrap:anywhere}.m342f small{display:block;color:var(--muted);font-size:12.5px;margin-top:1px;overflow-wrap:anywhere}`;document.head.appendChild(s);
+}catch(e){try{console.error('mods342 arranque',e);}catch(_){}}})();
+/* ---------- datos ---------- */
+function m342Aqui(){const rd=rjOpenRound();return rd&&m322Here(rd)?rd:null;}
+/* las rutas de hoy: las del día (mods339) y las fijas que tocan hoy; sin clientes no cuentan, y la que ya terminó hoy tampoco */
+function m342Hoy(){const d=todayISO(),w=new Date().getDay();return rjMine().filter(r=>(r.day?r.day===d:(r.days||[]).includes(w))&&rtNormal(r.stops).length&&!(rjLast(r.id)||{}).t1);}
+function m342Barrios(ids){const L=rtGroups(ids).map(g=>g.label);return L.slice(0,3).join(', ')+(L.length>3?'…':'');}
+function m342Orden(rd){const S=rjStates(rd),L=rtNormal(rd.stops).map((id,i)=>({id:''+id,n:i+1,c:rtCli(id),s:S.get(''+id)})).filter(x=>x.c&&x.s);return {L,pend:L.filter(x=>x.s.st==='pend'),ya:L.filter(x=>x.s.st!=='pend'),c:rjCount(S)};}
+/* ---------- 1. la primera pantalla ---------- */
+function m342Libre(){return !(state.quoteMode||state.editSale||state.poMode||saleHas()||document.querySelector('.histdlg.on,.sheetdlg.on,.permdlg.on,#onbo.on'));}
+function m342Inicio(){const v=document.getElementById('m342hoy'),b=document.getElementById('body');if(!b)return;let h='';
+  if(m342On()&&['nueva','ventas','quotes'].includes(state.screen)&&!(state.quoteMode||state.editSale||state.poMode||saleHas())){const rd=rjOpenRound(),H=m342Hoy();
+    if(rd){const o=m342Orden(rd),p=o.pend[0];h='<div class="m342s">'+rtE(ti('m342_va',{v:o.c.vis,n:o.c.n}))+'</div><div class="m342n">'+rtE(rd.rn||'')+'</div>'+(p?'<div class="m342b">'+rtE(ti('m342_sigue',{n:rtName(p.c)}))+'</div>':'')+'<button type="button" class="m342g" data-m342="seguir">'+rtE(t('m342_seg'))+'</button>';}
+    else if(H.length){const r=H[0],n=rtNormal(r.stops);h='<div class="m342s">'+rtE(t('m342_hoy'))+'</div><div class="m342n">'+rtE(r.name||'')+'</div><div class="m342b">'+rtE((n.length===1?t('m342_nc1'):ti('m342_nc',{n:n.length}))+' · '+m342Barrios(n))+'</div><button type="button" class="m342g" data-m342="empezar:'+rtE(r.id)+'">'+rtE(t('m342_emp'))+'</button>'+(H.length>1?'<button type="button" class="m342l" data-m342="rutas">'+rtE(ti('m342_mas',{n:H.length}))+'</button>':'');}}
+  if(!h){if(v)v.remove();return;}
+  if(v&&v.parentNode===b&&v.dataset.h===h){if(b.firstElementChild!==v)b.prepend(v);return;}if(v)v.remove();b.insertAdjacentHTML('afterbegin','<div class="m342h" id="m342hoy"></div>');const x=document.getElementById('m342hoy');x.innerHTML=h;x.dataset.h=h;}
+/* ya la empezó en este equipo: al abrir la app, derecho a la ruta (una vez, en los primeros 30 s, y nunca encima de otra cosa) */
+function m342Abre(){if(M342.ab)return;if(Date.now()-M342.t0>30000){M342.ab=true;return;}if(!m342On()||!m342Aqui())return;const rd=m342Aqui();if(rd.day!==todayISO())return;if(!m342Libre())return;M342.ab=true;rjOpen();}
+{const _r=render;render=function(){const x=_r.apply(this,arguments);try{m342Inicio();m342Abre();}catch(e){try{console.error('mods342 inicio',e);}catch(_){}}return x;};}
+/* ---------- 2. un cliente a la vez ---------- */
+function m342Fila(x,ya){return '<button type="button" class="m342f" data-m342="cli:'+rtE(x.id)+'"><em style="background:'+RJ_COL[x.s.st]+'">'+x.n+'</em><div><b>'+rtE(rtName(x.c))+'</b><small>'+rtE(ya?rjStateTxt(x.s):[(''+(x.c.address||'')).trim()||t('m342_dir'),(''+(x.c.hood||'')).trim()].filter(Boolean).join(' · '))+'</small></div></button>';}
+function m342Tarjeta(x,total){const c=x.c,p=x.s.st==='pend',how=vtHow(c),tel=(''+(c.phone||'')).replace(/[^0-9+*#]/g,''),dir=(''+(c.address||'')).trim(),ba=(''+(c.hood||'')).trim();
+  return '<div class="rj-cli m342c" data-rjc="'+rtE(x.id)+'" data-rjst="'+x.s.st+'"><div class="m342s">'+rtE(p?t('m342_sig')+' · '+x.n+' / '+total:t('m342_este'))+'</div><div class="m342n">'+rtE(rtName(c))+'</div>'+(c.biz&&(''+c.biz).trim()!==rtName(c)?'<div class="m342b">'+rtE(c.biz)+'</div>':'')
+    +'<div class="m342d">'+(dir?rtE(dir):'<span style="color:var(--muted)">'+rtE(t('m342_dir'))+'</span>')+(ba?'<br>'+rtE(ba):'')+'</div>'+(p?'':'<div class="rj-stt" style="background:'+RJ_COL[x.s.st]+'">'+rtE(rjStateTxt(x.s))+'</div>')
+    +(how||tel?'<div class="m342w">'+(how?'<a data-rjhow="1" href="'+rtE(how)+'" target="_blank" rel="noopener">'+rtE(t('rj_how'))+'</a>':'')+(tel?'<a data-rjtel="1" href="tel:'+rtE(tel)+'">'+rtE(t('rj_call'))+'</a>':'')+'</div>':'')
+    +'<button type="button" class="m342g" data-rj="sell:'+rtE(x.id)+'">'+rtE(t(isTat()?'m342_cotizar':'m342_vender'))+'</button>'+(p?'<button type="button" class="m342g x" data-rj="visit:'+rtE(x.id)+'">'+rtE(t('m342_no'))+'</button>':'<button type="button" class="m342l" data-m342="volver">'+rtE(t('m342_volver'))+'</button>')+'</div>';}
+function m342Pinta(rd){const o=m342Orden(rd),top=document.getElementById('rjTop'),bot=document.getElementById('rjBottom'),cur=o.L.find(x=>x.id===M342.cur)||o.pend[0]||null;
+  document.getElementById('rjMapW').hidden=true;if(M342.ok&&M342.ok.rd!==rd.id)M342.ok=null;
+  top.innerHTML='<div class="m342p" style="padding-bottom:0"><div class="m342a" id="rjProg">'+rtE(ti('m339_prog',{v:o.c.vis,n:o.c.n}))+'<i><b style="width:'+(o.c.n?Math.round(100*o.c.vis/o.c.n):0)+'%"></b></i><button type="button" data-m342="lista">'+rtE(t('rj_mode_list'))+'</button><button type="button" data-m342="mapa">'+rtE(t('rj_mode_map'))+'</button></div>'
+    +(M342.ok?'<div class="m342o"><span>✓ '+rtE(M342.ok.tx)+'</span><button type="button" data-m342="comp">'+rtE(t('m342_comp'))+'</button></div>':'')+'</div>';
+  const sig=o.pend.filter(x=>!cur||x.id!==cur.id);
+  bot.innerHTML='<div class="m342p" style="padding-top:0">'+(cur?m342Tarjeta(cur,o.c.n):'<div class="rj-cli m342c"><div class="m342n">'+rtE(t('m342_fin'))+'</div><div class="m342b">'+rtE(ti('m342_fin2',{n:o.c.vis,b:o.c.buy}))+'</div><button type="button" class="m342g" data-rj="end">'+rtE(t('rj_end'))+'</button></div>')
+    +(sig.length?'<div class="m342t">'+rtE(ti('m342_siguen',{n:sig.length}))+'</div>'+sig.map(x=>m342Fila(x)).join(''):'')
+    +(o.ya.length?'<button type="button" class="m342t" data-m342="ya" aria-expanded="'+M342.vis+'">'+rtE(ti('m342_ya',{n:o.ya.length}))+' '+(M342.vis?'▴':'▾')+'</button>'+(M342.vis?o.ya.map(x=>m342Fila(x,true)).join(''):''):'')
+    +(cur?'<button type="button" class="m342l" data-rj="end">'+rtE(t('rj_end'))+'</button>':'')+'</div>';
+  try{kqRuta();}catch(_){}
+  const k=(cur?cur.id:'fin')+'|'+(M342.ok?M342.ok.id:'');if(M342.ult!==k){M342.ult=k;try{document.getElementById('rjBody').scrollTop=0;}catch(_){}}}
+{const _r=rjRender;rjRender=function(){const x=_r.apply(this,arguments);M342.ab=true;   /* ya se mostró: no se vuelve a abrir sola (si no, taparía la venta recién empezada) */
+  try{if(RJ&&RJ.view==='route'&&m342On()){const rd=m342Aqui();
+    if(rd&&rd.rid===RJ.rid){if(RJ.mode==='list'&&!RJ.lista)m342Pinta(rd);
+      else{const b=document.querySelector('#rjTop .rt-tabs');if(b&&!b.querySelector('[data-m342="sig"]'))b.insertAdjacentHTML('afterbegin','<button type="button" data-m342="sig">'+rtE(t('m342_tab'))+'</button>');}}}}catch(e){try{console.error('mods342 ruta',e);}catch(_){}}return x;};}
+/* ---------- 3. vender y volver solo ---------- */
+{const _s=rjSell;rjSell=async function(cid){const rd=m342On()?m342Aqui():null,r=await _s.apply(this,arguments);try{if(rd&&!RJ&&(state.quoteMode||state.screen==='nueva')){M342.v={rd:rd.id,cid:''+cid};M342.ok=null;}}catch(_){}return r;};}
+function m342Vuelve(kind,doc){const v=M342.v;if(!v||!doc||!m342On())return false;const rd=m342Aqui(),c=cliByName(doc.client);if(!rd||rd.id!==v.rd||!c||''+c.id!==v.cid){M342.v=null;return false;}
+  M342.v=null;M342.cur='';M342.ok={rd:rd.id,kind,id:doc.id,tx:ti(kind==='sale'?'m342_sale':'m342_quote',{n:doc.folio})};rjOpen();return true;}
+{const _o=openShareRecibo;openShareRecibo=function(id,kind){if(M342.v&&(!kind||kind==='sale')){try{const s=rjSalesAll().find(x=>''+x.id===''+id);if(m342Vuelve('sale',s))return;}catch(e){try{console.error('mods342 volver',e);}catch(_){}}}return _o.apply(this,arguments);};}
+{const _q=saveQuote;saveQuote=function(){const antes=!!state.quoteMode,r=_q.apply(this,arguments);try{if(antes&&!state.quoteMode&&M342.v){const q=quoteById(state.qtOpen);if(q&&m342Vuelve('quote',q))closeQuote();}}catch(e){try{console.error('mods342 volver',e);}catch(_){}}return r;};}
+/* ---------- toques ---------- */
+document.addEventListener('click',e=>{try{const T=e.target&&e.target.closest?e.target:null;if(!T)return;
+  if(T.closest('.m342c [data-rj^="visit:"]'))M342.men=Date.now();   /* doble toque en «No compró»: el segundo caería sobre un motivo */
+  if(M342.men&&Date.now()-M342.men<450&&T.closest('[data-askmenu],#askdlg')){e.preventDefault();e.stopImmediatePropagation();return;}
+  if(RJ&&T.closest('[data-rj^="row:"]')&&m342On()&&m342Aqui()){M342.cur=T.closest('[data-rj^="row:"]').dataset.rj.slice(4);RJ.lista=false;RJ.mode='list';return rjRender();}   /* tocado en el mapa: pasa a ser el siguiente */
+  if(RJ&&T.closest('[data-rj="mode:list"]')){RJ.lista=true;return rjRender();}
+  const b=T.closest('[data-m342]');if(!b)return;e.preventDefault();e.stopPropagation();const a=b.dataset.m342,i=a.indexOf(':'),k=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1);
+  if(k==='seguir'||k==='rutas')return rjOpen();
+  if(k==='empezar'){rjOpen();if(!RJ)return;RJ.view='route';RJ.rid=v;RJ.via=rjMine().length>1;rjRender();return void rjStart(v);}
+  if(!RJ)return;
+  if(k==='lista'){RJ.lista=true;RJ.mode='list';}else if(k==='mapa'){RJ.mode='map';RJ.fitSig='';}else if(k==='sig'){RJ.lista=false;RJ.mode='list';}
+  else if(k==='cli'){M342.cur=v;M342.ok=null;}else if(k==='volver')M342.cur='';else if(k==='ya')M342.vis=!M342.vis;
+  else if(k==='comp'){const o=M342.ok;if(o)openShareRecibo(o.id,o.kind);return;}
+  rjRender();}catch(er){try{console.error('mods342 toque',er);}catch(_){}}},true);
+/* registrada la visita del que estaba escogido, sigue el siguiente */
+{const _a=rjAddVisit;rjAddVisit=function(rd,c){const r=_a.apply(this,arguments);try{if(c&&''+c.id===M342.cur)M342.cur='';if(M342.ok&&!(arguments[2]&&arguments[2].auto))M342.ok=null;}catch(_){}return r;};}
 </script>

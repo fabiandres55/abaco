@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222112614';
+const APP_VERSION='20261222125122';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29338,4 +29338,108 @@ function m337KqMarca(el,msg){const f=el.closest('.fld');if(!f)return;f.classList
 {const _s=kqSave;kqSave=function(){if(m337On()&&KQ_ED){const bad=[];for(const x of KQ_F){const f=x[0];if(!M337_KQ[f]||!kqCan(f))continue;const e=document.getElementById('kqf_'+f);if(!e)continue;const v=!!e.value.trim();m337KqMarca(e,v?'':t(M337_KQ[f]));if(!v)bad.push([f,e]);}
     if(bad.length){m337Va(bad[0][1]);toast(bad.length===1?t(M337_KQ[bad[0][0]]):t('cg_fix'));return;}}
   return _s.apply(this,arguments);};}
+/* ==== mods338 (22-dic-2026): COLORES Y FECHA DE PAGO DE LAS VENTAS POR COBRAR ====
+   Fabio: «en el aura, color verde cuando un cliente esté a x cantidad de tiempo para pagar, en naranja para que x cliente esté a tiempo de pagar y en rojo el cliente que se
+   pasó de la fecha del pago»; con «sigue con los colores» aceptó la propuesta: 15 días de plazo y naranja desde 3 días antes (se cambian en Ajustes, solo el dueño).
+   LA FECHA de una venta por cobrar, en este orden: el próximo pago programado que falte · la fecha guardada en la venta (s.vence, AAAA-MM-DD) · el día de la venta + el plazo
+   de la tienda. Las ventas de antes NO se reescriben: no tienen fecha guardada y se les cuenta el plazo.
+   VERDE: faltan más días que el aviso · NARANJA: del aviso al mismo día de pago · ROJO: ya pasó la fecha. Solo ventas con deuda; al pagarse se quita. No bloquea nada.
+   DÓNDE: historial, Ventas por Cobrar, transacciones y reporte del cliente (tarjetas), detalle de la venta (el dueño cambia la fecha), lista de clientes, buscador de clientes y,
+   al vender por cobrar, debajo del cliente. Un cliente toma el color de su venta más urgente.
+   DATOS: s.vence en cada venta por cobrar nueva; receipt.opts.credDias y credAviso. El servidor ya conserva s.vence. Un vendedor puede acortar la fecha, no pasarse del plazo (en
+   la app). Por equipo: localStorage abanico.due338='0' lo apaga (las ventas nuevas quedan sin fecha guardada y se les cuenta el plazo). */
+function m338On(){try{return localStorage.getItem('abanico.due338')!=='0';}catch(_){return true;}}
+const M338_D0=15,M338_A0=3,M338V=new WeakMap();   /* M338V: carrito → fecha escogida a mano (se va sola cuando el carrito se reemplaza) */
+const M338_IC={v:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',n:'<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/>',r:'<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.4v.1"/>'};
+(function(){try{
+  Object.assign(I18N.es,{m338_f:'Fecha de pago',m338_d:'Faltan {n} días',m338_d1:'Falta 1 día',m338_hoy:'Vence hoy',m338_v:'Vencida hace {n} días',m338_v1:'Vencida hace 1 día',m338_chg:'Cambiar',
+    m338_plazo:'Plazo de la tienda: {n} días',m338_sched:'Según los pagos programados',m338_ok:'Fecha de pago guardada',m338_max:'No puedes pasar del plazo de la tienda',
+    m338_cfg_h:'Ventas por cobrar',m338_cfg_d:'Días para pagar',m338_cfg_a:'Avisar en naranja, días antes',m338_cfg_help:'Verde: todavía falta. Naranja: se acerca la fecha. Rojo: ya se pasó.',
+    m338_cfg_ok:'Plazo guardado',m338_bad_d:'Escribe un número de días entre 1 y 365',m338_bad_a:'Escribe un número entre 0 y los días para pagar'});
+  Object.assign(I18N.en,{m338_f:'Payment date',m338_d:'{n} days left',m338_d1:'1 day left',m338_hoy:'Due today',m338_v:'{n} days overdue',m338_v1:'1 day overdue',m338_chg:'Change',
+    m338_plazo:'Store term: {n} days',m338_sched:'From the scheduled payments',m338_ok:'Payment date saved',m338_max:'You cannot go past the store term',
+    m338_cfg_h:'Credit sales',m338_cfg_d:'Days to pay',m338_cfg_a:'Warn in orange, days before',m338_cfg_help:'Green: there is time. Orange: the date is close. Red: past due.',
+    m338_cfg_ok:'Term saved',m338_bad_d:'Type a number of days from 1 to 365',m338_bad_a:'Type a number from 0 to the days to pay'});
+  const s=document.createElement('style');s.id='m338css';s.textContent=`
+  .m338-v{--m3c:#2e8b57;--m3t:#1f6b41;--m3a:rgba(46,139,87,.38)}.m338-n{--m3c:#ef8a17;--m3t:#9a5200;--m3a:rgba(239,138,23,.42)}.m338-r{--m3c:#d3382a;--m3t:#b3261e;--m3a:rgba(211,56,42,.40)}
+  html[data-theme="dark"] .m338-v{--m3c:#4cc38a;--m3t:#7fdcae;--m3a:rgba(76,195,138,.34)}html[data-theme="dark"] .m338-n{--m3c:#ffa63d;--m3t:#ffc27a;--m3a:rgba(255,166,61,.34)}html[data-theme="dark"] .m338-r{--m3c:#ff6b5e;--m3t:#ff9a90;--m3a:rgba(255,107,94,.36)}
+  .m338c{box-shadow:0 0 0 2px var(--m3c),0 0 12px 3px var(--m3a)!important;border-color:transparent!important}
+  .scards .m338c,.clilist .m338c{margin:5px 5px}
+  .m338t{display:flex;align-items:center;gap:6px;color:var(--m3t);font-weight:700;font-size:13.5px;line-height:1.3;margin-top:7px}
+  .m338t svg{width:17px;height:17px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .cli-tx .m338t,.row .m338t{margin-top:3px;font-size:12.5px}.cli-tx .m338t svg,.row .m338t svg{width:15px;height:15px}
+  .m338det{display:flex;align-items:center;gap:10px;border-radius:12px;padding:10px 14px;margin:0 0 12px;background:var(--card)}.g3pd>.m338det{margin:10px 10px 14px}
+  .m338det>div{flex:1;min-width:0}.m338det .l{font-size:12.5px;color:var(--muted)}.m338det .m338t{margin-top:2px;font-size:14.5px}
+  .m338det button{flex:none;border:1px solid var(--line);background:none;color:var(--ink);border-radius:9px;min-height:38px;padding:0 12px;font:600 13.5px var(--ui);cursor:pointer}
+  .m338row{margin-top:10px}.m338row .r{display:flex;align-items:center;gap:10px}.m338row .l{flex:1;font-size:14.5px}.m338row .inp{flex:0 0 160px;min-width:0}.m338row .h{font-size:12.5px;color:var(--muted);margin-top:4px}
+  .m338cfg .inp{max-width:80px;text-align:center;font-weight:700}.m338cfg span{flex:1}.m338help{padding:0 6px 8px;font-size:13px}`;document.head.appendChild(s);
+}catch(e){try{console.error('mods338 textos',e);}catch(_){}}})();
+/* ---------- los dos ajustes de la tienda ---------- */
+function m338Int(v){const s=(''+(v==null?'':v)).trim();return /^\d{1,3}$/.test(s)?+s:NaN;}
+function m338Dias(){const n=m338Int(opts().credDias);return n>=1&&n<=365?n:M338_D0;}
+function m338Aviso(){const n=m338Int(opts().credAviso);return Math.min(n>=0?n:M338_A0,m338Dias());}
+function m338CfgHTML(){if(!m338On()||isSeller())return '';const f=(k,l,v)=>'<div class="cfg-row m338cfg"><span>'+exEsc(t(l))+'</span><input autocomplete="off" class="inp num" data-m338in="'+k+'" type="text" inputmode="numeric" maxlength="3" value="'+v+'"></div>';
+  return '<div class="cfg-h">'+exEsc(t('m338_cfg_h'))+'</div>'+f('d','m338_cfg_d',m338Dias())+f('a','m338_cfg_a',m338Aviso())+'<div class="osub m338help">'+exEsc(t('m338_cfg_help'))+'</div>';}
+{const _f=m328CfgHTML;m328CfgHTML=function(){let h=_f.apply(this,arguments);try{h+=m338CfgHTML();}catch(e){try{console.error('mods338 ajustes',e);}catch(_){}}return h;};}
+function m338CfgSet(k,v){if(isSeller())return;const n=m338Int(v);
+  if(k==='d'){if(!(n>=1&&n<=365)){toast(t('m338_bad_d'));return render();}if(n===m338Dias())return;setOpt('credDias',n);}
+  else{if(!(n>=0&&n<=m338Dias())){toast(t('m338_bad_a'));return render();}if(n===m338Aviso())return;setOpt('credAviso',n);}
+  toast(t('m338_cfg_ok'));render();}
+/* ---------- la fecha y el color ---------- */
+function m338Iso(v){v=(''+(v||'')).slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v+'T00:00:00Z'))?v:'';}
+function m338Dif(a,b){return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5);}   /* días de a hasta b */
+function m338Txt(f){try{const [y,m,d]=f.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(agLoc(),{day:'numeric',month:'short',...(f.slice(0,4)!==todayISO().slice(0,4)?{year:'numeric'}:{})}).replace(/\./g,'').replace(/ de /g,' ');}catch(_){return f;}}
+/* el próximo pago programado sin cubrir (la misma cuenta de la Agenda, spEvents) */
+function m338Sched(s){if(!Array.isArray(s.sched)||!s.sched.length)return '';const P0=Array.isArray(s.pays)?s.pays:[],paid=P0.reduce((a,p)=>a+(+(p&&p.p)||0),0),p0=P0[0];
+  const ini=p0&&(''+p0.f).slice(0,10)===(''+s.date).slice(0,10)&&(''+(p0.h||'')).slice(0,5)===(''+(s.time||'')).slice(0,5)?(+p0.p||0):0;let acc=0;
+  for(const x of s.sched.filter(x=>x&&m338Iso(x.f)).sort((a,b)=>(''+a.f).localeCompare(''+b.f))){acc+=(+x.p||0);if(!(paid-ini+1e-6>=acc))return m338Iso(x.f);}return '';}
+function m338Due(s){const p=m338Sched(s);if(p)return {f:p,de:'sched'};const v=m338Iso(s.vence);if(v)return {f:v,de:'venta'};const d=m338Iso(saleDate(s));return d?{f:isoAdd(d,m338Dias()),de:'plazo'}:null;}
+function m338Of(s){try{if(!m338On()||!s||s.del||!(recDue('sale',s)>0.5))return null;const u=m338Due(s);if(!u)return null;const n=m338Dif(todayISO(),u.f);return {f:u.f,de:u.de,n,c:n<0?'r':n<=m338Aviso()?'n':'v'};}catch(_){return null;}}
+function m338Lbl(x){return x.n<0?(x.n===-1?t('m338_v1'):ti('m338_v',{n:-x.n})):x.n===0?t('m338_hoy'):x.n===1?t('m338_d1'):ti('m338_d',{n:x.n});}
+function m338Line(x){return '<div class="m338t m338-'+x.c+'">'+svg(M338_IC[x.c])+'<span>'+exEsc(m338Lbl(x))+' · '+exEsc(m338Txt(x.f))+'</span></div>';}
+/* la venta más urgente de cada cliente */
+function m338Mapa(){const M=new Map();if(m338On())(state.sales||[]).forEach(s=>{const k=s&&m329K(s.client);if(!k)return;const x=m338Of(s);if(!x)return;const o=M.get(k);if(!o||x.n<o.n)M.set(k,x);});return M;}
+/* ---------- las tarjetas de venta ---------- */
+function m338Card(h,s,cls,line){const x=m338Of(s);if(!x)return h;const a='<div class="'+cls,i=h.indexOf(a);if(i<0)return h;h=h.slice(0,i)+a+' m338c m338-'+x.c+h.slice(i+a.length);
+  if(line){const j=h.lastIndexOf('</div>');h=h.slice(0,j)+m338Line(x)+h.slice(j);}return h;}
+{const _f=histCardHTML;histCardHTML=function(s){return m338Card(_f.apply(this,arguments),s,'scard',true);};}
+{const _f=srCard;srCard=function(s){return m338Card(_f.apply(this,arguments),s,'scard g3card',true);};}
+{const _f=txVCard;txVCard=function(s){return m338Card(_f.apply(this,arguments),s,'txvcard',false);};}
+{const _f=g8SaleCard;g8SaleCard=function(s){return m338Card(_f.apply(this,arguments),s,'mncard g8c',false);};}
+/* ---------- el detalle: la fecha, su color y «Cambiar» (el dueño) ---------- */
+function m338Deco(id){try{const s=recGet('sale',id),b=document.getElementById('saleBody');if(!b||!s)return;b.querySelectorAll('.m338det').forEach(e=>e.remove());const x=m338Of(s);if(!x)return;
+  if(![...b.querySelectorAll('[data-act]')].some(e=>e.dataset.act==='sdpay:'+s.id))return;   /* el detalle a la vista es el de ESTA venta */
+  const an=b.querySelector('.ab-st')||b.querySelector('.g3pd-box')||b.querySelector('.payblock');if(!an)return;
+  an.insertAdjacentHTML(an.classList.contains('ab-st')?'afterend':'beforebegin','<div class="m338det m338c m338-'+x.c+'"><div><div class="l">'+exEsc(t('m338_f'))+(x.de==='sched'?' · '+exEsc(t('m338_sched')):'')+'</div>'+m338Line(x)+'</div>'+(x.de==='sched'||isSeller()?'':'<button type="button" data-m338="chg:'+exEsc(s.id)+'">'+exEsc(t('m338_chg'))+'</button>')+'</div>');
+ }catch(e){try{console.error('mods338 detalle',e);}catch(_){}}}
+{const _f=openSaleDet;openSaleDet=async function(id){const r=await _f.apply(this,arguments);m338Deco(id);return r;};}
+{const _f=openRecvDet;openRecvDet=async function(id){const r=await _f.apply(this,arguments);m338Deco(id);return r;};}
+async function m338Cambia(id){if(isSeller())return;const s=recGet('sale',id),x=s&&m338Of(s);if(!x||x.de==='sched')return;const v=await mnDatePick(x.f,{min:m338Iso(saleDate(s))});if(!v||v===x.f)return;
+  const r=recGet('sale',id);if(!r||!m338Of(r))return;r.vence=v;r.payEdited=new Date().toISOString();recSaveChange('sale');recRefresh('sale',id);toast(t('m338_ok'));}
+/* ---------- clientes: la lista y el buscador ---------- */
+function m338Pon(el,x,at){if(!el||!x||el.classList.contains('m338c'))return;el.classList.add('m338c','m338-'+x.c);if(at)at.insertAdjacentHTML('beforeend',m338Line(x));}
+function m338Clientes(){const L=document.querySelectorAll('#body .clicard');if(!L.length)return;const M=m338Mapa();if(!M.size)return;
+  L.forEach(e=>{const m=e.querySelector('.cli-main'),c=m&&cliById(m.dataset.cliedit);if(c)m338Pon(e,M.get(m329K(c.name)),e.querySelector('.cli-tx'));});}
+{const _f=render;render=function(){const r=_f.apply(this,arguments);try{if(state.screen==='clientes'&&m338On())m338Clientes();}catch(e){try{console.error('mods338 clientes',e);}catch(_){}}return r;};}
+{const _f=fillCliPick;fillCliPick=function(){const r=_f.apply(this,arguments);try{if(m338On()){const M=m338Mapa();if(M.size)document.querySelectorAll('#cliPickList .row[data-act^="clipicked:"]').forEach(e=>{const x=M.get(m329K(decodeURIComponent(e.dataset.act.slice(10))));if(x){const s=e.querySelector('.s');if(s&&s.parentNode)s.parentNode.insertAdjacentHTML('beforeend',m338Line(x));}});}}catch(e){try{console.error('mods338 buscador',e);}catch(_){}}return r;};}
+/* ---------- vender por cobrar: el estado del cliente y la fecha de esta venta ---------- */
+{const _f=m329BalIn;m329BalIn=function(n){const h=_f.apply(this,arguments);try{if(!h||!m338On())return h;const x=m338Mapa().get(m329K(n));return x?h+m338Line(x):h;}catch(_){return h;}};}
+function m338Base(){return (opts().manualDate&&m338Iso(state.saleDate))||todayISO();}
+function m338Nueva(){const b=m338Base(),d=isoAdd(b,m338Dias());let v=m338Iso(state.cart&&M338V.get(state.cart));if(v&&(v<b||(isSeller()&&v>d)))v='';return v||d;}
+function m338RowHTML(){const S=(state.saleSched||[]).filter(x=>x&&m338Iso(x.f)).map(x=>m338Iso(x.f)).sort();
+  if(S.length)return '<div class="m338row"><div class="r"><span class="l">'+exEsc(t('m338_f'))+'</span><b>'+exEsc(m338Txt(S[0]))+'</b></div><div class="h">'+exEsc(t('m338_sched'))+'</div></div>';
+  const b=m338Base(),d=isoAdd(b,m338Dias());
+  return '<div class="m338row"><div class="r"><span class="l">'+exEsc(t('m338_f'))+'</span><input autocomplete="off" class="inp" id="m338In" type="date" min="'+b+'"'+(isSeller()?' max="'+d+'"':'')+' value="'+m338Nueva()+'"></div><div class="h">'+exEsc(ti('m338_plazo',{n:m338Dias()}))+'</div></div>';}
+{const _f=cobroHTML;cobroHTML=function(){const h=_f.apply(this,arguments);try{if(m338On()&&!state.quoteMode&&!state.editSale)return m338RowHTML()+h;}catch(e){try{console.error('mods338 venta',e);}catch(_){}}return h;};}
+function m338Pick(el){const v=m338Iso(el.value),b=m338Base(),d=isoAdd(b,m338Dias());if(!v||v<b||(isSeller()&&v>d)){if(v&&v>d)toast(t('m338_max'));el.value=m338Nueva();return;}
+  if(!state.cart)state.cart={};if(v===d)M338V.delete(state.cart);else M338V.set(state.cart,v);try{saveCartDraft();}catch(_){}}
+/* la fecha queda guardada en la venta nueva (antes de confirmarla el servidor o de quedar en cola) */
+{const _f=m321Stamp;m321Stamp=function(sale){const r=_f.apply(this,arguments);try{if(m338On()&&sale&&saleIsCreditStrict(sale)){const b=m338Iso(sale.date)||todayISO(),d=isoAdd(b,m338Dias());let v=m338Iso(state.cart&&M338V.get(state.cart));if(v&&(v<b||(isSeller()&&v>d)))v='';sale.vence=v||d;}}catch(e){try{console.error('mods338 sello',e);}catch(_){}}return r;};}
+/* el pedido en curso recuerda la fecha escogida */
+{const _f=m328Draft;m328Draft=function(o){const r=_f.apply(this,arguments);try{const v=state.cart&&M338V.get(state.cart);if(v&&o)o.m338=v;}catch(_){}return r;};}
+{const _f=m328Undraft;m328Undraft=function(cart,d){const r=_f.apply(this,arguments);try{const v=d&&m338Iso(d.m338);if(v&&cart)M338V.set(cart,v);}catch(_){}return r;};}
+(function(){try{
+  window.addEventListener('change',e=>{const el=e.target;if(!m338On()||!el||!el.getAttribute)return;try{if(el.id==='m338In'){e.stopPropagation();return m338Pick(el);}const k=el.getAttribute('data-m338in');if(k){e.stopPropagation();m338CfgSet(k,el.value);}}catch(x){try{console.error('mods338 cambio',x);}catch(_){}}},true);
+  window.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-m338]');if(!b)return;e.preventDefault();e.stopPropagation();const v=b.dataset.m338;if(v.indexOf('chg:')===0)m338Cambia(v.slice(4));},true);
+}catch(e){try{console.error('mods338 arranque',e);}catch(_){}}})();
 </script>

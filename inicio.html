@@ -206,6 +206,8 @@ footer .wrap{display:flex;align-items:center;justify-content:space-between;gap:1
   <span>Relax</span>
 </div></footer>
 
+<style>#tsBox{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.5);opacity:0;pointer-events:none}#tsBox.on{opacity:1;pointer-events:auto}#tsBox>div{background:#fff;color:#1d2126;border-radius:16px;padding:20px 18px 16px;width:min(100%,348px);text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.3)}#tsBox b{display:block;font-size:18px}#tsBox span{display:block;font-size:14.5px;color:#667;margin-top:4px}#tsW{min-height:65px;margin:14px 0 8px;display:grid;place-items:center}#tsX{width:100%;min-height:46px;border-radius:12px;border:1.5px solid #cfd4da;background:#fff;color:#1d2126;font-size:15.5px;font-weight:600}</style>
+<div id="tsBox" role="dialog" aria-modal="true" aria-label="Comprobación de seguridad"><div><b>Comprobación de seguridad</b><span>Toca la casilla para seguir.</span><div id="tsW"></div><button type="button" id="tsX">Cancelar</button></div></div>
 <script>
 (function(){
   'use strict';
@@ -250,6 +252,37 @@ footer .wrap{display:flex;align-items:center;justify-content:space-between;gap:1
   sbInit().then(function(sb){if(!sb)return;return sb.auth.getSession().then(function(r){var s=r&&r.data&&r.data.session;
     if(s&&s.user)yaAdentro(s.user.is_anonymous?'':(s.user.email||''));}).catch(function(){});});
 
+  /* ---------- mods341 (22-dic-2026): protección contra robots (Turnstile de Cloudflare), igual que en la app ----------
+     Se pide al empezar a escribir (no a quien solo visita la página). Sin llave, o si Cloudflare no contesta, se entra como antes; con el interruptor de Supabase prendido, sin ficha no se entra. */
+  var TS_KEY='0x4AAAAAAG8-JVOSl-6dH3fX',TS_SRC='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit',TS={id:null,tk:'',at:0,esp:null,fin:null,plazo:null,vis:false,quiere:false,err:''};
+  function tsVer(){var d=$('tsBox');if(d)d.className=TS.vis&&TS.quiere?'on':'';}
+  function tsLib(){if(window.turnstile&&window.turnstile.render)return Promise.resolve(window.turnstile);
+    return new Promise(function(res){var s=document.createElement('script'),hecho=false,fin=function(ok){if(hecho)return;hecho=true;clearTimeout(tm);if(!ok){TS.err='sin programa';try{s.remove();}catch(_){}}res(ok?window.turnstile:null);};
+      var tm=setTimeout(function(){fin(false);},8000);s.src=TS_SRC;s.async=true;s.onload=function(){fin(!!(window.turnstile&&window.turnstile.render));};s.onerror=function(){fin(false);};document.head.appendChild(s);});}
+  function tsBusca(){if(TS.esp)return TS.esp;
+    TS.esp=tsLib().then(function(T){if(!T)return;
+      return new Promise(function(res){var tm=null,fin=function(){clearTimeout(tm);TS.fin=TS.plazo=null;TS.vis=false;tsVer();res();};
+        TS.fin=fin;TS.plazo=function(ms){clearTimeout(tm);tm=setTimeout(fin,ms);};TS.plazo(12000);TS.err='';
+        try{if(TS.id!=null)T.reset(TS.id);
+          else TS.id=T.render($('tsW'),{sitekey:TS_KEY,execution:'execute',appearance:'interaction-only',language:'es',theme:'light','refresh-expired':'manual','refresh-timeout':'manual',
+            callback:function(k){TS.tk=''+k;TS.at=Date.now();if(TS.fin)TS.fin();},'expired-callback':function(){TS.tk='';},
+            'error-callback':function(c){TS.err=''+c;if(/^(110[1-5]|4000)/.test(TS.err)&&TS.fin)TS.fin();return true;},
+            'timeout-callback':function(){TS.err='sin toque';if(TS.fin)TS.fin();},'unsupported-callback':function(){TS.err='navegador';if(TS.fin)TS.fin();return true;},
+            'before-interactive-callback':function(){TS.vis=true;tsVer();if(TS.plazo)TS.plazo(120000);},'after-interactive-callback':function(){TS.vis=false;tsVer();if(TS.plazo)TS.plazo(12000);}});
+          T.execute(TS.id);
+        }catch(e){TS.err=''+(e&&e.message||e);fin();}});
+    }).catch(function(){}).then(function(){TS.esp=null;});
+    return TS.esp;}
+  function tsToma(){var k=TS.tk&&Date.now()-TS.at<240000?TS.tk:'';TS.tk='';return k;}
+  function tsFicha(){var k=tsToma();if(k||!TS_KEY)return Promise.resolve(k);TS.quiere=true;tsVer();return tsBusca().then(function(){TS.quiere=false;tsVer();return tsToma();});}
+  function tsMal(r){var e=r&&r.error;return !!e&&(e.code==='captcha_failed'||e.error_code==='captcha_failed'||/captcha/i.test(''+(e.message||'')));}
+  function entraCon(sb,c){   /* signInWithPassword con su ficha; si venció, una vez más con otra */
+    var va=function(k){return sb.auth.signInWithPassword(k?{email:c.email,password:c.password,options:{captchaToken:k}}:c);};
+    return tsFicha().then(function(k){return va(k).then(function(r){
+      if(!tsMal(r)||(!k&&/^(sin programa|cancelado)$/.test(TS.err)))return r;return tsFicha().then(function(k2){return k2?va(k2):r;});});});}
+  if(TS_KEY){$('auForm').addEventListener('focusin',function(){if(!TS.tk&&!TS.esp&&navigator.onLine!==false)tsBusca();});
+    $('tsX').addEventListener('click',function(){TS.err='cancelado';TS.vis=false;TS.quiere=false;tsVer();if(TS.fin)TS.fin();});}
+
   var ocupado=false;
   $('auForm').addEventListener('submit',function(ev){ev.preventDefault();if(ocupado)return;entrar();});
   function entrar(){
@@ -264,7 +297,8 @@ footer .wrap{display:flex;align-items:center;justify-content:space-between;gap:1
       if(!sb)return fin('Sin conexión. Conéctate para iniciar sesión.');
       return sb.auth.getSession().then(function(r0){var s0=r0&&r0.data&&r0.data.session;
         if(s0&&s0.user){ocupado=false;$('auBtn').disabled=false;return yaAdentro(s0.user.is_anonymous?'':(s0.user.email||''));}   /* otra pestaña ya entró: no se reemplaza */
-        return sb.auth.signInWithPassword({email:loginId(u),password:pw}).then(function(r){
+        return entraCon(sb,{email:loginId(u),password:pw}).then(function(r){
+          if(tsMal(r))return fin('No pudimos comprobar que eres una persona. Revisa tu conexión e intenta otra vez.');   /* mods341 */
           if(r&&r.error){var m=((r.error&&r.error.message)||'').toLowerCase();
             if(m.indexOf('invalid')>=0||m.indexOf('credential')>=0||m.indexOf('email or password')>=0)return fin('Correo o contraseña incorrectos');
             if(m.indexOf('connection')>=0||m.indexOf('network')>=0||m.indexOf('fetch')>=0)return fin('Sin conexión. Conéctate para iniciar sesión.');

@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222151710';
+const APP_VERSION='20261222170342';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29610,4 +29610,74 @@ document.addEventListener('change',e=>{const el=e.target;if(!el||!el.id&&!el.dat
 {const _f=render;render=function(){const x=_f.apply(this,arguments);try{if(M339&&!M339_DRAG&&M339.v!=='new1'&&M339.sig!==m339Sig())m339Render();}catch(e){try{console.error('mods339 pintar',e);}catch(_){}}return x;};}
 /* ---------- el ajuste ---------- */
 {const _f=m328CfgHTML;m328CfgHTML=function(){let h=_f.apply(this,arguments);try{if(m339On()&&!isSeller())h+='<div class="cfg-h">'+exEsc(t('m339_cfg_h'))+'</div><div class="cfg-row m338cfg"><span>'+exEsc(t('m339_cfg_max'))+'</span><input autocomplete="off" class="inp num" data-m339in="max" type="text" inputmode="numeric" maxlength="2" value="'+m339Max()+'"></div>';}catch(_){}return h;};}
+/* ==== mods341 (22-dic-2026): LA ENTRADA, PROTEGIDA CONTRA ROBOTS (Turnstile, de Cloudflare) ====
+   Pedido de Fabio (22-dic, por llamada; «Sí, hazlo en ese orden» en el chat): en Supabase están abiertos el registro anónimo (el QR del vendedor) y el de correo, y un robot podría crear cuentas en serie.
+   QUÉ HACE: toda entrada nueva (correo y contraseña, crear cuenta, la contraseña actual al cambiarla, el QR del vendedor y Relax Catálogo) pide antes una ficha a Cloudflare y la manda a
+   Supabase (options.captchaToken). Quien ya está adentro no la necesita: renovar la sesión no la pide, y la app ni siquiera carga el programa de Cloudflare.
+   CASI NUNCA SE VE: Cloudflare decide solo (appearance interaction-only). La ficha se va pidiendo mientras la persona escribe; si hace falta un toque, sale una tarjeta con la casilla.
+   CON EL INTERRUPTOR DE SUPABASE APAGADO la ficha se ignora y, si Cloudflare no contesta, se entra igual que antes. PRENDIDO, sin ficha no se entra: se reintenta una vez y se dice claro.
+   M341_KEY es la «Site Key» (pública). Vacía = todo como antes. La «Secret Key» va solo en Supabase. Por equipo: localStorage abanico.m341 = '0' lo apaga.
+   La portada (inicio.html) hace lo mismo por su cuenta. */
+const M341_KEY='0x4AAAAAAG8-JVOSl-6dH3fX',M341_SRC='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const M341_MS={lib:8000,ficha:12000,toque:120000,vale:240000};   /* una ficha vale 5 min y sirve una vez */
+var M341={lib:null,id:null,tk:'',at:0,esp:null,fin:null,plazo:null,vis:false,quiere:false,err:'',no:0,n:{con:0,sin:0,reint:0}};
+function m341On(){if(!M341_KEY)return false;try{return localStorage.getItem('abanico.m341')!=='0';}catch(_){return true;}}
+(function(){try{
+  Object.assign(I18N.es,{m341_t:'Comprobación de seguridad',m341_s:'Toca la casilla para seguir.',m341_x:'Cancelar',m341_no:'No pudimos comprobar que eres una persona. Revisa tu conexión e intenta otra vez.'});
+  Object.assign(I18N.en,{m341_t:'Security check',m341_s:'Tap the box to continue.',m341_x:'Cancel',m341_no:'We could not check that you are a person. Check your connection and try again.'});
+  const s=document.createElement('style');s.textContent=`
+  .m341{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.5);opacity:0;pointer-events:none}.m341.on{opacity:1;pointer-events:auto}
+  .m341c{background:var(--card,#fff);color:var(--ink,#1d2126);border-radius:16px;padding:20px 18px 16px;width:min(100%,348px);display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+  .m341c b{font-size:18px}.m341c span{font-size:14.5px;color:var(--muted,#667)}.m341w{min-height:65px;min-width:300px;margin:12px 0 6px;display:grid;place-items:center}.m341c .btn{width:100%}`;document.head.appendChild(s);
+}catch(e){try{console.error('mods341 arranque',e);}catch(_){}}})();
+/* ---------- la ficha ---------- */
+function m341Lib(){if(window.turnstile&&window.turnstile.render)return Promise.resolve(window.turnstile);if(M341.lib)return M341.lib;
+  M341.lib=new Promise(res=>{const s=document.createElement('script');const fin=ok=>{clearTimeout(tm);if(!ok){M341.lib=null;M341.err='sin programa';try{s.remove();}catch(_){}}res(ok?window.turnstile:null);};
+    const tm=setTimeout(()=>fin(false),M341_MS.lib);s.src=M341_SRC;s.async=true;s.onload=()=>fin(!!(window.turnstile&&window.turnstile.render));s.onerror=()=>fin(false);document.head.appendChild(s);});
+  return M341.lib;}
+function m341Caja(){let d=document.getElementById('m341box');if(!d){d=document.createElement('div');d.className='m341';d.id='m341box';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
+    d.innerHTML='<div class="m341c"><b></b><span></span><div class="m341w" id="m341w"></div><button type="button" class="btn ghost" data-m341="x"></button></div>';document.body.appendChild(d);
+    d.querySelector('[data-m341="x"]').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();M341.err='cancelado';M341.vis=false;M341.quiere=false;m341Ver();if(M341.fin)M341.fin();});}
+  d.setAttribute('aria-label',t('m341_t'));d.querySelector('b').textContent=t('m341_t');d.querySelector('span').textContent=t('m341_s');d.querySelector('[data-m341="x"]').textContent=t('m341_x');return document.getElementById('m341w');}
+/* la tarjeta solo se ve si Cloudflare pide un toque Y la persona ya quiso entrar (no mientras se adelanta la ficha) */
+function m341Ver(){const d=document.getElementById('m341box');if(d)d.classList.toggle('on',!!(M341.vis&&M341.quiere));}
+function m341Busca(){if(M341.esp)return M341.esp;
+  M341.esp=(async()=>{const T=await m341Lib();if(!T)return;
+    await new Promise(res=>{let tm=null;const fin=()=>{clearTimeout(tm);M341.fin=M341.plazo=null;M341.vis=false;m341Ver();res();};
+      M341.fin=fin;M341.plazo=ms=>{clearTimeout(tm);tm=setTimeout(fin,ms);};M341.plazo(M341_MS.ficha);M341.err='';
+      try{const w=m341Caja();if(M341.id!=null)T.reset(M341.id);
+        else M341.id=T.render(w,{sitekey:M341_KEY,execution:'execute',appearance:'interaction-only',language:LANG==='es'?'es':'en',theme:document.documentElement.dataset.theme==='dark'?'dark':'light','refresh-expired':'manual','refresh-timeout':'manual',
+          callback:k=>{M341.tk=''+k;M341.at=Date.now();if(M341.fin)M341.fin();},
+          'expired-callback':()=>{M341.tk='';},
+          'error-callback':c=>{M341.err=''+c;if(/^(110[1-5]|4000)/.test(M341.err)&&M341.fin)M341.fin();return true;},   /* 1101…, 110200, 4000… = llave, dirección o navegador: reintentar no sirve; las demás las reintenta Cloudflare hasta que se acabe el plazo */
+          'timeout-callback':()=>{M341.err='sin toque';if(M341.fin)M341.fin();},'unsupported-callback':()=>{M341.err='navegador';if(M341.fin)M341.fin();return true;},
+          'before-interactive-callback':()=>{M341.vis=true;m341Ver();if(M341.plazo)M341.plazo(M341_MS.toque);},
+          'after-interactive-callback':()=>{M341.vis=false;m341Ver();if(M341.plazo)M341.plazo(M341_MS.ficha);}});
+        T.execute(M341.id);
+      }catch(e){M341.err=''+(e&&e.message||e);fin();}});
+  })().catch(e=>{M341.err=''+(e&&e.message||e);}).finally(()=>{M341.esp=null;});
+  return M341.esp;}
+function m341Toma(){const k=M341.tk&&Date.now()-M341.at<M341_MS.vale?M341.tk:'';M341.tk='';return k;}
+async function m341Ficha(){let k=m341Toma();if(k||navigator.onLine===false)return k;M341.quiere=true;m341Ver();try{await m341Busca();}finally{M341.quiere=false;m341Ver();}return m341Toma();}
+/* mientras la persona escribe en la pantalla de entrada, la ficha ya se va pidiendo: al tocar «Entrar» no se espera */
+function m341Pre(){if(!m341On()||navigator.onLine===false||M341.tk||M341.esp||!document.getElementById('au_email'))return;setTimeout(()=>{try{if(!M341.tk&&!M341.esp&&document.getElementById('au_email'))m341Busca();}catch(_){}},400);}
+{const _r=renderOnbo;renderOnbo=function(){const x=_r.apply(this,arguments);try{m341Pre();}catch(_){}return x;};}
+/* ---------- las entradas ---------- */
+function m341Mal(r){const e=r&&r.error;return !!e&&(e.code==='captcha_failed'||e.error_code==='captcha_failed'||/captcha/i.test(''+(e.message||'')));}
+function m341Pon(sb){const a=sb&&sb.auth;if(!a||a.__m341)return;a.__m341=true;
+  for(const f of ['signInWithPassword','signUp','signInAnonymously']){const o=a[f];if(typeof o!=='function')continue;
+    a[f]=async function(c){if(!m341On())return o.call(a,c);
+      const va=k=>{M341.n[k?'con':'sin']++;return o.call(a,k?Object.assign({},c,{options:Object.assign({},c&&c.options,{captchaToken:k})}):c);};
+      let k=await m341Ficha(),r=await va(k);
+      if(m341Mal(r)&&(k||!/^(sin programa|cancelado)$/.test(M341.err))){k=await m341Ficha();if(k){M341.n.reint++;r=await va(k);}}   /* la ficha pudo vencerse: una vez más, con otra */
+      if(m341Mal(r)){M341.no=Date.now();r=Object.assign({},r,{error:{name:'AuthApiError',status:400,code:'captcha_failed',message:'m341_robot'}});}
+      else if(r&&r.error)m341Pre();   /* contraseña mal escrita: la siguiente ficha se va pidiendo */
+      return r;};}}
+{const _i=sbInit;sbInit=function(){return _i.apply(this,arguments).then(sb=>{if(sb&&M341_KEY)try{m341Pon(sb);}catch(e){try{console.error('mods341',e);}catch(_){}}return sb;});};}
+/* ---------- decirlo claro: sin esto saldría «contraseña incorrecta» ---------- */
+function m341Es(m,L){if(!M341.no||Date.now()-M341.no>4000||!L.some(k=>k===m||t(k)===m))return false;M341.no=0;return true;}
+{const _t=toast;toast=function(m){if(m341Es(m,['au_err']))return void appAlert(t('m341_no'));return _t.apply(this,arguments);};}
+{const _a=appAlert;appAlert=function(m){return m341Es(m,['vd_anon_off'])?_a.call(this,t('m341_no')):_a.apply(this,arguments);};}
+{const _s=secMsg;secMsg=function(k){return m341Es(k,['sec_e_cur_bad'])?_s.call(this,'m341_no'):_s.apply(this,arguments);};}
+{const _c=cadLoginDo;cadLoginDo=async function(){const x=await _c.apply(this,arguments);const e=document.getElementById('cadErr');if(e&&m341Es(e.textContent,['au_bad_creds']))e.textContent=t('m341_no');return x;};}
 </script>

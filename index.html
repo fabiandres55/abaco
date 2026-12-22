@@ -16040,7 +16040,7 @@ function ntfRender(av){
   {const fb=document.querySelector('#notifdlg [data-act="ntffilter"]'),hb=document.querySelector('#notifdlg [data-act="ntfhelp"]');if(fb)fb.setAttribute('aria-label',t('ntf_filter'));if(hb)hb.setAttribute('aria-label',t('ntf_help_lbl'));}
   const avH=f==='all'?(av||[]).map(n=>{
     const act=(n.kind==='request'&&!n.done)?`<div style="display:flex;gap:6px;margin-top:9px"><button class="add-btn" data-act="approve:${n.reqId}">${t('approve')}</button><button class="add-btn" style="border-color:var(--red);color:var(--red)" data-act="deny:${n.reqId}">${t('deny')}</button></div>`:'';
-    if(n.kind==='gain'&&typeof gvNtfCard==='function')return gvNtfCard(n);   /* mods285 */if(n.kind==='visits'&&typeof vsNtfCard==='function')return vsNtfCard(n);   /* mods266 */if(n.kind==='cxv'&&typeof m329NtfCard==='function')return m329NtfCard(n);if(n.kind==='sale'&&n.sale)return notifSaleCard(n);
+    if(n.kind==='gain'&&typeof gvNtfCard==='function')return gvNtfCard(n);   /* mods285 */if(n.kind==='visits'&&typeof vsNtfCard==='function')return vsNtfCard(n);   /* mods266 */if(n.kind==='cxv'&&typeof m329NtfCard==='function')return m329NtfCard(n);if(n.kind==='abover'&&typeof m332NtfCard==='function')return m332NtfCard(n);   /* mods332 */if(n.kind==='sale'&&n.sale)return notifSaleCard(n);
     return `<div class="notirow ${n.read?'':'unread'}"><div class="ntext">${exEsc(n.tk?ti(n.tk,n.tp):n.text)}</div>${act}</div>`;
   }).join(''):'';
   let all=[];try{all=ntfItems().filter(x=>f==='all'||x.k===f||(f==='qt'&&x.k==='po'));}catch(_){all=[];}
@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261221144551';
+const APP_VERSION='20261221192915';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -28996,4 +28996,114 @@ function m330CjExtra(R){(state.sales||[]).forEach(s=>{if(!s||s.del||!m330E(s))re
     if(!o){o={name:k==='$'?(typeof mpgCashRow==='function'?mpgCashRow():'EFECTIVO'):k,v:0,c:0,i:0,g:0};L.push(o);}o.v+=dl[k];o.b=o.v-o.c+o.i-o.g;});
   return L;}catch(e){try{console.error('mods330 formas de pago',e);}catch(_){}return L;}};
   repPayFormsData=w;}
+/* ==== mods332 (21-dic-2026): CORRECCIONES DE LA PARTE F (abonos) — diseño cambios/mods332/DISENO_correcciones_F.md; Fabio: «Autorizo» ====
+   1. «Pagado de más»: si lo pagado (el mismo cálculo de la app: abonos, lo pagado al vender y los movimientos de la Parte E) pasa del total en
+      más de $0,50, el detalle de la venta lo dice en rojo, y la campana del DUEÑO avisa una vez por venta (solo en sus equipos; solo ventas con
+      un abono de los últimos 3 días). Los pagos quedan como pasaron; el cierre de caja no cambia.
+   2. (servidor) «Quién lo recibió» y la fecha de un abono de un vendedor: los revisa private.relax_seller_guard (cambios/mods332/sql/abonos_up.sql).
+   3. Solo el dueño borra abonos: el vendedor no ve la papelera ni puede borrar (el servidor tampoco se lo acepta). Cada borrado del dueño queda
+      anotado en la misma venta, en el mismo guardado: pbor = [{id, at (fecha y hora con zona), by (quién borró), ents (copia de lo borrado)}].
+      El detalle muestra «Abonos borrados». No sale en facturas ni tickets. pbor se une entre equipos por elementos (como los abonos).
+   Nada cambia en los datos viejos: una venta sin pbor = ningún abono borrado. Interruptor por equipo: localStorage abanico.m332='0' → como mods330. */
+var M332_ON=(()=>{try{return localStorage.getItem('abanico.m332')!=='0';}catch(_){return true;}})();
+function m332On(){return !!M332_ON;}
+(function(){try{
+  Object.assign(I18N.es,{m332_over:'Pagado de más: {m} — revisa si hay que devolver',
+    m332_n_h:'Venta pagada de más',m332_n:'La venta #{n} quedó pagada de más: {m}',m332_n_d:'Pagado de más: {m} · revisa si hay que devolver',m332_n_many:'{k} ventas quedaron pagadas de más',
+    m332_nodel:'Solo el dueño puede borrar abonos',
+    m332_bor_h:'Abonos borrados',m332_bor_row:'Borrado el {t} por {w}',m332_bor_of:'Abono del {d}'});
+  Object.assign(I18N.en,{m332_over:'Overpaid: {m} — check whether a refund is due',
+    m332_n_h:'Overpaid sale',m332_n:'Sale #{n} was overpaid: {m}',m332_n_d:'Overpaid: {m} · check whether a refund is due',m332_n_many:'{k} sales were overpaid',
+    m332_nodel:'Only the owner can delete payments',
+    m332_bor_h:'Deleted payments',m332_bor_row:'Deleted on {t} by {w}',m332_bor_of:'Payment of {d}'});
+}catch(e){try{console.error('mods332 textos',e);}catch(_){}}})();
+function m332Arr(v){return Array.isArray(v)?v:[];}
+/* ---------- 1. pagado de más ---------- */
+function m332Over(s){try{if(!s||s.del)return 0;const v=Math.round((recPaid('sale',s)-recTotal('sale',s))*100)/100;return v>0.5?v:0;}catch(_){return 0;}}
+function m332DaysAgo(n){const d=new Date(Date.now()-n*864e5),p=x=>String(x).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());}
+function m332Seen(id){try{return JSON.parse(localStorage.getItem('abanico.m332seen.'+id)||'{}')||{};}catch(_){return {};}}
+function m332SeenPut(id,o){try{const k=Object.keys(o);if(k.length>400)k.sort((a,b)=>o[a]-o[b]).slice(0,k.length-400).forEach(x=>{delete o[x];});localStorage.setItem('abanico.m332seen.'+id,JSON.stringify(o));}catch(_){}}
+/* las ventas que llegan de otro equipo (o que quedaron así al unirse con las de este): el aviso, una vez por venta, solo al dueño */
+function m332Incoming(incoming){if(!m332On()||isSeller()||!Array.isArray(incoming))return;const id=currentDataId();if(!id)return;
+  const seen=m332Seen(id),lim=m332DaysAgo(3);
+  let have=new Set();try{have=new Set((loadNotif(id)||[]).filter(n=>n&&n.kind==='abover').map(n=>''+n.saleId));}catch(_){}
+  const nw=incoming.filter(s=>{if(!s||s.del||!Array.isArray(s.pays)||!s.pays.length)return false;const k=''+s.id;if(seen[k]||have.has(k))return false;
+    if(!s.pays.some(p=>p&&(''+(p.f||''))>=lim))return false;return m332Over(s)>0;});
+  if(!nw.length)return;
+  const P=s=>({n:''+(s.folio||s.id),m:money(m332Over(s))});
+  nw.slice(0,5).forEach(s=>{try{pushNotif(id,{kind:'abover',saleId:''+s.id,...nt('m332_n',P(s))});}catch(_){}});
+  nw.forEach(s=>{seen[''+s.id]=Date.now();});m332SeenPut(id,seen);
+  const bd=document.getElementById('bellDot');if(bd)bd.hidden=false;
+  toast(nw.length===1?ti('m332_n',P(nw[0])):ti('m332_n_many',{k:nw.length}));}
+function m332NtfCard(n){const p=n.tp||{};
+  return '<div class="notirow m332n '+(n.read?'':'unread')+'" data-act="ntfgo:sale:'+exEsc(n.saleId||'')+'"><div class="ntext"><b>'+exEsc(t('m332_n_h'))+' #'+exEsc(p.n||'')+'</b>'+
+    '<div class="m332nd">'+exEsc(ti('m332_n_d',{m:p.m||''}))+'</div></div></div>';}
+/* ---------- 3. los abonos borrados ---------- */
+function m332Same(a,b){if(!a||!b)return false;if(a.id!=null&&a.id!==''&&b.id!=null&&b.id!=='')return ''+a.id===''+b.id;try{return canonJ(a)===canonJ(b);}catch(_){return false;}}
+/* lo que se va a borrar se anota mientras se decide (la pregunta «¿Borrar…?»); en el guardado de la venta (recSaveChange) se escribe en pbor
+   lo que de verdad ya no está en sus abonos y no estaba anotado: un doble toque o dos pantallas no anotan dos veces */
+const M332_PEND=[];
+function m332Snap(sid,ents){const p={sid:''+sid,ents:JSON.parse(JSON.stringify(ents.filter(Boolean)))};M332_PEND.push(p);return p;}
+function m332Drop(p){const i=M332_PEND.indexOf(p);if(i>=0)M332_PEND.splice(i,1);}
+function m332Flush(){if(!M332_PEND.length)return;
+  M332_PEND.slice().forEach(p=>{try{const c=recGet('sale',p.sid);if(!c)return;const pays=m332Arr(c.pays),bor=m332Arr(c.pbor);
+    const gone=p.ents.filter(e=>!pays.some(x=>m332Same(x,e))&&!bor.some(b=>b&&m332Arr(b.ents).some(x=>m332Same(x,e))));
+    if(!gone.length)return;
+    c.pbor=bor.concat([{id:'B'+uidPart(),at:new Date().toISOString(),by:abWho(),ents:gone}]);m332Drop(p);}catch(e){try{console.error('mods332 anotar',e);}catch(_){}}});}
+function m332BorHTML(s){const B=m332Arr(s&&s.pbor).filter(b=>b&&m332Arr(b.ents).length);if(!B.length)return '';
+  let h='<div class="m332-bor" data-m332="bor"><div class="m332-bh">'+exEsc(t('m332_bor_h'))+'</div>';
+  B.slice().reverse().forEach(b=>{const E=m332Arr(b.ents).filter(Boolean),e0=E[0]||{},tot=E.reduce((a,x)=>a+(+x.p||0),0);
+    h+='<div class="m332-be"><div class="m332-bt"><span>'+exEsc(ti('m332_bor_row',{t:localStamp(b.at),w:abWhoLbl(b.by)||t('ab_admin')}))+'</span><b class="num">'+exEsc(money(tot))+'</b></div>';
+    const L=[E.map(x=>(x.m?(''+(payLbl(x.m)||x.m)):t('ab_nodata'))+' '+money(+x.p||0)).join(' · ')];
+    const d=[e0.f,e0.h].filter(Boolean).join(' ');if(d)L.push(ti('m332_bor_of',{d}));
+    const w=abWhoLbl(e0.u);if(w)L.push(t('ab_by')+': '+w);
+    h+=L.map(x=>'<div class="m332-bs">'+exEsc(x)+'</div>').join('')+'</div>';});
+  return h+'</div>';}
+/* el detalle de la venta (el mismo que decoran los abonos, mods286): pagado de más, abonos borrados y, al vendedor, sin papelera */
+function m332Deco(id){try{if(!m332On())return;const s=(state.sales||[]).find(x=>''+x.id===''+id),body=document.getElementById('saleBody');if(!s||!body)return;
+  if(![...body.querySelectorAll('[data-act]')].some(x=>x.dataset.act==='sdpay:'+s.id))return;   /* el detalle a la vista es el de ESTA venta */
+  if(isSeller())body.querySelectorAll('[data-abdel],[data-act^="paydel:sale:"]').forEach(b=>b.remove());
+  const pb=body.querySelector('.g3pd-box')||body.querySelector('.payblock');
+  const ov=m332Over(s),o0=body.querySelector('.m332-over');
+  if(ov>0&&!o0){const h='<div class="m332-over" data-m332="over">'+exEsc(ti('m332_over',{m:money(ov)}))+'</div>',st=body.querySelector('.ab-st');
+    if(st)st.insertAdjacentHTML('afterend',h);else if(pb)pb.insertAdjacentHTML('beforebegin',h);}
+  else if(!(ov>0)&&o0)o0.remove();
+  if(!body.querySelector('.m332-bor')){const h=m332BorHTML(s),pd=body.querySelector('.g3pd-pays')||body.querySelector('.payblock')||pb;   /* debajo de «Detalle de pagos» */
+    if(h){if(pd)pd.insertAdjacentHTML('afterend',h);else body.insertAdjacentHTML('beforeend',h);}}
+ }catch(e){try{console.error('mods332 detalle',e);}catch(_){}}}
+/* ---------- arranque: estilos y envolturas (cada una mira el interruptor) ---------- */
+(function(){try{
+  const st=document.createElement('style');st.id='m332Style';st.textContent=
+    '.m332-over{border-radius:12px;padding:9px 14px;margin:0 0 10px;font-weight:700;font-size:14px;line-height:1.35;border:1px solid #f3b8b3;background:#fdecea;color:#b3261e;overflow-wrap:anywhere}'+
+    '.g3pd>.m332-over{margin:0 10px 12px}'+
+    'html[data-theme="dark"] .m332-over{background:rgba(255,138,128,.12);border-color:rgba(255,138,128,.45);color:#ff8a80}'+
+    '.m332-bor{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 14px;margin:10px 0}'+
+    '.g3pd>.m332-bor{margin:10px 10px 12px}'+
+    '.m332-bh{font-weight:700;font-size:14px;color:var(--ink);margin-bottom:6px}'+
+    '.m332-be{padding:6px 0;border-top:1px solid var(--line)}.m332-be:first-of-type{border-top:0}'+
+    '.m332-bt{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;font-weight:600;color:var(--ink)}.m332-bt b{color:#b3261e;white-space:nowrap}'+
+    'html[data-theme="dark"] .m332-bt b{color:#ff8a80}'+
+    '.m332-bs{font-size:12.5px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}'+
+    '.m332nd{font-size:12.5px;color:var(--muted);margin-top:2px}';
+  document.head.appendChild(st);
+}catch(e){try{console.error('mods332 estilos',e);}catch(_){}}})();
+/* el detalle de pagos (abDeco lo llaman el detalle de la venta y el de «por cobrar») */
+{const _f=abDeco;abDeco=function(id){const r=_f.apply(this,arguments);m332Deco(id);return r;};}
+/* borrar un abono: el vendedor no; el dueño, anotado */
+{const _f=abDel;abDel=async function(sid,g){if(!m332On())return _f.apply(this,arguments);
+  if(isSeller()){appAlert(t('m332_nodel'));return;}
+  let p=null;try{const r=recGet('sale',sid);if(r&&Array.isArray(r.pays))p=m332Snap(sid,r.pays.filter(x=>x&&x.g===g));}catch(_){}
+  try{return await _f.apply(this,arguments);}finally{if(p)m332Drop(p);}};}
+{const _f=delPay;delPay=async function(kind,id,i,pid){if(!m332On()||kind!=='sale')return _f.apply(this,arguments);
+  if(isSeller()){appAlert(t('m332_nodel'));return;}
+  let p=null;try{const r=recGet(kind,id),P=r&&Array.isArray(r.pays)?r.pays:[];const x=pid?P.find(z=>z&&''+z.id===''+pid):P[i];
+    if(x)p=m332Snap(id,x.g?P.filter(z=>z&&z.g===x.g):[x]);}catch(_){}
+  try{return await _f.apply(this,arguments);}finally{if(p)m332Drop(p);}};}
+{const _f=recSaveChange;recSaveChange=function(kind){try{if(m332On()&&kind==='sale')m332Flush();}catch(_){}return _f.apply(this,arguments);};}
+/* dos equipos: pbor se une por elementos (como los abonos); sin esto ganaría el de un solo equipo */
+{const _f=mergeRec;mergeRec=function(b,l,r){const out=_f.apply(this,arguments);try{
+  if(m332On()&&l&&r&&Array.isArray(l.pbor)&&Array.isArray(r.pbor)&&JSON.stringify(l.pbor)!==JSON.stringify(r.pbor))out.pbor=mergeList(b&&Array.isArray(b.pbor)?b.pbor:[],l.pbor,r.pbor);
+}catch(_){}return out;};}
+/* el aviso de «pagado de más» */
+{const _f=onRemoteSales;onRemoteSales=function(incoming){try{m332Incoming(incoming);}catch(e){try{console.error('mods332 aviso',e);}catch(_){}}return _f.apply(this,arguments);};}
 </script>

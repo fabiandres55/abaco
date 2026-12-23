@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261223124133';
+const APP_VERSION='20261223143827';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -30094,4 +30094,176 @@ function m349Txt(p,x){if(Array.isArray(x)&&x.length)return x.map(y=>(payLbl(y.pa
 function m349Hist(s){const H=s&&s.hist;return Array.isArray(H)&&H.some(x=>x&&x.p1!=null&&x.t1==null)?{...s,hist:H.filter(x=>!(x&&x.p1!=null&&x.t1==null))}:s;}
 {const _f=m330Upd;m330Upd=function(s){return _f.call(this,m349Hist(s));};}
 {const _f=m330UpdPair;m330UpdPair=function(s){return _f.call(this,m349Hist(s));};}
+/* ===== mods351 (23-dic-2026, autorizado por Fabio): LA CAJA — cuánto cobrar, cuánto devolver y que el cajón abra. Diseño: cambios/mods351/DISENO_mods351.md
+   Solo con EFECTIVO (corrección de Fabio): con Nequi, tarjeta u otro medio no sale nada nuevo, ni aquí ni en el PC de la caja.
+   A. En el PC de la caja, «Venta Registrada» muestra COBRAR (lo que entra en efectivo), «¿Con cuánto paga?» y DEVOLVER.
+      · Mixto: solo la parte en efectivo. Por cobrar: solo el pago inicial en efectivo.
+      · Una venta en efectivo hecha en OTRO equipo abre la misma ventana en ese PC; si el cajero está ocupado, sale un aviso en la esquina.
+        No avisa con ventas de más de 10 minutos, editadas, anuladas, repetidas ni de vendedores de la calle (TAT, E-commerce o con ruta hoy).
+      · Lo que toca el cajero es una CUENTA: no cambia la venta, el inventario ni la caja, y no se guarda.
+      · El PC de la caja: el que tiene encendido el cajón, o el que lo marque en Ajustes → Impresión (localStorage abanico.m351caja = '1' | '0').
+   B. El cajón (mods306/307) se abre por la «Impresora para ticket» si está escogida; si no, por la de hoy. Si no abre, la pantalla dice por qué y deja
+      probar otra vez; el motivo (sin nombres) va en «detalle», que ya existía. Con una venta de otro equipo abre cuando el cajero toca con cuánto pagan,
+      una sola vez. El interruptor y «Probar cajón» también quedan junto a las dos impresoras.
+   Sin cambios en el servidor ni en los datos guardados. Tiendas: M351_TIENDAS. Por equipo: localStorage abanico.m351 = '0' apaga, '1' enciende. ===== */
+const M351_TIENDAS=['TDA-CYJT'];   /* Complex Store; las demás, con permiso de Fabio */
+const M351={cur:null,cola:[],nueva:null,det:'',err:{},t:null,vistas:new Set(),n:{abre:0,avisa:0,calle:0}};
+/* cur: la venta que está en la ventana {id,remota,paga,otro,ot,ef,anul,otra} (dinero en centavos); cola: ventas de otros equipos que esperan; det: por qué no abrió el cajón */
+const M351_V='abanico.m351v',M351_CJ='abanico.m351caja',M351_FRESCA=600000,M351_ESPERA=1800000;
+function m351On(){let s=null;try{s=localStorage.getItem('abanico.m351');}catch(_){}if(s==='0')return false;if(s==='1')return true;
+  try{return !M351_TIENDAS||M351_TIENDAS.includes(''+((state.profile&&state.profile.id)||''));}catch(_){return false;}}
+function m351Marca(){let s=null;try{s=localStorage.getItem(M351_CJ);}catch(_){}return s==='1'?true:s==='0'?false:r306Activo();}
+function m351Caja(){try{return m351On()&&imprEsPC()&&!!state.profile&&state.profile.kind==='tienda'&&m351Marca();}catch(_){return false;}}
+(function(){try{
+  Object.assign(I18N.es,{m351_cob:'Cobrar',m351_cob_mx:'Cobrar en efectivo',m351_cob_in:'Cobrar · pago inicial',m351_q:'¿Con cuánto paga?',m351_ex:'Exacto',m351_ot:'Otro valor',m351_dev:'Devolver',m351_falta:'Falta',
+    m351_mx:'Pago mixto · total {t}',m351_mal:'Revisa el valor',m351_de:'Venta de otro equipo · #{n}',m351_anul:'Esta venta se anuló. No cobres.',m351_otra:'Ya la cobraron en otra caja.',
+    m351_ver:'Ver',m351_mas1:'y 1 más',m351_mas:'y {n} más',m351_no:'No se pudo abrir el cajón',m351_rep:'Abrir cajón otra vez',m351_x:'Quitar el aviso',
+    m351_p_sis:'falta escoger la «Impresora para ticket» en Ajustes → Impresión.',m351_p_otro:'la impresora de tickets está en otro PC.',m351_p_prog:'el programa de impresión de este PC no responde. Revisa que esté abierto.',
+    m351_p_bloq:'el navegador no deja usar el programa de impresión. Permite el acceso a la red local.',m351_p_imp:'la impresora respondió «{m}».',m351_p_nopc:'este equipo no tiene cajón.',
+    m351_via:'El cajón se abre por: {p}',m351_via_no:'El cajón no tiene por dónde abrir: escoge la «Impresora para ticket».',m351_via_ho:'Si el cajón está conectado a otra impresora, escógela arriba en «Impresora para ticket».',
+    m351_sw:'Mostrar cuánto cobrar y cuánto devolver en este PC',m351_sw_s:'Solo con ventas en efectivo, también las que se hacen en otro equipo de la tienda.'});
+  Object.assign(I18N.en,{m351_cob:'Collect',m351_cob_mx:'Collect in cash',m351_cob_in:'Collect · down payment',m351_q:'How much do they pay with?',m351_ex:'Exact',m351_ot:'Other amount',m351_dev:'Give back',m351_falta:'Missing',
+    m351_mx:'Mixed payment · total {t}',m351_mal:'Check the amount',m351_de:'Sale from another device · #{n}',m351_anul:'This sale was voided. Do not collect.',m351_otra:'Already collected at another register.',
+    m351_ver:'View',m351_mas1:'and 1 more',m351_mas:'and {n} more',m351_no:'The drawer could not be opened',m351_rep:'Open drawer again',m351_x:'Dismiss',
+    m351_p_sis:'choose the «Ticket printer» in Settings → Printing.',m351_p_otro:'the ticket printer is on another PC.',m351_p_prog:'this PC’s printing program is not responding. Check that it is open.',
+    m351_p_bloq:'the browser is blocking the printing program. Allow local network access.',m351_p_imp:'the printer answered «{m}».',m351_p_nopc:'this device has no drawer.',
+    m351_via:'The drawer opens through: {p}',m351_via_no:'The drawer has no printer to open it: choose the «Ticket printer».',m351_via_ho:'If the drawer is connected to another printer, choose it above in «Ticket printer».',
+    m351_sw:'Show how much to collect and give back on this PC',m351_sw_s:'Only for cash sales, including the ones made on other devices of the store.'});
+  const st=document.createElement('style');st.id='m351css';
+  st.textContent='.m351c{border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:12px 14px;margin:0 0 4px;text-align:center}.m351q{font-size:12.5px;color:var(--muted);margin-bottom:6px}'+
+    '.m351l{font-size:14px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}.m351n{font-size:38px;font-weight:800;line-height:44px;overflow-wrap:anywhere}.m351p{font-size:14px;font-weight:600;margin:10px 0 6px}'+
+    '.m351b{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.m351b button{min-height:44px;padding:4px 2px;border:1.5px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);font:inherit;font-size:15px;font-weight:700;cursor:pointer}'+
+    '.m351b button.on{border-color:#1f7a45;box-shadow:inset 0 0 0 1px #1f7a45;color:#1f7a45}html[data-theme="dark"] .m351b button.on{border-color:#6fcf97;box-shadow:inset 0 0 0 1px #6fcf97;color:#6fcf97}.m351b button.ot{font-weight:500}'+
+    '.m351c .inp{margin-top:8px;text-align:center;font-size:20px;font-weight:700}.m351d{margin-top:10px;border-radius:10px;padding:8px;background:var(--bg)}.m351d.si{background:#e3f3e8;color:#14532d}.m351d.si .m351l{color:#14532d}'+
+    '.m351d.no{background:#fdecec;color:#9b1c1c}.m351d.no .m351l{color:#9b1c1c}.m351e{margin-top:10px;border-radius:10px;padding:10px;background:#fdecec;color:#9b1c1c;font-size:13.5px;text-align:left}.m351e button{display:block;width:100%;margin-top:8px;min-height:42px;border:1.5px solid #9b1c1c;border-radius:9px;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}'+
+    '#m351av{position:fixed;right:18px;bottom:18px;z-index:74;width:min(320px,calc(100vw - 36px));box-sizing:border-box;border:2px solid #1f7a45;border-radius:14px;background:var(--card);color:var(--ink);box-shadow:0 8px 24px rgba(0,0,0,.28);padding:12px 14px;display:flex;align-items:center;gap:10px}'+
+    '#m351av .tx{flex:1;min-width:0}#m351av .m351n{font-size:27px;line-height:32px}#m351av .go{border:0;border-radius:9px;background:#1f7a45;color:#fff;font:inherit;font-weight:700;padding:13px 18px;cursor:pointer}#m351av .x{border:0;background:none;color:var(--muted);font:inherit;font-size:18px;padding:10px 4px;cursor:pointer}';
+  document.head.appendChild(st);
+}catch(e){try{console.error('mods351 textos',e);}catch(_){}}})();
+
+/* ---------- la cuenta ---------- */
+function m351Doc(id){try{const s=shDoc({kind:'sale',id});return s&&!s.del?s:null;}catch(_){return null;}}
+function m351Efec(s){try{const D=r307Debe({tipo:'venta',sale:s});return D.abrir?toC(D.efectivo):0;}catch(_){return 0;}}   /* la misma regla del cajón y del cierre: lo que entra en efectivo */
+/* lo recibido que se escribió al vender (solo si fue MÁS que lo que se cobra: «Pago completo» siempre deja el total) */
+function m351Rec(s,ef){try{const r=mxIs(s)?s.mix.reduce((a,x)=>a+(x&&x.rec!=null&&mxCash(x.pay)?toC(x.rec):0),0):(s.status==='pagado'&&s.rec!=null?toC(s.rec):0);return r>ef?r:null;}catch(_){return null;}}
+/* hasta 4 valores probables: los billetes que alcanzan y, si caben, las sumas redondas más cercanas */
+function m351Ops(ef){const T=ef/100,B=[1000,2000,5000,10000,20000,50000,100000];const R=B.filter(b=>b>T).slice(0,4);
+  if(R.length<4)B.filter(b=>b>=T/10).map(b=>Math.ceil(T/b)*b).filter(v=>v>T).sort((a,b)=>a-b).forEach(v=>{if(R.length<4&&!R.includes(v))R.push(v);});return R.sort((a,b)=>a-b);}
+function m351Otro(v){const s=(''+(v==null?'':v)).trim();if(!s)return null;if(!/^[0-9.,]+$/.test(s)||s.replace(/\D/g,'').length>9)return NaN;const c=toC(mcNum(s));return c>=0?c:NaN;}   /* más de 9 números: una lectura de la pistola, no un valor */
+function m351Paga(){const C=M351.cur;return C?(C.ot?m351Otro(C.otro):C.paga):null;}
+
+/* ---------- el recuadro dentro de «Venta Registrada» ---------- */
+function m351DevHtml(){const C=M351.cur,p=m351Paga();if(p==null)return `<div class="m351d" id="m351d" role="status"><div class="m351l">${exEsc(t('m351_dev'))}</div><div class="m351n num">—</div></div>`;
+  if(isNaN(p))return `<div class="m351d no" id="m351d" role="status"><div class="m351l">${exEsc(t('m351_mal'))}</div></div>`;
+  const d=p-C.ef;return `<div class="m351d ${d<0?'no':'si'}" id="m351d" role="status"><div class="m351l">${exEsc(t(d<0?'m351_falta':'m351_dev'))}</div><div class="m351n num">${exEsc(money(Math.abs(d)/100))}</div></div>`;}
+function m351ErrHtml(){const C=M351.cur,e=C&&M351.err[C.id];return e?`<div class="m351e" role="alert"><b>${exEsc(t('m351_no'))}</b>: ${exEsc(e)}<button type="button" data-m351="cajon">${exEsc(t('m351_rep'))}</button></div>`:'';}
+function m351Html(s){const C=M351.cur,q=[];if(C.remota)q.push(ti('m351_de',{n:s?(s.folio||s.id):(C.fol||C.id)}));
+  if(C.anul||C.otra)return `<div class="m351c">${q.length?`<div class="m351q">${exEsc(q[0])}</div>`:''}<div class="m351d no" role="alert"><b>${exEsc(t(C.anul?'m351_anul':'m351_otra'))}</b></div></div>`;
+  if(mxIs(s))q.push(ti('m351_mx',{t:money(saleTotal(s))}));
+  const lb=mxIs(s)?'m351_cob_mx':s.status==='pagado'?'m351_cob':'m351_cob_in',b=(a,x,on,c)=>`<button type="button" class="${on?'on':''}${c||''}" aria-pressed="${!!on}" data-m351="${a}">${exEsc(x)}</button>`;
+  const V=m351Ops(C.ef),p=C.ot?null:C.paga;if(p!=null&&p!==C.ef&&!V.includes(p/100)){V.splice(0,V.length,...V.slice(0,3).concat([p/100]).sort((x,y)=>x-y));}
+  return `<div class="m351c">${q.map(x=>`<div class="m351q">${exEsc(x)}</div>`).join('')}<div class="m351l">${exEsc(t(lb))}</div><div class="m351n num">${exEsc(money(C.ef/100))}</div>
+    <div class="m351p">${exEsc(t('m351_q'))}</div><div class="m351b">${b('p:'+C.ef,t('m351_ex'),p===C.ef)}${V.map(v=>b('p:'+toC(v),money(v),p===toC(v))).join('')}${b('otro',t('m351_ot'),C.ot,' ot')}</div>
+    ${C.ot?`<input class="inp num" id="m351i" type="text" inputmode="decimal" data-uns="1" autocomplete="off" enterkeyhint="done" aria-label="${exEsc(t('m351_ot'))}" placeholder="${exEsc(moneySym())} 0" value="${exEsc(C.otro||'')}">`:''}${m351DevHtml()}${m351ErrHtml()}</div>`;}
+function m351Pinta(){try{const w=document.querySelector('#shareBody .shwrap');if(!w)return;const o=w.querySelector('.m351c'),C=M351.cur;
+    if(!C||!m351On()||!SH||SH.kind!=='sale'||''+SH.id!==C.id){if(o)o.remove();return;}
+    const s=m351Doc(C.id);if(!s&&!C.anul)C.anul=true;const h=m351Html(s),k=w.querySelector('.shok');if(o)o.outerHTML=h;else if(k)k.insertAdjacentHTML('afterend',h);else w.insertAdjacentHTML('afterbegin',h);}
+  catch(e){try{console.error('mods351 recuadro',e);}catch(_){}}}
+{const _f=renderShareBody;renderShareBody=function(){const r=_f.apply(this,arguments);m351Pinta();return r;};}
+function m351Pone(id,remota){const s=m351Doc(id),ef=s?m351Efec(s):0;M351.cur=ef>0?{id:''+id,fol:s.folio||'',remota:!!remota,ef,paga:m351Rec(s,ef),otro:'',ot:false}:null;return !!M351.cur;}
+/* la venta que se acaba de guardar en ESTE PC (la ventana que se abre después desde el detalle no lleva el recuadro: esa ya se cobró) */
+{const _f=saleSaveTail;saleSaveTail=function(sale){let mia=false;try{mia=m351Caja()&&!!sale&&sale.id!=null;if(mia){m351Ver(sale.id);M351.nueva=''+sale.id;}}catch(_){}try{return _f.apply(this,arguments);}finally{if(mia)M351.nueva=null;}};}
+{const _f=openShareRecibo;openShareRecibo=function(id,kind){try{if(M351.nueva!=null&&!kind&&''+id===M351.nueva)m351Pone(id,false);else if(!M351.abre)M351.cur=null;}catch(_){}return _f.apply(this,arguments);};}
+{const _f=closeShareRecibo;closeShareRecibo=function(){const era=M351.cur;M351.cur=null;const r=_f.apply(this,arguments);try{const d=document.getElementById('sharedlg');if(d&&d.dataset.m351){d.style.zIndex='';delete d.dataset.m351;}
+    if(era)delete M351.err[era.id];if(M351.cola.length)setTimeout(m351Sigue,350);}catch(_){}return r;};}
+
+/* ---------- las ventas de otros equipos ---------- */
+function m351Visto(id){id=''+id;if(M351.vistas.has(id))return true;const L=r307Get(M351_V,[]);return Array.isArray(L)&&L.includes(id);}
+function m351Ver(id){id=''+id;M351.vistas.add(id);let L=r307Get(M351_V,[]);if(!Array.isArray(L))L=[];if(!L.includes(id)){L.push(id);r307Put(M351_V,L.slice(-300));}}
+/* la hizo un vendedor de la calle: ese dinero no se recibe en esta caja (state.routes y no rtRoutes(), que deja por fuera las rutas de un solo día, mods339) */
+function m351Calle(s){if(s.vend==null||s.vend==='')return false;const k=''+s.vend,v=(state.sellers||[]).find(x=>x&&''+x.id===k);if(v&&sellerTipo(v)!=='vitrina')return true;
+  const d=todayISO(),w=new Date().getDay();return (state.routes||[]).some(r=>r&&r.id&&!r.del&&r.on!==false&&r.seller!=null&&''+r.seller===k&&(r.stops||[]).length&&(r.day?r.day===d:(r.days||[]).includes(w)))||rjRounds().some(x=>''+x.sid===k&&x.day===d&&!x.t1);}
+function m351Bloq(){try{const g=document.getElementById('privgate'),o=document.getElementById('onbo');return lockAllActive()||!!(g&&g.classList.contains('on'))||!!(o&&o.classList.contains('on'));}catch(_){return false;}}
+/* ¿el cajero no está en nada? (si está vendiendo, escribiendo o con otra ventana abierta, solo el aviso) */
+function m351Libre(){try{if(m351Bloq()||state.quoteMode||state.editSale||state.poMode||saleHas()||Object.keys(state.pcart||{}).length)return false;if(document.querySelector('.histdlg.on,.sheetdlg.on,.permdlg.on'))return false;
+    const dv=document.getElementById('device');if(dv&&dv.classList.contains('drawer-open'))return false;const a=document.activeElement;
+    return !(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&(a.id!=='searchInput'||(''+(a.value||'')).trim()));}catch(_){return false;}}
+{const _f=onRemoteSales;onRemoteSales=function(incoming){let N=[];
+  try{if(Array.isArray(incoming)&&m351Caja()&&!isSeller()){const me=deviceId(),d0=Date.now()-M351_FRESCA;N=incoming.filter(s=>s&&!s.del&&(+s.ts||0)>=d0&&s.dev&&s.dev!==me);   /* primero la hora: en la primera carga llegan todas las ventas de la tienda */
+    if(N.length){const h=new Set((state.sales||[]).map(s=>''+(s&&s.id)));N=N.filter(s=>!h.has(''+s.id)&&!m351Visto(s.id));}}}catch(e){try{console.error('mods351 llegan',e);}catch(_){}}
+  const r=_f.apply(this,arguments);
+  try{N.sort((a,b)=>(+a.ts||0)-(+b.ts||0)).forEach(s=>{m351Ver(s.id);if(!(m351Efec(s)>0))return;if(m351Calle(s)){M351.n.calle++;return;}
+      M351.cola.push({id:''+s.id,at:Date.now()});M351.llega=true;});
+    if(M351.cur||M351.cola.length)setTimeout(()=>{m351Revisa();if(M351.llega){M351.llega=false;m351Sigue();}},150);}catch(e){try{console.error('mods351 cola',e);}catch(_){}}
+  return r;};}
+/* la que sigue: si el cajero está libre se abre la ventana; si no, el aviso */
+function m351Sigue(){try{m351Limpia();if(!M351.cola.length)return m351Aviso();if(!m351Doc(M351.cola[0].id)||!m351Libre())return m351Aviso();m351Abre(M351.cola[0].id);}catch(e){try{console.error('mods351 sigue',e);}catch(_){}}}
+function m351Abre(id){id=''+id;if(m351Bloq())return;const d=document.getElementById('sharedlg');if(!m351Doc(id)){m351Limpia();return m351Aviso();}
+  M351.cola=M351.cola.filter(x=>x.id!==id);if(d.classList.contains('on')){const q=M351.cola;M351.cola=[];closeShareRecibo();M351.cola=q;}   /* sin que el cierre abra otra */
+  if(!m351Pone(id,true))return m351Aviso();M351.abre=true;const enc=!!document.querySelector('.histdlg.on,.sheetdlg.on,.permdlg.on');
+  try{openShareRecibo(id);if(enc){d.style.zIndex=22;d.dataset.m351='1';}try{M348.rec=SH;}catch(_){}M351.n.abre++;}finally{M351.abre=false;}   /* M348.rec: la pistola cierra esta ventana y agrega el producto, como con la propia */
+  m351Aviso();}
+/* fuera de la cola: las anuladas, las que ya no tienen efectivo y las de hace más de media hora */
+function m351Limpia(){const now=Date.now();M351.cola=M351.cola.filter(x=>{const s=m351Doc(x.id);return s?m351Efec(s)>0&&now-x.at<M351_ESPERA:now-x.at<8000;});}
+/* la venta cambió mientras estaba en la ventana (la editaron o la anularon) */
+function m351Revisa(){const C=M351.cur;if(!C)return;const s=m351Doc(C.id),ef=s?m351Efec(s):0,an=!s||!(ef>0);if(an===!!C.anul&&(an||ef===C.ef))return;C.anul=an;if(!an){C.ef=ef;if(!C.ot)C.paga=null;}m351Pinta();}
+function m351Aviso(){let a=document.getElementById('m351av');const q=M351.cola,x=q[0],s=x&&m351Doc(x.id);
+  if(!s||!m351Caja()||m351Bloq()){if(a)a.remove();}
+  else{const h=`<div class="tx"><div class="m351q" style="margin:0">${exEsc(ti('m351_de',{n:s.folio||s.id}))}</div><div class="m351l" style="font-size:12.5px">${exEsc(t('m351_cob'))}</div><div class="m351n num">${exEsc(money(m351Efec(s)/100))}</div>${q.length>1?`<div class="m351q" style="margin:0">${exEsc(q.length===2?t('m351_mas1'):ti('m351_mas',{n:q.length-1}))}</div>`:''}</div><button type="button" class="go" data-m351="ver">${exEsc(t('m351_ver'))}</button><button type="button" class="x" data-m351="x" aria-label="${exEsc(t('m351_x'))}" title="${exEsc(t('m351_x'))}">✕</button>`;
+    if(!a){a=document.createElement('div');a.id='m351av';a.setAttribute('role','status');document.body.appendChild(a);M351.n.avisa++;}if(a.dataset.h!==h){a.dataset.h=h;a.innerHTML=h;}}
+  if(q.length&&!M351.t)M351.t=setInterval(()=>{try{m351Limpia();m351Aviso();if(!M351.cola.length){clearInterval(M351.t);M351.t=null;}}catch(_){}},5000);}
+/* la pistola lee con la ventana de otro equipo abierta y sin cobrar: la venta vuelve al aviso, no se pierde */
+{const _f=hidDeliver;hidDeliver=function(code,ctx){try{const C=M351.cur;if(ctx==='recibo'&&C&&C.remota&&!C.anul&&!C.otra&&m351Paga()==null&&!M326_BUSY.size)M351.cola.unshift({id:C.id,at:Date.now()});}catch(_){}return _f.apply(this,arguments);};}
+/* dos cajas en la tienda: la que cobra avisa a la otra (canal de siempre; una versión anterior no hace caso) */
+function m351Cobrada(id){try{r307Avisar({job:{k:'m351',venta:''+id,caja:deviceId()}});}catch(_){}}
+{const _f=prnJobIn;prnJobIn=function(j){if(!j||j.k!=='m351')return _f.apply(this,arguments);
+  try{if(j.caja===deviceId())return;const id=''+j.venta;m351Ver(id);M351.cola=M351.cola.filter(x=>x.id!==id);const C=M351.cur;if(C&&C.id===id&&C.remota&&m351Paga()==null){C.otra=true;m351Pinta();}m351Aviso();}catch(e){try{console.error('mods351 otra caja',e);}catch(_){}}};}
+
+/* ---------- los toques ---------- */
+/* el cajero ya dijo con cuánto pagan: el cajón abre si la venta es de otro equipo (la de este PC ya lo abrió al guardarse), una sola vez */
+function m351Cobro(){const C=M351.cur;if(!C||C.hecho)return;C.hecho=true;if(!C.remota)return;m351Cobrada(C.id);const s=m351Doc(C.id);if(!s||!r306Activo()||r307Visto('S'+C.id)||r307Visto('F'+s.folio))return;m351Cajon(s);}
+function m351Cajon(s){try{if(!r307On()||!r307Puede('venta'))return;const D=r307Debe({tipo:'venta',sale:s});if(!D.abrir)return;r307Marca('S'+s.id);r307Abrir('venta',{venta:''+s.id,folio:s.folio,metodo:D.metodo,efectivo:D.efectivo});}catch(e){try{console.error('mods351 cajón',e);}catch(_){}}}
+document.addEventListener('click',e=>{try{const b=e.target&&e.target.closest?e.target.closest('[data-m351]'):null;if(!b)return;e.preventDefault();e.stopPropagation();const a=b.dataset.m351,C=M351.cur;
+    if(a==='caja'){try{localStorage.setItem(M351_CJ,m351Marca()?'0':'1');}catch(_){}if(!m351Caja()){M351.cola=[];m351Aviso();}imprBoxRefresh();return;}
+    if(a==='ver'){if(M351.cola.length)m351Abre(M351.cola[0].id);return;}
+    if(a==='x'){M351.cola.shift();m351Aviso();return;}
+    if(!C)return;
+    if(a==='cajon'){const s=m351Doc(C.id);if(!s||M351.pide)return;M351.pide=true;setTimeout(()=>{M351.pide=false;},1500);delete M351.err[C.id];m351Pinta();m351Cajon(s);return;}
+    if(a==='otro'){C.ot=true;C.paga=null;m351Pinta();const i=document.getElementById('m351i');if(i)i.focus();return;}
+    if(a.indexOf('p:')===0){C.ot=false;C.paga=+a.slice(2);m351Pinta();m351Cobro();}
+  }catch(err){try{console.error('mods351 toque',err);}catch(_){}}},true);
+document.addEventListener('input',e=>{const i=e.target;if(!i||i.id!=='m351i'||!M351.cur)return;M351.cur.otro=i.value;const d=document.getElementById('m351d');if(d)d.outerHTML=m351DevHtml();},true);
+document.addEventListener('change',e=>{const i=e.target;if(!i||i.id!=='m351i'||!M351.cur)return;const p=m351Paga();if(p!=null&&p>=M351.cur.ef)m351Cobro();},true);
+document.addEventListener('keydown',e=>{const i=e.target;if(!i||i.id!=='m351i'||e.key!=='Enter')return;e.preventDefault();i.blur();},true);
+
+/* ---------- B. el cajón ---------- */
+/* la impresora del cajón: la escogida para ticket en este PC; si no hay, la de hoy (tk: es la de ticket) */
+function m351Imp(){const c=imprCfg();try{if(m326On()){const o=m326ImpGet().ticket;if(typeof o==='string'&&o!==IMPR_SIS&&!prnParse(o))return {c:Object.assign(c,{impresora:o,impElegida:true}),tk:true};return {c,tk:m326LadoTienda()==='ticket'};}}catch(_){}return {c,tk:true};}
+{const _f=r307EsCaja;r307EsCaja=function(){if(!m351On())return _f.apply(this,arguments);try{return r306Activo()&&imprEsPC()&&!prnParse(m351Imp().c.impresora);}catch(_){return false;}};}
+/* manda la orden: '' = la aceptó la impresora; si no, por qué no abrió */
+async function m351Orden(){if(!imprEsPC())return 'nopc';const ic=m351Imp().c;if(prnParse(ic.impresora))return 'otro';
+  if(!ic.impElegida&&ic.impresora===IMPR_SIS){const E=await imprEstadoReciente();if(E&&E.ok)ic.impresora='';else return ic.puenteVisto?((await imprPermiso())==='denied'?'bloq':'prog'):'sis';}
+  if(!imprPorPuente(ic))return 'sis';
+  try{const r=await puenteImprimir(r306Bytes(),ic.impresora,'escpos');if(r&&r.ok)return '';M351.msg=(''+((r&&r.error)||'?')).slice(0,120);return 'imp';}
+  catch(_){return (await imprPermiso())==='denied'?'bloq':'prog';}}
+const M351_DET={nopc:'no es un PC',otro:'impresora en otro PC',sis:'sin impresora para ticket',prog:'el programa de impresión no respondió',bloq:'el navegador lo bloqueó',imp:'la impresora dio error'};
+function m351Txt(k){return ti('m351_p_'+k,{m:M351.msg||'?'});}
+{const _f=r306Abrir;r306Abrir=async function(motivo,o){if(!m351On()||!r306On())return _f.apply(this,arguments);o=o||{};if(!o.prueba&&!r306Activo())return false;
+  let k='';try{k=await m351Orden();}catch(e){try{console.error('mods351 orden',e);}catch(_){}k='prog';}
+  M351.det=k?M351_DET[k]:'';M351.txt=k?m351Txt(k):'';if(k){R306.n.falla++;toast(t('m351_no')+': '+M351.txt);}else{R306.n.abre++;R306.ult={m:motivo,at:Date.now()};if(o.prueba)toast(r306t('ok'));}
+  try{if(r307On()&&!o.r307&&(motivo==='arqueo'||motivo==='prueba')&&imprEsPC()&&r307Dueno()&&(!k||r306Activo()))r307Local({motivo,ok:!k,detalle:M351.det||null});}catch(_){}   /* lo que ya anotaba mods307 */
+  return !k;};}
+/* la venta que no abrió el cajón: se dice en su ventana, no solo en el aviso que se va */
+{const _f=r307Abrir;r307Abrir=async function(motivo,info){const r=await _f.apply(this,arguments);try{if(m351On()&&motivo==='venta'&&info&&info.venta&&r307EsCaja()){const id=''+info.venta;if(r===false&&M351.txt)M351.err[id]=M351.txt;else delete M351.err[id];if(M351.cur&&M351.cur.id===id)m351Pinta();}}catch(_){}return r;};}
+{const _f=r307Local;r307Local=function(x){try{if(m351On()&&x&&x.ok===false&&!x.detalle&&M351.det)x=Object.assign({},x,{detalle:M351.det});}catch(_){}return _f.call(this,x);};}
+{const _f=r307Rpc;r307Rpc=async function(fn,p){try{if(m351On()&&fn==='relax_caja_fallo'&&M351.det)p=Object.assign({},p,{detalle:M351.det});}catch(_){}const r=await _f.call(this,fn,p);
+  try{if(fn==='relax_caja_tomar'&&r&&r.r==='ok'&&r.motivo==='venta'&&r.folio)r307Marca('F'+r.folio);}catch(_){}return r;};}   /* el celular ya la abrió: no se abre otra vez al cobrar */
+/* Ajustes → Impresión: junto a las dos impresoras */
+function m351Box(){const on=r306Activo(),ver=m351Marca(),chk=svg('<path d="M5 12l5 5L20 7"/>'),fila=(at,x,l)=>`<div class="cfg-row" ${at} role="checkbox" aria-checked="${x}" tabindex="0" style="cursor:pointer"><span class="cfg-cb ${x?'on':''}">${x?chk:''}</span><span>${exEsc(l)}</span></div>`;
+  let v='';if(on){const X=m351Imp(),c=X.c,auto=!c.impElegida&&c.impresora===IMPR_SIS&&IMPR_EST&&IMPR_EST.ok,hay=!prnParse(c.impresora)&&(auto||c.impresora!==IMPR_SIS),p=auto||!c.impresora?((IMPR_EST&&IMPR_EST.ok&&IMPR_EST.impresora)||t('ip_default')):c.impresora;
+    v=`<div class="ipb-note${hay?'':' m326warn'}" id="m351via">${exEsc(hay?ti('m351_via',{p}):t('m351_via_no'))}${hay&&!X.tk?' '+exEsc(t('m351_via_ho')):''}</div>`;}
+  return `<div id="m351box"><div class="ipb-h ipb-h2">${exEsc(r306t('h'))}</div>${fila('data-r306="t"',on,r306t('on'))}${v}<div class="ipb-btns"><button class="cfg-btn" data-r306="probar">${exEsc(r306t('probar'))}</button></div>
+    ${fila('data-m351="caja"',ver,t('m351_sw'))}<div class="ipb-note">${exEsc(t('m351_sw_s'))}</div></div>`;}
+{const _f=imprBoxHtml;imprBoxHtml=function(){const h=_f.apply(this,arguments);try{if(!m351On()||!r306On()||!imprEsPC())return h;const i=h.indexOf('<div class="ipb-btns">');return i<0?h:h.slice(0,i)+m351Box()+h.slice(i);}catch(e){try{console.error('mods351 ajustes',e);}catch(_){}return h;}};}
+document.addEventListener('click',e=>{try{const b=e.target&&e.target.closest&&e.target.closest('[data-r306="t"]');if(b&&m351On())setTimeout(()=>{imprBoxRefresh();},60);}catch(_){}},true);
 </script>

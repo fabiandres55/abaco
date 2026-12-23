@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261223150516';
+const APP_VERSION='20261223172419';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -30266,4 +30266,134 @@ function m351Box(){const on=r306Activo(),ver=m351Marca(),chk=svg('<path d="M5 12
     ${fila('data-m351="caja"',ver,t('m351_sw'))}<div class="ipb-note">${exEsc(t('m351_sw_s'))}</div></div>`;}
 {const _f=imprBoxHtml;imprBoxHtml=function(){const h=_f.apply(this,arguments);try{if(!m351On()||!r306On()||!imprEsPC())return h;const i=h.indexOf('<div class="ipb-btns">');return i<0?h:h.slice(0,i)+m351Box()+h.slice(i);}catch(e){try{console.error('mods351 ajustes',e);}catch(_){}return h;}};}
 document.addEventListener('click',e=>{try{const b=e.target&&e.target.closest&&e.target.closest('[data-r306="t"]');if(b&&m351On())setTimeout(()=>{imprBoxRefresh();},60);}catch(_){}},true);
+/* ===== mods352 (23-dic-2026, autorizado por Fabio): PLANES POR TIENDA — diseño en cambios/mods352/DISENO_mods352.md
+   Relax Admin: cada tienda con su plan (Básico 2, Pro 5, Max 10 vendedores), un máximo propio si hace falta, y dos módulos que se prenden o apagan: Rutas y Lax.
+   La tienda: al llegar al máximo, «Vendedores» avisa antes de agregar otro. Con Rutas apagado no sale en el menú del dueño ni del vendedor; un recorrido
+   ya empezado se puede terminar. El tope y las rutas los cuida el servidor (cambios/mods352/sql/planes_up.sql); esto solo lo muestra y avisa.
+   Una tienda sin plan no tiene tope. Rutas (Fabio, 23-dic): apagado mientras la tienda no lo pida; sigue prendido donde ya hay rutas creadas.
+   Si el servidor no tiene esas funciones, no sale nada nuevo.
+   Dónde se puede poner plan desde Relax Admin: M352_TIENDAS (los módulos, en cualquier tienda). Por equipo: localStorage abanico.m352 = '0' lo quita. ===== */
+const M352_TIENDAS=null;   /* null = todas (Fabio, 23-dic: Suescun en Max y las demás en Pro); ['TDA-…'] = solo esas */
+const M352_P={basico:['Básico',2],pro:['Pro',5],max:['Max',10]};
+const M352={P:null,at:0,p:null,busy:false,t:{},vd:false,paso:false,rech:null};
+/* P: los planes que ve Relax Admin; t: cuándo preguntó cada tienda por el suyo; paso: deja pasar a rtOn para terminar un recorrido; rech: el vendedor que el servidor no aceptó */
+const M352_MEM='abanico.m352p';
+function m352On(){try{return localStorage.getItem('abanico.m352')!=='0';}catch(_){return true;}}
+(function(){try{
+  Object.assign(I18N.es,{m352_lleno:'Ya tienes {n} de {m} vendedores.',m352_pasa:'Ya tienes {n} vendedores.',m352_plan:'Tu plan {p} permite {m}. Para agregar otro, quita uno o pide el cambio de plan.',
+    m352_entra:'No se pudo entrar: la tienda ya tiene todos sus vendedores. Avísale al dueño.',m352_rutas:'Rutas está apagado en esta tienda.'});
+  Object.assign(I18N.en,{m352_lleno:'You already have {n} of {m} sellers.',m352_pasa:'You already have {n} sellers.',m352_plan:'Your {p} plan allows {m}. To add another one, remove one or ask for a plan change.',
+    m352_entra:'Could not join: the store already has all its sellers. Please tell the owner.',m352_rutas:'Routes are turned off in this store.'});
+  Object.assign(ADM_ERR,{'dato_invalido:plan':'Ese plan no es válido. No se cambió nada.','dato_invalido:plan_cambio':'El plan de esta tienda cambió desde otro equipo. Ya lo ves actualizado: revísalo y vuelve a tocar.'});
+  Object.assign(ADM_ACC,{cambiar_plan:'cambió el plan de'});
+  const s=document.createElement('style');s.id='m352css';s.textContent=
+    '.m352e{display:inline-block;font-size:12px;font-weight:700;line-height:1.3;padding:4px 9px;border-radius:20px;background:var(--line2);color:var(--muted);white-space:nowrap}.m352e.v{background:rgba(46,125,79,.13);color:var(--green)}.m352e.a{background:rgba(176,112,16,.14);color:var(--amber)}'+
+    '.m352l{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:13px;color:var(--ink);flex-wrap:wrap}.m352p{display:flex;gap:8px}'+
+    '.m352p button{flex:1 1 0;min-width:0;min-height:62px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;padding:8px 2px;cursor:pointer}'+
+    '.m352p b{display:block;font-size:15px}.m352p span{font-size:12px;color:var(--muted)}.m352p button.on{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green);background:rgba(46,125,79,.09)}'+
+    '.m352k{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line2);font-size:15px}.m352k:last-child{border-bottom:none;padding-bottom:2px}'+
+    '.m352s{display:flex;align-items:center;gap:12px}.m352s b{min-width:22px;text-align:center;font-size:17px}.m352s button{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font-size:22px;line-height:1;cursor:pointer}'+
+    '.m352w{flex:none;position:relative;width:50px;height:44px;border:none;background:none;padding:0;cursor:pointer}.m352w:before{content:"";position:absolute;left:0;top:8px;width:50px;height:28px;border-radius:20px;background:#aeb3b9;transition:background .15s}'+
+    '.m352w i{position:absolute;left:3px;top:11px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}.m352w.on:before{background:var(--green)}.m352w.on i{left:25px}'+
+    '.m352q{border:none;background:none;color:var(--pri);text-decoration:underline;font:inherit;font-size:13.5px;padding:10px 0 2px;min-height:40px;cursor:pointer}.m352z{opacity:.55;pointer-events:none}';
+  document.head.appendChild(s);}catch(e){try{console.error('mods352 textos',e);}catch(_){}}})();
+
+/* ---------- 1. la tienda: qué plan tiene (lo dice el servidor; el equipo lo recuerda para cuando no hay internet) ---------- */
+function m352Mem(){try{const m=JSON.parse(localStorage.getItem(M352_MEM)||'{}');return m&&typeof m==='object'&&!Array.isArray(m)?m:{};}catch(_){return {};}}
+function m352Id(){try{const p=state.profile;return p&&p.id!=null&&AUTH?''+p.id:'';}catch(_){return '';}}
+function m352Mio(){const k=m352Id();return k&&m352On()?m352Mem()[k]||null:null;}
+function m352Rutas(){const x=m352Mio();return !(x&&x.r===false);}
+/* pregunta como mucho cada 10 minutos (o ya, con force); sin internet o con el servidor de antes, vale lo recordado */
+async function m352Revisa(force){const k=m352Id();if(!k||!m352On()||!sbOnline())return false;if(Date.now()-(M352.t[k]||0)<(force?force:600000))return false;M352.t[k]=Date.now();
+  try{const sb=await sbInit();if(!sb)return false;let tm;const r=await Promise.race([sb.rpc('relax_mi_plan',{p_store:k}),new Promise(z=>{tm=setTimeout(()=>z(null),6000);})]).finally(()=>clearTimeout(tm));
+    if(!r||r.error||!r.data||r.data.ok!==true||m352Id()!==k){if(!r)M352.t[k]=0;
+      /* el servidor ya no tiene los planes (se devolvió el cambio): lo recordado no vale */
+      if(r&&r.error&&/^(PGRST202|42883)$/.test(''+(r.error.code||''))){const m=m352Mem();if(m[k]){const antes=m352Rutas();delete m[k];try{localStorage.setItem(M352_MEM,JSON.stringify(m));}catch(_){}if(m352Rutas()!==antes)m352Cambio();}}
+      return false;}
+    const antes=m352Rutas(),d=r.data,m=m352Mem(),x={r:d.rutas!==false};if(d.plan&&d.max!=null)Object.assign(x,{p:d.plan,m:+d.max,a:d.activos||[],e:d.entraron||[]});
+    if(x.r&&!x.p)delete m[k];else m[k]=x;
+    try{if(Object.keys(m).length)localStorage.setItem(M352_MEM,JSON.stringify(m));else localStorage.removeItem(M352_MEM);}catch(_){}
+    if(m352Rutas()!==antes)m352Cambio();return true;}catch(_){return false;}}
+/* Rutas se prendió o se apagó con la app abierta */
+function m352Cambio(){try{if(!m352Rutas()){let ab=false;
+      if(!isSeller()){if(RT){rtClose();ab=true;}try{if(M339){m339Close();ab=true;}}catch(_){}}else if(RJ&&!rjOpenRound()){rjClose();ab=true;}
+      if(ab)toast(t('m352_rutas'));}
+    renderDrawer();render();}catch(e){try{console.error('mods352 rutas',e);}catch(_){}}}
+{const _f=rtOn;rtOn=function(){return _f.apply(this,arguments)&&(M352.paso||m352Rutas());};}
+{const _f=rjOn;rjOn=function(){if(m352Rutas())return _f.apply(this,arguments);let ab=false;try{ab=!!rjOpenRound();}catch(_){}if(!ab)return false;const p=M352.paso;M352.paso=true;try{return _f.apply(this,arguments);}finally{M352.paso=p;}};}
+{const _f=rjStart;rjStart=async function(){if(!m352Rutas()&&!rjOpenRound()){toast(t('m352_rutas'));return;}return _f.apply(this,arguments);};}
+{const _f=rjEnd;rjEnd=async function(){const r=await _f.apply(this,arguments);try{if(!m352Rutas()&&!rjOpenRound()){rjClose();renderDrawer();render();}}catch(_){}return r;};}
+{const _f=renderDrawer;renderDrawer=function(){const r=_f.apply(this,arguments);try{m352Revisa();}catch(_){}return r;};}
+setInterval(()=>{try{if(document.visibilityState!=='hidden')m352Revisa();}catch(_){}},60000);
+document.addEventListener('visibilitychange',()=>{try{if(document.visibilityState==='visible')m352Revisa(60000);}catch(_){}});
+
+/* ---------- 2. la tienda: agregar un vendedor con el plan lleno ---------- */
+/* el aviso si no cabe otro; '' si cabe. sid: el vendedor al que se le va a dar el QR (null: uno nuevo) */
+function m352Lleno(sid){const x=m352Mio();if(!x||!x.p||isSeller())return '';const V=new Set(x.a||[]);if(sid!=null){if((x.e||[]).includes(sid))return '';V.delete(sid);}else sellersLive().forEach(v=>V.add(v.id));
+  if(V.size<x.m)return '';const P=(M352_P[x.p]||[x.p])[0];return ti(V.size>x.m?'m352_pasa':'m352_lleno',{n:V.size,m:x.m})+'\n\n'+ti('m352_plan',{p:P,m:x.m});}
+{const _f=vdNew;vdNew=async function(tipo){if(!m352On())return _f.apply(this,arguments);if(M352.vd)return;M352.vd=true;
+  try{await m352Revisa(5000);}finally{M352.vd=false;}
+  const m=m352Lleno(null);if(m)return appAlert(m);
+  const antes=new Set(sellersLive().map(v=>v.id));M352.rech=null;const r=await _f.apply(this,arguments);
+  /* otro equipo llenó el plan en ese momento: el que se acaba de escribir no queda en la lista */
+  try{const v=M352.rech&&!antes.has(M352.rech)&&sellersLive().find(z=>z.id===M352.rech);if(v){v.del=true;v.delAt=new Date().toISOString();delete VD_ST[v.id];persist();render();}}catch(e){console.error('mods352 vendedor',e);}
+  M352.rech=null;return r;};}
+{const _f=vdQR;vdQR=async function(sid){if(!m352On()||!m352Mio())return _f.apply(this,arguments);await m352Revisa(5000);
+  let m=m352Lleno(sid);if(m){M352.rech=sid;return appAlert(m);}
+  const u=VD_URL,r=await _f.apply(this,arguments);if(VD_URL!==u||!sbOnline())return r;
+  await m352Revisa(1);m=m352Lleno(sid);if(m){M352.rech=sid;await appAlert(m);}return r;};}
+/* el celular del vendedor: el QR era bueno, pero la tienda ya está llena */
+{const _f=sellerJoin;sellerJoin=async function(){if(!m352On())return _f.apply(this,arguments);const sb=await sbInit();let lleno=false,_r=null,_a=null;
+  try{if(sb){_r=sb.rpc;sb.rpc=function(n){const q=_r.apply(sb,arguments);return n!=='join_store_with_invite'?q:Promise.resolve(q).then(x=>{lleno=/plan_vendedores/.test(''+((x&&x.error&&x.error.message)||''));return x;});};}
+    _a=appAlert;appAlert=function(m){return _a.call(this,lleno&&m===t('vd_join_err')?t('m352_entra'):m);};
+    return await _f.apply(this,arguments);}finally{if(_r)sb.rpc=_r;if(_a)appAlert=_a;}};}
+
+/* ---------- 3. Relax Admin: ver y cambiar ---------- */
+function m352Puede(){return m352On()&&a318P();}   /* los módulos: cualquier tienda que lo pida */
+function m352PuedeP(id){return m352Puede()&&(!M352_TIENDAS||M352_TIENDAS.includes(id));}
+function m352De(id){return (M352.P||[]).find(x=>x&&x.id===id)||null;}
+function m352Lee(ya){if(!ya&&M352.P&&Date.now()-M352.at<20e3)return Promise.resolve(M352.P);if(M352.p&&!ya)return M352.p;
+  const p=M352.p=(async()=>{let L=null;try{const r=await admRpc('relax_admin_planes');if(r&&!r.error&&r.data&&Array.isArray(r.data.tiendas))L=r.data.tiendas;}catch(_){}
+    if(M352.p===p){M352.p=null;if(L){M352.P=L;M352.at=Date.now();}}return L;})();return p;}
+const m352N=n=>n+' vendedor'+(n===1?'':'es');
+function m352Usa(x){return x.plan?(x.vendedores<=x.max?x.vendedores+' de '+m352N(x.max)+(x.vendedores===x.max?' · llena':''):m352N(x.vendedores)+' · pasa el máximo de '+x.max):m352N(x.vendedores)+' · sin límite';}
+/* con clase propia: Relax Admin busca «.adm-pill» para escribir ahí el estado de la tienda (Bien, Ojo, Pesada…) */
+function m352Pill(x){const c=!x.plan?'':x.vendedores>=x.max?' a':' v';return '<span class="m352e'+c+'">'+(x.plan?'Plan '+M352_P[x.plan][0]:'Sin plan')+'</span>';}
+function m352Ficha(x){const z=(k,n,s)=>`<div class="m352k"><div style="min-width:0">${n}<div class="adm-m">${s}</div></div><button type="button" class="m352w${x[k]?' on':''}" role="switch" aria-checked="${x[k]?'true':'false'}" aria-label="${n}" data-m352="${k}"><i></i></button></div>`;
+  const mods=`<div class="adm-h">Módulos</div><div class="adm-card">${z('rutas','Rutas','Rutas del dueño y del vendedor')}${z('lax','Lax','El asistente con IA')}</div></div>`;
+  if(!m352PuedeP(x.id))return `<div id="m352f" data-rev="${x.rev}">`+mods;
+  return `<div id="m352f" data-rev="${x.rev}"><div class="adm-h" style="margin-top:2px">Plan</div><div class="adm-card"><div class="m352p" role="radiogroup" aria-label="Plan">${Object.keys(M352_P).map(k=>`<button type="button" role="radio" aria-checked="${x.plan===k?'true':'false'}" class="${x.plan===k?'on':''}" data-m352="plan:${k}"><b>${M352_P[k][0]}</b><span>${m352N(M352_P[k][1])}</span></button>`).join('')}</div>
+    <div class="m352k" style="margin-top:6px"><span>Hoy tiene</span><b>${admE(m352Usa(x))}</b></div>
+    ${x.plan?`<div class="m352k"><span>Máximo de vendedores</span><span class="m352s"><button type="button" data-m352="max:-1" aria-label="Bajar el máximo"${x.max<=0?' disabled':''}>−</button><b>${x.max}</b><button type="button" data-m352="max:1" aria-label="Subir el máximo"${x.max>=99?' disabled':''}>+</button></span></div><button type="button" class="m352q" data-m352="quitar">Quitar el plan (sin límite)</button>`:''}</div>`+mods;}
+/* el plan va de primero; solo lo pasa la tarjeta de ventas rechazadas, que es una alerta */
+function m352Arriba(w){const f=w.querySelector('#m352f');if(!f)return;const r=w.querySelector('#r304card');if(r&&r.parentNode===w){if(r.nextElementSibling!==f)r.after(f);}else if(w.firstElementChild!==f)w.prepend(f);}
+function m352Pinta(){const b=document.getElementById('admBody');if(!b||!M352.P||!m352On())return;const hs=[...b.querySelectorAll('.adm-h')].map(h=>h.textContent);
+  if(ADM.view==='tiendas'){if(!hs.includes('Tiendas'))return;
+    b.querySelectorAll('.adm-st[data-adm^="tienda:"]').forEach(s=>{const x=m352De(s.dataset.adm.slice(7)),m=s.querySelector('.adm-m');if(!x||!m)return;const h=m352Pill(x)+'<span>'+admE(m352Usa(x))+'</span>';let l=s.querySelector('.m352l');
+      if(!l){l=document.createElement('div');l.className='m352l';m.after(l);m.textContent=m.textContent.replace(/, (\d+) vendedor(es)?(?= ·)/,(y,n)=>', '+n+' celular'+(n==='1'?'':'es')+' de vendedor');}   /* ese número siempre fue de celulares: al lado del de vendedores se dice como es */
+      if(l.dataset.h!==h){l.innerHTML=h;l.dataset.h=h;}});}
+  else if(ADM.view==='tienda'){const x=m352De(ADM.store),T=ADM.cache.tienda;if(!x||!T||T.id!==ADM.store||!hs.includes('Cuentas')||!m352Puede())return;
+    const f=document.getElementById('m352f'),h=m352Ficha(x);if(f){if(f.dataset.h===h)return;const o=f.contains(document.activeElement)&&document.activeElement.dataset.m352;f.outerHTML=h;if(o){const n=document.querySelector('#m352f [data-m352="'+o+'"]');if(n)n.focus({preventScroll:true});}}
+    else{const w=b.querySelector('.adm-wrap')||b;w.insertAdjacentHTML('afterbegin',h);m352Arriba(w);
+      /* las gráficas y las ventas rechazadas llegan después y se ponen de primeras: el plan vuelve arriba antes de que se vea */
+      if(!w.m352o&&window.MutationObserver){w.m352o=new MutationObserver(()=>m352Arriba(w));w.m352o.observe(w,{childList:true});}}
+    const n=document.getElementById('m352f');n.dataset.h=h;n.classList.toggle('m352z',M352.busy);}}
+{const _f=admBody;admBody=function(){const r=_f.apply(this,arguments);try{if(typeof ADM!=='undefined'&&ADM&&(ADM.view==='tienda'||ADM.view==='tiendas')&&m352On()){m352Pinta();m352Lee().then(m352Pinta).catch(()=>{});}}catch(e){console.error('mods352 pintar',e);}return r;};}
+/* en tiempo real: con la lista o una ficha abierta, cada 30 segundos */
+setInterval(()=>{try{if(typeof ADM!=='undefined'&&ADM&&ADM.on&&(ADM.view==='tienda'||ADM.view==='tiendas')&&document.visibilityState!=='hidden'&&!M352.busy&&m352On()&&sbOnline())m352Lee(true).then(m352Pinta).catch(()=>{});}catch(_){}},30000);
+async function m352Pon(k){const id=ADM.store,x=m352De(id);if(M352.busy||!x||!m352Puede()||ADM.view!=='tienda'||(!/^(rutas|lax)$/.test(k)&&!m352PuedeP(id)))return;const T=ADM.cache.tienda,nom=(T&&T.id===id&&T.nombre)||id,i=k.indexOf(':'),a=i<0?k:k.slice(0,i),v=i<0?'':k.slice(i+1);let c=null,q='',ok='';
+  if(a==='plan'){if(!M352_P[v]||x.plan===v)return;const m=M352_P[v][1];c={plan:v};ok=nom+' quedó en el plan '+M352_P[v][0];if(x.vendedores>m)q=nom+' tiene '+m352N(x.vendedores)+' y el plan '+M352_P[v][0]+' permite '+m+'.\n\nNo se quita a nadie, pero no podrá agregar más. ¿Cambiar el plan?';}
+  else if(a==='quitar'){c={plan:null};ok=nom+' quedó sin plan';q='¿Quitar el plan de '+nom+'?\n\nQueda sin límite de vendedores.';}
+  else if(a==='max'){const m=x.max+(+v);if(!x.plan||m<0||m>99)return;c={max:m};ok='Máximo: '+m352N(m);if(m<x.vendedores&&+v<0&&x.vendedores<=x.max)q=nom+' ya tiene '+m352N(x.vendedores)+'.\n\nCon un máximo de '+m+' no se quita a nadie, pero no podrá agregar más. ¿Bajarlo?';}
+  else if(a==='rutas'){c={rutas:!x.rutas};ok='Rutas '+(x.rutas?'apagado':'prendido')+' en '+nom;if(x.rutas)q='¿Apagar Rutas en '+nom+'?\n\nDeja de salir al dueño y a los vendedores. No se borra ninguna ruta, y un recorrido ya empezado se puede terminar.';}
+  else if(a==='lax'){c={lax:!x.lax};ok='Lax '+(x.lax?'apagado':'prendido')+' en '+nom;if(x.lax)q='¿Apagar Lax en '+nom+'?\n\nEl dueño deja de ver el asistente.';}
+  else return;
+  M352.busy=true;let r=null;
+  try{if(q&&!await appConfirm(q))return;const f=document.getElementById('m352f');if(f)f.classList.add('m352z');
+    r=await admRpc('relax_admin_poner_plan',{p_store:id,p_rev:x.rev,p_cambio:c});
+    if(r.error||!r.data||!r.data.tienda){const L=await m352Lee(true),y=L&&L.find(z=>z.id===id);   /* ¿alcanzó a quedar y solo se perdió la respuesta? */
+      if(/^(sin_conexion|error_servidor)$/.test((r.error&&r.error.code)||'error_servidor')&&y&&Object.keys(c).every(z=>y[z]===c[z])&&(a==='lax'||y.rev===x.rev+1))toast(ok);else{M352.busy=false;m352Pinta();await appAlert(admErrTxt(r.error));}}
+    else{M352.p=null;M352.P=(M352.P||[]).map(z=>z.id===id?r.data.tienda:z);M352.at=Date.now();toast(ok);}
+  }finally{M352.busy=false;m352Pinta();const f=document.getElementById('m352f');if(f)f.classList.remove('m352z');}}
+document.addEventListener('click',e=>{try{const b=e.target&&e.target.closest&&e.target.closest('[data-m352]');if(!b)return;e.preventDefault();e.stopPropagation();if(!b.disabled)m352Pon(b.dataset.m352);}catch(er){console.error('mods352 toque',er);}},true);
 </script>

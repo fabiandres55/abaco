@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222202525';
+const APP_VERSION='20261222210345';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29787,4 +29787,14 @@ function m343On(){try{return localStorage.getItem('abanico.fol343')!=='0';}catch
   list.forEach((x,i)=>{if(!x||x.folio==null)return;const f=+x.folio;if(isFinite(f)&&f>max)max=f;if(x.dev==null)return;const k=''+x.folio;if(!by.has(k))by.set(k,[]);by.get(k).push([x,i]);});
   by.forEach(g=>{if(g.length<2)return;g.sort((a,b)=>(nube(a[0])-nube(b[0]))||((a[0].ts||0)-(b[0].ts||0))||(''+a[0].id).localeCompare(''+b[0].id));   /* el mismo orden de siempre: conserva el número el que ya estaba en la nube; entre iguales, el primero */
     g.slice(1).forEach(([x,i])=>{if(x.dev!==me)return;if(!nube(x)&&(+x.ts||0)<dia)return;list[i]=Object.assign({},x,{folio:++max});});});};}
+/* ==== mods344 (22-dic-2026): UN TOQUE, UNA ENTRADA ====
+   Visto en los registros (17:09, 20:30 y 20:37): en el iPhone un solo toque en «Entrar» le llega dos veces a la app, en el mismo milisegundo, y salían dos entradas. Fabio: «Sí, prepara el arreglo».
+   Mientras una entrada está en camino (hasta que el servidor contesta), otra se ignora, venga de donde venga. Al contestar se suelta: si la contraseña estaba mal, se puede intentar otra vez enseguida.
+   Vale para la pantalla de entrada, crear cuenta y Relax Catálogo (la portada ya lo hacía). Por equipo: localStorage abanico.ent344 = '0' deja lo de antes. */
+var M344=0;
+function m344Va(){try{if(localStorage.getItem('abanico.ent344')==='0')return false;}catch(_){}return M344>0&&Date.now()-M344<150000;}   /* 150 s: más que la espera de la casilla de Cloudflare; nunca queda trabado */
+{const _i=authSignIn;authSignIn=async function(){const t=M344=Date.now();try{return await _i.apply(this,arguments);}finally{if(M344===t)M344=0;}};}
+{const _u=authSignUp;authSignUp=async function(){const t=M344=Date.now();try{return await _u.apply(this,arguments);}finally{if(M344===t)M344=0;}};}
+{const _s=authSubmit;authSubmit=async function(){if(m344Va())return;return _s.apply(this,arguments);};}
+{const _c=cadLoginDo;cadLoginDo=async function(){if(m344Va())return;return _c.apply(this,arguments);};}
 </script>

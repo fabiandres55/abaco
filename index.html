@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261223101731';
+const APP_VERSION='20261223124133';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29966,4 +29966,132 @@ window.addEventListener('beforeinput',e=>{try{if(!M348.imeK)return;M348.imeK=fal
 /* ---- 5: el pago sigue al total mientras se escribe la cantidad ---- */
 {const _l=cartLiveRefresh;cartLiveRefresh=function(){const x=_l.apply(this,arguments);
   try{if(M348_ON){if(document.getElementById('pgrBox')){if(pgrActive())pgrPaint();}else{const c=document.getElementById('mpgChg');if(c)c.textContent=mpgChgTxt();}}}catch(e){try{console.error('mods348 pago',e);}catch(_){}}return x;};}
+/* ===== mods349 (23-dic-2026, autorizado por Fabio): PAGO MIXTO EN UNA VENTA YA HECHA — diseño en cambios/mods349/DISENO_mods349.md
+   1. Detalle de la venta, lápiz de la forma de pago: «Pago mixto» en la lista (venta de contado, sin abonos ni dinero de ediciones). Se abre la misma
+      ventana de mods248 con el total de ESA venta; el medio que tenía la venta se llena solo con lo que falta.
+   2. «Editar venta»: el reparto se guarda con lo demás (antes se perdía) y, al pasar a un solo medio, el reparto viejo se quita.
+   3. La ✕ de la forma de pago pregunta antes de borrar.
+   4. Lo escribe el SERVIDOR (relax_sale_edit con «pagok»): revisa que las partes sumen exacto, que otro equipo no la haya cambiado, los permisos y la
+      clave de la operación, y anota en «Cambios» quién, cuándo, qué forma de pago tenía y cuál quedó (hist: p0, p1, x0, x1).
+   5. Caja: si la venta ya está en un cierre confirmado, repartirla después no la vuelve a contar en la jornada en curso (esa plata no entró hoy).
+   Sin conexión: el pago mixto no se guarda y se avisa; cambiar a un solo medio sigue como siempre (sin registro). El formato del pago mixto no cambia y
+   ninguna venta guardada se reescribe. Interruptor por equipo: localStorage abanico.m349='0' (y recargar). ===== */
+var M349_ON=(()=>{try{return localStorage.getItem('abanico.m349')!=='0';}catch(_){return true;}})();
+const M349={tgt:null,abre:false,auto:'',run:false};   /* tgt: la venta cuyo pago se está repartiendo; auto: el medio que se llena solo */
+(function(){try{
+  Object.assign(I18N.es,{m349_off:'Repartir el pago de una venta ya hecha necesita internet. La venta queda como estaba.',m349_auto:'Escribe lo que entró por otro medio: {m} se llena solo con lo que falta.',
+    m349_ok:'Forma de pago guardada',m349_clr_q:'¿Quitar la forma de pago de esta venta?',m349_clr_mx:'¿Quitar la forma de pago de esta venta? También se borra el reparto.',
+    m349_unk:'No sabemos si el cambio llegó al servidor. Toca «Guardar pago» otra vez: no se repite.',m349_unk1:'No sabemos si el cambio llegó al servidor. Revisa la venta en un momento.',
+    m349_e_mix:'El reparto no cuadra con el total de la venta o esta venta no admite pago mixto',m349_tot:'Cambiaste el total de la venta. Guarda primero los productos con un solo medio de pago; después reparte el pago en el detalle, con el lápiz.',
+    m349_chg:'Forma de pago: {a} → {b}'});
+  Object.assign(I18N.en,{m349_off:'Splitting the payment of a saved sale needs internet. The sale stays as it was.',m349_auto:'Type what came in by another method: {m} fills itself with what is missing.',
+    m349_ok:'Payment method saved',m349_clr_q:'Remove the payment method of this sale?',m349_clr_mx:'Remove the payment method of this sale? The split is deleted too.',
+    m349_unk:'We don\'t know if the change reached the server. Tap «Save payment» again: it is not repeated.',m349_unk1:'We don\'t know if the change reached the server. Check the sale in a moment.',
+    m349_e_mix:'The split does not match the sale total, or this sale cannot have a mixed payment',m349_tot:'You changed the sale total. Save the products first with a single payment method; then split the payment in the sale detail, with the pencil.',
+    m349_chg:'Payment method: {a} → {b}'});
+}catch(e){try{console.error('mods349 textos',e);}catch(_){}}})();
+const M349_K=['pay','mix','total','status','pays','mov','pag0','del'];   /* el dinero de la venta: lo que el servidor compara */
+function m349Sale(id){return (state.sales||[]).find(x=>x&&''+x.id===''+id)||null;}
+function m349Base(s){const b={};M349_K.forEach(k=>{if(s[k]!==undefined)b[k]=JSON.parse(JSON.stringify(s[k]));});return b;}
+function m349Same(a,b){return M349_K.every(k=>canonJ(a&&a[k]===undefined?null:a[k])===canonJ(b&&b[k]===undefined?null:b[k]));}
+/* ¿esta venta admite pago mixto? (lo mismo que revisa el servidor) */
+function m349Puede(s){return !!s&&!s.del&&lgNow()&&s.total!=null&&toC(s.total)>0&&!saleIsCreditStrict(s)&&!m330Arr(s.pays).length&&!m330Arr(s.mov).length&&m330P0(s)==null;}
+
+/* ---------- la lista de formas de pago ---------- */
+{const _f=fillPick;fillPick=function(){const r=_f.apply(this,arguments);try{if(!M349_ON||PICK_MODE!=='pay'||PICK_HIST)return r;const o=document.getElementById('payOptions');if(!o)return r;
+  if(PICK_TGT&&PICK_TGT.kind==='sale'){const s=m349Sale(PICK_TGT.id);
+    if(m349Puede(s)&&mxMethods().length>1&&!o.querySelector('[data-m349]'))o.insertAdjacentHTML('beforeend',`<div class="pkrow"><button class="pksel ${mpgIsMx(s.pay)?'on':''}" data-m349="${exEsc(s.id)}">${svg(S_CASH)}<span>${exEsc(t('mx_opt'))}</span></button></div>`);}
+  else if(!PICK_TGT&&state.editSale&&!m349Puede(m349Sale(state.editSale.id))){const b=o.querySelector('[data-act="mxopen"]'),w=b&&b.closest('.pkrow');if(w)w.remove();}   /* por cobrar, con abonos o con dinero de ediciones: sin pago mixto */
+}catch(e){try{console.error('mods349 lista',e);}catch(_){}}return r;};}
+
+/* ---------- la ventana del reparto (mods248), con el total de la venta guardada ---------- */
+function m349Open(id){const s=m349Sale(id);PICK_SALE=null;if(!m349Puede(s)){closePay();return;}
+  if(!sbOnline()){closePay();appAlert(t('m349_off'));return;}
+  const st=state.saleStatus,mx=state.saleMix;M349.tgt={id:''+s.id,base:m349Base(s),op:null,sig:null};M349.abre=true;
+  try{state.saleStatus='pagado';state.saleMix=mxIs(s)?JSON.parse(JSON.stringify(s.mix)):null;mxOpen();}finally{state.saleStatus=st;state.saleMix=mx;M349.abre=false;}
+  const d=document.getElementById('mxdlg');if(d)d.style.zIndex=17;}   /* encima del detalle (16) */
+{const _f=mxTotC;mxTotC=function(){if(M349.tgt){const s=m349Sale(M349.tgt.id);return toC(s?saleTotal(s):M349.tgt.base.total);}return _f.apply(this,arguments);};}
+/* un medio del reparto que ya no está en la lista de la tienda: se sigue viendo, para no perderlo */
+{const _f=mxMethods;mxMethods=function(){const l=_f.apply(this,arguments);try{if(M349.tgt&&Array.isArray(M349.tgt.base.mix)){const x=M349.tgt.base.mix.map(p=>p&&p.pay).filter(p=>p&&l.indexOf(p)<0);if(x.length)return l.concat(x);}}catch(_){}return l;};}
+/* el medio que se llena solo: el que tenía la venta; si no, el efectivo. Con un reparto ya hecho, su parte en efectivo (si no hubo cambio) */
+function m349Auto(pay,mix){const ms=MX&&MX.ms||[],cash=()=>ms.find(m=>mxCash(m))||'';
+  if(Array.isArray(mix)&&mix.length){const c=mix.find(x=>x&&x.rec!=null);return c&&!(+c.cam>0)&&ms.indexOf(c.pay)>=0?c.pay:'';}
+  return pay&&!mpgIsMx(pay)&&ms.indexOf(pay)>=0?pay:cash();}
+{const _f=mxOpen;mxOpen=function(){if(!M349.abre){M349.tgt=null;const d=document.getElementById('mxdlg');if(d)d.style.zIndex='';}M349.auto='';const r=_f.apply(this,arguments);
+  try{if(M349_ON&&MX&&MX.ms&&MX.ms.length&&(M349.tgt||state.editSale)){const s=M349.tgt?M349.tgt.base:m349Sale(state.editSale.id)||{};
+      M349.auto=m349Auto(M349.tgt?s.pay:(state.salePay===MX_LBL?s.pay:state.salePay),state.saleMix);
+      const f=document.querySelector('#mxBody .fld');if(M349.auto&&f)f.parentElement.insertAdjacentHTML('beforebegin',`<div class="osub" style="margin:0 0 12px">${exEsc(ti('m349_auto',{m:payLbl(M349.auto)}))}</div>`);}
+  }catch(e){try{console.error('mods349 ventana',e);}catch(_){}}return r;};}
+document.addEventListener('input',e=>{try{const el=e.target;if(!M349.auto||!MX||!MX.ms||!el||!el.dataset||el.dataset.mx==null||!el.closest('#mxBody'))return;const m=MX.ms[+el.dataset.mx],A=M349.auto;
+  if(m===A){M349.auto='';return;}   /* lo escribió a mano: ya no se toca */
+  let sum=0;for(const k of MX.ms){if(k===A)continue;const v=(''+(MX.rows[k]||'')).trim();if(!v)continue;if(!/^[0-9.,]+$/.test(v))return;sum+=toC(mcNum(v));}
+  const rest=sum>0?mxTotC()-sum:0,v=rest>0?fTxt(rest/100):'',i=document.querySelector('#mxBody [data-mx="'+MX.ms.indexOf(A)+'"]');MX.rows[A]=v;if(i)i.value=v;mxPaint();
+}catch(x){try{console.error('mods349 llenar',x);}catch(_){}}});   /* después del campo (la ventana ya guardó lo escrito) */
+{const _f=mxClose;mxClose=function(){const r=_f.apply(this,arguments);M349.tgt=null;M349.auto='';const d=document.getElementById('mxdlg');if(d)d.style.zIndex='';return r;};try{BACK_CLOSE.mxdlg=()=>mxClose();}catch(_){}}
+{const _f=mxSave;mxSave=function(){const T=M349.tgt;if(!T)return _f.apply(this,arguments);if(!MX)return;const R=mxCalc(MX.rows,mxTotC());if(!R.ok){toast(R.err||t('mx_need_two'));mxPaint();return;}
+  if(mpgIsMx(T.base.pay)&&canonJ(T.base.mix||null)===canonJ(R.parts)){mxClose();return;}   /* no cambió nada */
+  m349Envia(T,MX_LBL,R.parts);};}
+
+/* ---------- guardar: una sola operación del servidor ---------- */
+/* lo que este equipo aún no sube de las ventas (una nota, una etiqueta) sube primero, para que no se cruce */
+async function m349Flush(id){try{const t0=Date.now();let tried=false;while(!ccSettled(id,'sales')&&Date.now()-t0<6000){
+  if(!tried&&sbIsDirty(id,'sales')&&!SB_PENDING[id+'|sales']&&!FLUSHING){tried=true;await Promise.race([Promise.resolve(flushDirty(true)).catch(()=>{}),new Promise(r=>setTimeout(r,5000))]);}
+  else await new Promise(r=>setTimeout(r,120));}}catch(_){}}
+function m349Ver(id){try{if(document.getElementById('histdlg').classList.contains('on'))fillHist();const d=document.getElementById('saledlg');if(d&&d.classList.contains('on'))sdReopen(id);}catch(_){}}
+/* 'ok' · 'off' (no salió de este equipo) · 'no' (rechazada o sin respuesta: ya se avisó) */
+async function m349Envia(T,pay,mix){if(M349.run||LG_BUSY)return 'no';M349.run=true;try{
+  const st=currentDataId(),s=m349Sale(T.id);if(!s){if(mix)mxClose();await appAlert(t('lg_missing'));return 'no';}
+  if(!T.op&&!m349Same(s,T.base)){if(mix)mxClose();await appAlert(t('m330_changed'));m349Ver(T.id);return 'no';}
+  if(!sbOnline()){if(mix)await appAlert(t('m349_off'));return 'off';}
+  await m349Flush(st);if(st!==currentDataId())return 'no';
+  const P={pagok:{base:T.base,pay:pay||'',...(mix?{mix}:{})}},sig=JSON.stringify(P);if(T.sig!==sig||!T.op){T.op=lgOp();T.sig=sig;}   /* el mismo cambio repetido = la misma clave */
+  const r=await m330Call('relax_sale_edit',{p_sale_id:T.id,p_sale:P},T.op);if(!r)return 'no';
+  if(r.ok){if(mix)mxClose();toast(t('m349_ok'));m349Ver(T.id);return 'ok';}
+  if(r.errors){T.op=null;if(r.errors.some(e=>e&&e.code==='sale_changed')){if(mix)mxClose();await appAlert(t('m330_changed'));m349Ver(T.id);return 'no';}
+    await appAlert(lgErrList(r.errors).join('\n'));return 'no';}
+  if(r.error){T.op=null;await appAlert(lgErrMsg(r.error));return 'no';}
+  if(!r.sent){T.op=null;if(mix)await appAlert(t('m349_off'));return 'off';}
+  await appAlert(t(mix?'m349_unk':'m349_unk1'));return 'no';   /* la ventana queda abierta con su clave */
+}catch(e){try{console.error('mods349 guardar',e);}catch(_){}return 'no';}finally{M349.run=false;}}
+/* un solo medio (o quitarla) desde el detalle. Sin conexión o sin el registro del servidor: como siempre */
+async function m349Uno(id,pay){const s=m349Sale(id);if(!s||(s.pay||'')===pay)return;
+  const r=lgNow()&&sbOnline()?await m349Envia({id:''+s.id,base:m349Base(s),op:null,sig:null},pay,null):'off';if(r!=='off')return;
+  const c=m349Sale(id);if(c){c.pay=pay;sdSaved(c);}}
+{const _f=lgErrList;lgErrList=function(errs){const E=errs||[],m=E.some(e=>e&&e.code==='mix'),L=_f.call(this,m?E.filter(e=>!(e&&e.code==='mix')):E);if(m)L.push(t('m349_e_mix'));return L;};}
+window.addEventListener('click',e=>{try{if(!M349_ON||!e.target||!e.target.closest)return;const no=()=>{e.preventDefault();e.stopPropagation();};
+  const m=e.target.closest('[data-m349]');if(m){no();m349Open(m.dataset.m349);return;}
+  const el=e.target.closest('[data-act]'),a=el&&el.dataset.act||'';
+  if(a.indexOf('pkset:')===0&&PICK_MODE==='pay'&&!PICK_HIST&&PICK_SALE){const v=payMethodList()[+a.slice(6)],id=PICK_SALE;if(v==null||mpgIsMx(v))return;no();PICK_SALE=null;closePay();m349Uno(id,v);return;}
+  if(a.indexOf('sdpayclr:')===0){const s=m349Sale(a.slice(9));if(!s)return;no();appConfirm(t(mxIs(s)?'m349_clr_mx':'m349_clr_q')).then(ok=>{if(ok)m349Uno(s.id,'');});}
+}catch(x){try{console.error('mods349 clic',x);}catch(_){}}},true);
+
+/* ---------- «Editar venta»: el reparto entra y sale con la venta ---------- */
+/* al abrir, el reparto de ESA venta (el del pedido que estaba en curso se aparta y vuelve al terminar) */
+{const _f=startSaleEdit;startSaleEdit=function(id){const had=!!state.editSale,mx=state.saleMix,r=_f.apply(this,arguments);
+  try{if(M349_ON&&!had&&state.editSale&&state.editStash){const s=m349Sale(state.editSale.id);state.editStash.m349mix=mx||null;state.saleMix=s&&state.salePay===MX_LBL&&mxIs(s)?JSON.parse(JSON.stringify(s.mix)):null;render();}}catch(e){try{console.error('mods349 editar',e);}catch(_){}}return r;};}
+{const _f=saleEditEnd;saleEditEnd=function(){const st=state.editStash,k=!!(st&&'m349mix' in st),r=_f.apply(this,arguments);if(k)state.saleMix=st.m349mix;return r;};}
+{const _f=lgSaleFromCart;lgSaleFromCart=function(base){const ns=_f.apply(this,arguments);try{const ed=state.editSale;
+  if(M349_ON&&ed&&base&&''+ed.id===''+base.id&&!(ed.e330&&ed.e330.lim)){if(ns.pay===MX_LBL){const m=mxForSale();if(m)ns.mix=m;}else delete ns.mix;}}catch(e){try{console.error('mods349 venta',e);}catch(_){}}return ns;};}
+/* antes de guardar: el reparto tiene que seguir cuadrando con el total */
+{const _f=saveSaleEdit;saveSaleEdit=function(){try{const ed=state.editSale,s=ed&&m349Sale(ed.id);if(M349_ON&&s&&state.salePay===MX_LBL&&Array.isArray(state.saleMix)&&!(ed.e330&&ed.e330.lim)){
+    const tot=toC(cartTotal()),sum=state.saleMix.reduce((a,x)=>a+toC(x&&x.v),0),t0=toC(saleTotal(s));
+    if(ed.e330&&tot!==t0&&!mxIs(s)){appAlert(t('m349_tot'));return;}   /* la diferencia se cobra o se devuelve aparte: primero los productos */
+    if(sum!==tot&&!(mxIs(s)&&tot!==t0)){appAlert(ti('mx_changed',{t:money(tot/100)})).then(()=>mxOpen());return;}}
+  }catch(e){try{console.error('mods349 revisar',e);}catch(_){}}return _f.apply(this,arguments);};}
+
+/* ---------- la caja: una venta que ya está en un cierre confirmado no se vuelve a contar ---------- */
+{const _f=cjJornada;cjJornada=function(){const J=_f.apply(this,arguments);try{if(!M349_ON||!J.rows.some(r=>r.k==='s'&&(''+r.id).indexOf('#')>0))return J;const S=new Set();
+  cjCloses().forEach(c=>(c.ids||[]).forEach(i=>{i=''+i;if(i.indexOf('s:')===0)S.add(i.slice(2).split('#')[0]);}));
+  J.rows=J.rows.filter(r=>!(r.k==='s'&&(''+r.id).indexOf('#')>0&&S.has(''+r.sid)));}catch(e){try{console.error('mods349 caja',e);}catch(_){}}return J;};}
+
+/* ---------- «Cambios» del detalle: la forma de pago de antes y la nueva ---------- */
+function m349Txt(p,x){if(Array.isArray(x)&&x.length)return x.map(y=>(payLbl(y.pay)||y.pay)+' '+money(+y.v||0)).join(' + ');return p?(payLbl(p)||p):t('sin_info');}
+{const _f=m330ChgHTML;m330ChgHTML=function(s){const h=_f.apply(this,arguments);try{const H=m330Arr(s&&s.hist).slice().reverse();if(!h||!H.some(x=>x&&x.p1!=null))return h;
+  const d=document.createElement('div');d.innerHTML=h;const R=d.querySelectorAll('.m330he');if(R.length!==H.length)return h;
+  H.forEach((x,i)=>{if(x&&x.p1!=null)R[i].insertAdjacentHTML('beforeend','<div class="m330hl">'+exEsc(ti('m349_chg',{a:m349Txt(x.p0,x.x0),b:m349Txt(x.p1,x.x1)}))+'</div>');});return d.innerHTML;
+}catch(e){try{console.error('mods349 cambios',e);}catch(_){}return h;}};}
+/* «Actualizada el …» en la factura es de los productos y el total: cambiar solo la forma de pago no la pone (como hasta hoy) */
+function m349Hist(s){const H=s&&s.hist;return Array.isArray(H)&&H.some(x=>x&&x.p1!=null&&x.t1==null)?{...s,hist:H.filter(x=>!(x&&x.p1!=null&&x.t1==null))}:s;}
+{const _f=m330Upd;m330Upd=function(s){return _f.call(this,m349Hist(s));};}
+{const _f=m330UpdPair;m330UpdPair=function(s){return _f.call(this,m349Hist(s));};}
 </script>

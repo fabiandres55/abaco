@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261223074358';
+const APP_VERSION='20261223101731';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29872,4 +29872,98 @@ function m347Lines(o){return alphaLines(((o&&o.lines)||[]).filter(Boolean).map(l
   return k?{name:n,pn:n,p319:m319Pk(k,m?'m':'und'),qty:k.c,price:k.p,subtotal:l.subtotal!=null?+l.subtotal:k.c*k.p}
     :{name:n,qty:+l.q||0,...(m?{m:true}:{}),price:l.cost,subtotal:l.subtotal!=null?+l.subtotal:(+l.cost||0)*(+l.q||0)};});}
 function m347Txt(o){return m347Lines(o).map(l=>qtyLoc(l.p319?l.p319.c:l.qty)+' x '+(''+m319Name(l)).replace(/^\.{3}\s*/,'')+' · '+m319Pres(l));}   // «3 x GOMAS SURTIDAS · Display x12 (36 und)» · «15 x BOMBILLO · Unidad»
+/* ===== mods348 (23-dic-2026, autorizado por Fabio): LA PISTOLA AGREGA SOLA Y EL CAMBIO SE VE BIEN — diseño en cambios/mods348/DISENO_mods348.md
+   1. Ventas y Compras: leer AGREGA el producto, sin depender de «detectar salto de línea» (mods333 solo buscaba si estaba apagado).
+   2. Un código de 12 números (UPC) y el mismo con un 0 delante (EAN-13, como lo leen el iPhone y algunas pistolas) son el mismo producto. El código
+      exacto manda siempre; solo si no existe se compara con gtinNorm, que exige el dígito de control. No se cambia el código de ningún producto.
+   3. Con el cursor en el buscador, la cantidad o el precio: una ráfaga de pistola agrega el producto y el campo vuelve a lo que tenía. En cantidad y
+      precio, solo 6 o más números seguidos a la rapidez configurada; escribir a mano sigue igual. La hora es la de la tecla (e.timeStamp), no la de
+      cuando la app la atiende: si el equipo está lento, teclear a mano no parece una pistola.
+      En Android (visto en el Huawei), dentro de un campo el teclado del celular se queda con las teclas y las entrega como texto (keydown 229 y
+      beforeinput), más despacio: ahí se mira el ritmo de toda la lectura y se pide más (en cantidad y precio, 8 o más números que sean un código).
+   4. Con el recibo de la venta RECIÉN guardada abierto, leer lo cierra y empieza la siguiente. Con «Seleccione el producto» abierto, agrega y sigue abierto.
+   5. Al ESCRIBIR la cantidad, el efectivo, lo que falta y el cambio siguen al total (antes, solo con los botones + y −). Lo que se guarda no cambia.
+   Las reglas de siempre siguen donde estaban: deshabilitados (mods327), existencias (mods245), «incrementar cantidad», pcScanAdd. No guarda ventas ni
+   compras, no hay datos nuevos y el servidor no cambia. Interruptor por equipo: localStorage abanico.m348='0' (y recargar). ===== */
+var M348_ON=(()=>{try{return localStorage.getItem('abanico.m348')!=='0';}catch(_){return true;}})();
+const M348={rec:null,b:'',last:0,fast:0,el:null,v0:'',s0:null,to:0,t0:0,ime:false,imeK:false};   /* rec: la ventana del recibo de la venta recién guardada; lo demás, la ráfaga en curso dentro de un campo */
+(function(){try{if(!M348_ON)return;
+  I18N.es.hid_note='Funciona con lectores que escriben como un teclado (USB o Bluetooth) y con Relax abierto en primer plano. En Inventario y en «Busca tu producto en Relax», leer solo busca. En Ventas y Compras, leer agrega el producto, también si el cursor está en el buscador, en la cantidad o en el precio; no guarda la venta ni la compra. Si estás escribiendo en otro campo (notas, efectivo, cliente), la lectura entra ahí como texto; con un prefijo configurado en el lector y aquí, Relax la reconoce en cualquier campo. Distinguir el lector por su rapidez es aproximado.';
+  I18N.en.hid_note='Works with readers that type like a keyboard (USB or Bluetooth) while Relax is in the foreground. In Inventory and «Find your product in Relax», reading only searches. In Sales and Purchases, reading adds the product, even if the cursor is in the search box, the quantity or the price; it does not save the sale or purchase. If you are typing in another field (notes, cash, customer), the reading goes there as text; with a prefix set in the reader and here, Relax recognizes it in any field. Telling the reader apart by its speed is approximate.';
+}catch(e){try{console.error('mods348 textos',e);}catch(_){}}})();
+function m348Pist(){return M348_ON&&M333_ON;}
+/* el producto con ese código, como lo buscan Ventas y Compras */
+function m348P(code){const L=state.products||[];return L.find(x=>(''+(x.key||''))===code)||L.find(x=>(''+(x.key||'')).toLowerCase()===code.toLowerCase())||null;}
+/* lo leído → el código tal como está guardado (si el exacto no existe pero sí su equivalente de 12, 13 o 14 números) */
+function m348Key(code){code=(''+(code==null?'':code)).trim();if(!M348_ON||!/^\d{12,14}$/.test(code))return code;
+  try{if(m348P(code))return code;const g=gtinNorm(code);if(!g)return code;
+    const H=(state.products||[]).filter(p=>p&&!p.del&&/^\d{12,14}$/.test(''+(p.key||''))&&gtinNorm(p.key)===g);
+    const p=H.find(x=>!m327Off(x))||H[0];return p?''+p.key:code;}catch(_){return code;}}
+/* ¿la pantalla de Ventas o Compras está libre para una lectura? (las mismas condiciones de m333Ctx, sin mirar las ventanas ni el cursor) */
+function m348Libre(){const scr=state.screen;if(scr!=='nueva'&&scr!=='compras')return false;const dev=document.getElementById('device');if(!dev||dev.classList.contains('drawer-open'))return false;
+  const ob=document.getElementById('onbo'),pg=document.getElementById('privgate');if((ob&&ob.classList.contains('on'))||(pg&&pg.classList.contains('on')))return false;
+  try{if(lockAllActive())return false;}catch(_){}return !(typeof MEDDD!=='undefined'&&MEDDD);}
+function m348Ctx(){if(!m348Pist()||!m348Libre())return null;const l=topLayer();if(!l)return null;
+  if(l.id==='saleproddlg')return (state.pickMode==='sale'&&state.screen==='nueva')||(state.pickMode==='compra'&&state.screen==='compras')?'lista':null;
+  if(l.id==='sharedlg')return state.screen==='nueva'&&SH&&SH===M348.rec&&!state.quoteMode&&!state.editSale?'recibo':null;
+  return null;}
+/* con «Seleccione el producto» abierto: el mismo camino que tocarlo (Ventas) o que leerlo (Compras); la lista sigue abierta */
+function m348Lista(p){const id=p.id;
+  if(state.pickMode==='compra'){pcScanAdd(p,'cam');state.spAdded=p.name+(p.key?' ('+p.key+')':'');state.spLastId=id;const b=document.getElementById('saleprodBody'),y=b?b.scrollTop:0;fillSaleProd();if(b)b.scrollTop=y;return;}
+  if(m327Off(p)){toast(ti('m327_scan',{n:m327Nm(p)}));return;}
+  const c=curPickCart(),q0=+c[id]||0;if(q0&&!opts().incQty){toast(t('cfg_already'));return;}
+  saleAdd(id);if((+c[id]||0)>q0)toast(p.name+' · '+t('sale_added'));}
+{const _c=hidCtx;hidCtx=function(){const c=_c.apply(this,arguments);if(c)return c;try{return m348Ctx();}catch(e){try{console.error('mods348 ctx',e);}catch(_){}return null;}};}
+{const _d=hidDeliver;hidDeliver=function(code,ctx){if(!m348Pist()||ctx==='form')return _d.apply(this,arguments);
+  try{code=m348Key((''+code).replace(/[\r\n\t]/g,''));if(!code)return;if(ctx==='inv')return _d.call(this,code,ctx);
+    const now=performance.now();if(code===HID.lc&&now-HID.lt<150)return;HID.lc=code;HID.lt=now;   /* el mismo evento dos veces; una segunda lectura deliberada sí pasa */
+    const p=m348P(code);if(!p){toast(ti('scan_none',{c:code}));return;}
+    if(ctx==='lista')return m348Lista(p);
+    if(ctx==='recibo'){if(M326_BUSY.size){toast(t('m326_busy'));return;}   /* se está imprimiendo ese recibo: no se cierra */
+      closeShareRecibo();M348.rec=null;return m333Add(code);}
+    if(state.screen===(ctx==='venta'?'nueva':'compras'))m333Add(code);
+  }catch(e){try{console.error('mods348 lectura',e);}catch(_){}}};}
+/* la cámara: buscar y agregar con el código equivalente. Los destinos que ESCRIBEN el código en un producto (key, pdkey, xqkey) no se tocan */
+{const _s=onScan;onScan=function(code,fmt){try{if(M348_ON&&/^(sale|purchase|hist|merma|repprod|search)$/.test(SCAN_TARGET))code=m348Key(code);}catch(_){}return _s.call(this,code,fmt);};}
+/* la venta que se acaba de guardar dejó su recibo abierto */
+{const _t=saleSaveTail;saleSaveTail=function(sale){const r=_t.apply(this,arguments);try{M348.rec=SH&&SH.kind==='sale'&&sale&&''+SH.id===''+sale.id?SH:null;}catch(_){}return r;};}
+/* ---- la ráfaga dentro de un campo ---- */
+const M348_F=['cqty','cprice','pqty','pcost','pprice'],M348_S=['cart','cartTxt','cartPrice','cartAdj','invAdj','pcart','pcost','pprice','pcTxt','pcCostTxt','pcSaleTxt'];
+function m348Tipo(el){if(!el||!el.dataset)return '';if(el.id==='searchInput')return 'busca';if(el.id==='saleProdSearch')return 'lista';return M348_F.some(k=>el.dataset[k]!=null)?'campo':'';}
+function m348Id(el){const k=M348_F.find(k=>el.dataset[k]!=null);return k?+el.dataset[k]:null;}
+function m348Foto(el){const id=m348Id(el);return id==null?null:M348_S.map(k=>state[k]&&Object.prototype.hasOwnProperty.call(state[k],id)?[k,state[k][id]]:[k]);}
+/* el campo vuelve a lo que tenía antes de la primera tecla de la lectura (el texto y lo que ya se había recalculado) */
+function m348Vuelve(el,v0,s0){el.value=v0;const id=m348Id(el);if(id==null)return;
+  (s0||[]).forEach(x=>{if(x.length>1)(state[x[0]]||(state[x[0]]={}))[id]=x[1];else if(state[x[0]])delete state[x[0]][id];});
+  if(el.dataset.cprice!=null){if(v0!==el.defaultValue)el.dispatchEvent(new Event('change',{bubbles:true}));}   /* un precio a medio escribir se guarda como al salir del campo */
+  else if(el.dataset.cqty!=null)cartLiveRefresh(id);else pcLiveRefresh(id);}
+/* una tecla más de la ráfaga; ime = la entregó el teclado del celular */
+function m348Tecla(el,ch,now,ime){const c=hidCfg(),gp=now-M348.last,sigue=M348.el===el&&M348.b.length>0&&M348.ime===ime,max=ime?Math.max(120,c.gap*3):c.gap;
+  if(sigue&&M348.b.length===1&&gp<=Math.max(160,c.gap*4)){}   /* el primer intervalo puede tardar algo más, como en mods242 */
+  else if(!sigue||gp>max){M348.b='';M348.fast=0;M348.el=el;M348.v0=el.value;M348.s0=m348Foto(el);M348.t0=now;M348.ime=ime;}else M348.fast++;
+  M348.b+=ch;M348.last=now;clearTimeout(M348.to);M348.to=setTimeout(()=>{try{m348Lee(false);}catch(x){try{console.error('mods348 pausa',x);}catch(_){}}},ime?Math.max(250,c.gap*5):Math.max(120,c.gap*3));}
+/* la ráfaga terminó: true = era una lectura y ya se atendió */
+function m348Lee(fin){const el=M348.el,v0=M348.v0,s0=M348.s0,n=M348.b.length,fast=M348.fast,ime=M348.ime,prom=n>1?(M348.last-M348.t0)/(n-1):1e9;let c=M348.b;M348.b='';M348.fast=0;clearTimeout(M348.to);
+  const tp=m348Tipo(el),cf=hidCfg();if(!tp||!el.isConnected||fast<n-2||n<(ime?(tp==='campo'?8:6):fin?3:6)||!m348Libre())return false;
+  if(ime&&prom>(tp==='campo'?110:Math.max(70,cf.gap*1.75)))return false;
+  if(tp==='lista'?m348Ctx()!=='lista':!!topLayer())return false;
+  if(cf.pre&&c[0]===cf.pre)c=c.slice(1);c=m348Key(c);const p=m348P(c);
+  if(tp!=='campo'){if(!p)return false;   /* no es un código: se queda buscando, como siempre */
+    if(tp==='lista'){el.value=v0;state.saleProdQ=v0;hidDeliver(c,'lista');return true;}
+    hidDeliver(c,state.screen==='nueva'?'venta':'compra');if(state.screen==='nueva'&&!topLayer()){const s=document.getElementById('searchInput');if(s)s.focus();}return true;}
+  if(!/^\d{6,}$/.test(c)||((!fin||ime)&&!p&&!gtinOk(c)))return false;
+  m348Vuelve(el,v0,s0);hidDeliver(c,state.screen==='nueva'?'venta':'compra');return true;}
+window.addEventListener('keydown',e=>{try{M348.imeK=false;if(!m348Pist())return;const el=e.target,tp=m348Tipo(el),c=hidCfg(),k=e.key;if(typeof k!=='string'||k==='Shift')return;   /* el autocompletar del navegador manda un keydown sin tecla */
+  if(!tp||!c.on||HID.cap||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||e.repeat){M348.b='';return;}
+  if(k==='Unidentified'||e.keyCode===229){M348.imeK=true;return;}   /* la tecla llega en el beforeinput que sigue */
+  const now=e.timeStamp>0?e.timeStamp:performance.now();
+  if(k.length===1)return m348Tecla(el,k,now,false);
+  if((k==='Enter'||k==='Tab')&&M348.b&&M348.el===el&&now-M348.last<=Math.max(90,c.gap*3)){if(m348Lee(true)){e.preventDefault();e.stopImmediatePropagation();}return;}
+  M348.b='';}catch(x){M348.b='';try{console.error('mods348 tecla',x);}catch(_){}}},true);
+window.addEventListener('beforeinput',e=>{try{if(!M348.imeK)return;M348.imeK=false;const el=e.target;if(!m348Tipo(el))return;
+  if(e.inputType!=='insertText'||typeof e.data!=='string'||e.data.length!==1){M348.b='';return;}
+  m348Tecla(el,e.data,e.timeStamp>0?e.timeStamp:performance.now(),true);}catch(x){M348.b='';try{console.error('mods348 texto',x);}catch(_){}}},true);
+/* ---- 5: el pago sigue al total mientras se escribe la cantidad ---- */
+{const _l=cartLiveRefresh;cartLiveRefresh=function(){const x=_l.apply(this,arguments);
+  try{if(M348_ON){if(document.getElementById('pgrBox')){if(pgrActive())pgrPaint();}else{const c=document.getElementById('mpgChg');if(c)c.textContent=mpgChgTxt();}}}catch(e){try{console.error('mods348 pago',e);}catch(_){}}return x;};}
 </script>

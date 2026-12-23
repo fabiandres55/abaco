@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222213830';
+const APP_VERSION='20261222234307';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29810,4 +29810,56 @@ function m345On(){try{return localStorage.getItem('abanico.bor345')!=='0';}catch
   let r=null;A318.busy=true;try{toast('Un momento…');r=await admFn('borrar_cuenta',{user_id:v,confirmar:u});}finally{A318.busy=false;}
   if(!r||r.error||!r.ok)return appAlert(admErrTxt(r&&r.error));toast('Cuenta borrada');
   if(ADM.view==='tienda'&&ADM.store)admTienda(ADM.store);else if(ADM.view==='tiendas')admTiendas();};}
+/* ==== mods346 (22-dic-2026): RELAX ADMIN — «Eliminar tienda» y Papelera, SOLO Fabio ====
+   Fabio: quiere eliminar una tienda; hoy solo existe «Borrar cuenta» y la tienda sigue en la lista. En la ficha: botón «Eliminar tienda» (se confirma escribiendo ELIMINAR).
+   La tienda sale de la lista y queda en la Papelera, al final de «Tiendas», con «Restaurar». Los datos NO se borran. El dueño queda bloqueado (función relax-admin de siempre) y nadie
+   puede entrar a esa tienda mientras esté ahí (lo cuida el servidor: cambios/mods346/sql/papelera_up.sql). En la Papelera, «Borrar para siempre» (escribir BORRAR) sí borra cuentas y datos, sin vuelta atrás. Si el servidor no tiene esas funciones, no sale nada nuevo.
+   Por equipo: localStorage abanico.elim346 = '0' lo quita. */
+Object.assign(ADM_ERR,{'dato_invalido:eliminar':'No se eliminó nada. Tienes que escribir ELIMINAR.','dato_invalido:tienda_catalogo':'Esa tienda administra el catálogo Explorar: no se puede eliminar.',
+  'dato_invalido:otra_tienda':'El dueño de esa tienda también tiene otra: no se puede eliminar desde aquí.','dato_invalido:sin_bloquear':'No se pudo bloquear la cuenta del dueño. No se eliminó nada.','dato_invalido:papelera':'Esa tienda ya no está en la Papelera.',
+  'dato_invalido:borrar':'No se borró nada. Tienes que escribir BORRAR.'});
+Object.assign(ADM_ACC,{eliminar_tienda:'mandó a la Papelera la tienda',restaurar_tienda:'restauró la tienda',borrar_tienda:'borró para siempre la tienda'});
+const M346={L:null,at:0,p:null,busy:false};
+function m346On(){try{return localStorage.getItem('abanico.elim346')!=='0'&&a318P();}catch(_){return false;}}
+function m346Lee(ya){if(!ya&&M346.L&&Date.now()-M346.at<60e3)return Promise.resolve(M346.L);if(M346.p&&!ya)return M346.p;
+  const p=M346.p=(async()=>{let L=null;try{const r=await admRpc('relax_admin_papelera');if(r&&!r.error&&Array.isArray(r.data))L=r.data;}catch(_){}if(M346.p===p){M346.L=L;M346.at=Date.now();M346.p=null;}return L;})();return p;}
+function m346Pinta(){const b=document.getElementById('admBody');if(!b||!M346.L||!m346On()||document.getElementById('m346c'))return;const w=b.querySelector('.adm-wrap')||b,hs=[...b.querySelectorAll('.adm-h')].map(h=>h.textContent);
+  if(ADM.view==='tienda'){const T=ADM.cache.tienda;if(!T||T.id!==ADM.store||!hs.includes('Cuentas'))return;const cat=(T.cuentas||[]).some(c=>c&&c.catalogo);
+    w.insertAdjacentHTML('beforeend',`<div class="adm-h">Eliminar tienda</div><div class="adm-card" id="m346c"><div class="adm-m">${cat?'Esta tienda administra el catálogo Explorar: no se puede eliminar.':'Sale de la lista y pasa a la Papelera. Los datos quedan guardados y la puedes restaurar.'}</div>
+    <div class="adm-btns"><button type="button" class="btn ghost a318-rojo" data-m346="elimina"${cat?' disabled':''}>Eliminar tienda</button></div></div>`);}
+  else if(ADM.view==='tiendas'){const L=M346.L;if(!L.length||!hs.includes('Tiendas'))return;const nv=L.reduce((s,x)=>s+(+x.vendedores||0),0);
+    w.insertAdjacentHTML('beforeend',`<div class="adm-h">Papelera</div><div class="adm-card" id="m346c"><div class="adm-m">Tiendas eliminadas. Nadie puede entrar a ellas, y sus datos siguen guardados.</div>${L.map(x=>`<div class="a318-v" style="flex-wrap:wrap"><div style="min-width:0;flex:1 1 100%"><div class="adm-b">${admE(x.nombre)}</div>
+      <div class="adm-m">${admE(x.id)} · eliminada ${admE(admFecha(x.at))}</div></div><button type="button" class="btn ghost" style="flex:1 1 auto" data-m346="restaura:${admE(x.id)}" data-n="${admE(x.nombre)}">Restaurar</button><button type="button" class="btn ghost a318-rojo" style="flex:1 1 auto" data-m346="borra:${admE(x.id)}">Borrar para siempre</button></div>`).join('')}</div>`);
+    const s=document.getElementById('a318sueltas');if(s&&nv)s.insertAdjacentHTML('beforeend',`<div class="a318-nota">Incluye ${nv} de tiendas en la Papelera: si las borras y luego restauras la tienda, esos vendedores entran otra vez con el QR.</div>`);}}
+{const _f=admBody;admBody=function(){const r=_f.apply(this,arguments);try{if(typeof ADM!=='undefined'&&ADM&&(ADM.view==='tienda'||ADM.view==='tiendas')&&m346On()){m346Pinta();m346Lee().then(m346Pinta).catch(()=>{});}}catch(e){console.error('mods346 pintar',e);}return r;};}
+async function m346Elimina(){const T=ADM.cache.tienda,id=ADM.store;if(M346.busy||A318.busy||!m346On()||!T||T.id!==id)return;
+  const nv=+T.vendedores||0,hace=T.ultima_venta?Math.floor((Date.now()-Date.parse((''+T.ultima_venta).slice(0,10)+'T12:00:00-05:00'))/864e5):99;
+  const t=await appPrompt('¿Eliminar la tienda '+(T.nombre||id)+' ('+id+')?\n\n'+(hace<=7?'⚠ OJO: esta tienda está vendiendo (última venta '+(hace<=0?'hoy':hace===1?'ayer':'hace '+hace+' días')+').\n\n':'')
+    +'Pasa a la Papelera y '+(nv?'ni el dueño ni '+(nv===1?'su vendedor':'sus '+nv+' vendedores')+' pueden':'el dueño no puede')+' entrar. Los datos quedan guardados y la puedes restaurar.\n\nSi algún equipo tiene ventas sin subir, no subirán mientras esté en la Papelera.\n\nPara confirmar, escribe ELIMINAR','');
+  if(t==null||M346.busy)return;if((''+t).replace(/\s+/g,'').toUpperCase()!=='ELIMINAR')return appAlert(ADM_ERR['dato_invalido:eliminar']);
+  M346.busy=true;const bl=[],q={p_store:id,p_confirmar:'ELIMINAR'};let err=null,sin=[];toast('Un momento…');
+  try{const c=await admRpc('relax_admin_eliminar_tienda',{...q,p_revisar:true});err=c.error||null;
+    if(!err&&!c.data.ya){for(const d of c.data.duenos||[]){if(d.bloqueada)continue;bl.push(d);const b=await admFn('bloquear',{user_id:d.user_id});if(!b||b.error||!b.ok){err=(b&&b.error)||{code:'error_servidor'};break;}}
+      if(!err){const r=await admRpc('relax_admin_eliminar_tienda',{...q,p_revisar:false,p_bloqueadas:bl.map(d=>d.user_id)});err=r.error||null;}
+      if(err){   /* ¿alcanzó a quedar en la Papelera y solo se perdió la respuesta? Si no, se deshace el bloqueo */
+        const L=await m346Lee(true);if(L&&L.some(x=>x.id===id))err=null;else for(const d of bl){const b=await admFn('desbloquear',{user_id:d.user_id});if(!b||b.error||!b.ok)sin.push(d.usuario);}}}
+  }finally{M346.busy=false;}
+  if(err)return appAlert(admErrTxt(err)+(sin.length?'\n\nLa tienda sigue en la lista, pero la cuenta «'+sin.join('», «')+'» pudo quedar bloqueada: revísala y toca «Volver a permitir».':''));
+  toast('Tienda en la Papelera');ADM.cache.resumen=null;await m346Lee(true);admGo('tiendas');}
+async function m346Restaura(id,n){if(M346.busy||!m346On())return;if(!await appConfirm('¿Restaurar la tienda '+n+'?\n\nVuelve a la lista con todos sus datos, y el dueño entra otra vez con su contraseña de siempre.')||M346.busy)return;
+  M346.busy=true;let r=null;const sin=[];toast('Un momento…');
+  try{r=await admRpc('relax_admin_restaurar_tienda',{p_store:id});if(!r.error)for(const d of r.data.desbloquear||[]){const b=await admFn('desbloquear',{user_id:d.user_id});if(!b||b.error||!b.ok)sin.push(d.usuario);}}finally{M346.busy=false;}
+  if(r.error)await appAlert(admErrTxt(r.error));else{toast('Tienda restaurada');const f=+r.data.faltan||0;
+    const ya=r.data.siguen_bloqueados||[];if(ya.length)await appAlert('La tienda volvió. La cuenta «'+ya.join('», «')+'» ya estaba bloqueada antes y sigue así: si quieres que entre, toca «Volver a permitir» en su ficha.');
+    if(sin.length)await appAlert('La tienda volvió, pero falta «Volver a permitir» a «'+sin.join('», «')+'»: tócalo en su ficha.');if(f)await appAlert(f+' vendedor'+(f===1?' tiene':'es tienen')+' que entrar otra vez con el código QR.');}
+  ADM.cache.resumen=null;await m346Lee(true);admGo('tiendas');}
+async function m346Borra(id){const x=(M346.L||[]).find(t=>t.id===id);if(!x||M346.busy||A318.busy||!m346On())return;const n=(v,a,b)=>(+v||0).toLocaleString('es-CO')+' '+(+v===1?a:b);
+  const t=await appPrompt('¿Borrar para siempre la tienda '+x.nombre+' ('+id+')?\n\nTiene '+n(x.productos,'producto','productos')+', '+n(x.clientes,'cliente','clientes')+' y '+(x.ultima_venta?'su última venta fue '+admVenta(x.ultima_venta):'ninguna venta')
+    +'.\n\nSe borran las cuentas del dueño y de los vendedores, y todos los datos: productos, clientes, ventas, inventario y caja.\n\n⚠ NO SE PUEDE DESHACER.\n\nPara confirmar, escribe BORRAR','');
+  if(t==null||M346.busy)return;if((''+t).replace(/\s+/g,'').toUpperCase()!=='BORRAR')return appAlert(ADM_ERR['dato_invalido:borrar']);
+  M346.busy=true;let r=null;toast('Borrando…');const q={p_store:id,p_confirmar:'BORRAR'};
+  try{r=await admRpc('relax_admin_borrar_tienda',q);if(r.error&&/^(sin_conexion|error_servidor)$/.test(r.error.code))r=await admRpc('relax_admin_borrar_tienda',q);}finally{M346.busy=false;}   /* se perdió la respuesta: repetir no borra dos veces */
+  if(r.error)await appAlert(admErrTxt(r.error));else toast('Tienda borrada para siempre');ADM.cache.resumen=null;await m346Lee(true);admGo('tiendas');}
+document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-m346]');if(!el||!el.closest('#adm301'))return;e.stopPropagation();const a=el.dataset.m346;
+  (a==='elimina'?m346Elimina():a.startsWith('borra:')?m346Borra(a.slice(6)):m346Restaura(a.slice(a.indexOf(':')+1),el.dataset.n||'')).catch(x=>{M346.busy=false;console.error('mods346',x);appAlert(ADM_ERR.error_servidor);});},true);
 </script>

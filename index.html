@@ -9995,7 +9995,7 @@ async function mnNativeOrder(record,purchase,ret){   /* mods169: ret = devolver 
   y=mnNativeLine(doc,t('po_issue')+':  '+(purchase?record.issue||'':record.date||''),y,13,18);
   {const u320=purchase?'':m320Upd(record);y=mnNativeLine(doc,t('po_due')+':  '+(record.due||''),y,13,u320?18:23);if(u320)y=mnNativeLine(doc,t('m320_upd')+':  '+u320,y,13,23);}   /* mods320 */
   /* mods169: sin el folio a la derecha (MN no lo imprime) */
-  y=(!purchase&&m319On())?m319Products(doc,mnNativeNeed(doc,Math.max(170,y),40),qtLines(record)):mnNativeProducts(doc,mnNativeNeed(doc,Math.max(170,y),40),alphaLines(purchase?(record.lines||[]).map(l=>typeof po9Show==='function'?po9Show(l):l):(record.lines||[]).map(qtShowLine)).map(l=>{const price=purchase?l.cost:l.price;return [String(nmV(l.name))+(!purchase&&typeof m328QTc==='function'?m328QTc(l):''),fmtQty(l.q)+mSuf(lineIsM(l)),mnAmount(price),mnAmount(l.subtotal!=null?l.subtotal:(+price||0)*(+l.q||0))];}));
+  y=(purchase?m347On():m319On())?m319Products(doc,mnNativeNeed(doc,Math.max(170,y),40),purchase?m347Lines(record)/* mods347 */:qtLines(record)):mnNativeProducts(doc,mnNativeNeed(doc,Math.max(170,y),40),alphaLines(purchase?(record.lines||[]).map(l=>typeof po9Show==='function'?po9Show(l):l):(record.lines||[]).map(qtShowLine)).map(l=>{const price=purchase?l.cost:l.price;return [String(nmV(l.name))+(!purchase&&typeof m328QTc==='function'?m328QTc(l):''),fmtQty(l.q)+mSuf(lineIsM(l)),mnAmount(price),mnAmount(l.subtotal!=null?l.subtotal:(+price||0)*(+l.q||0))];}));
   mnNativeTotal(doc,y+20,[...(!purchase&&typeof m328QR==='function'?m328QR(record,true).map(r=>[r[0]+' '+moneySym(),mnAmount(r[1])]):[]),[t('total').toUpperCase()+' '+moneySym(),mnAmount(record.total)]]);const fname=purchase?title+' '+record.folio+'.pdf':'cotizacion.pdf';   /* mods169: nombre de MN */
   if(ret)return {blob:doc.output('blob'),name:fname};mnPdfDone(doc,fname);
 }
@@ -11063,7 +11063,7 @@ function poExportCSV(){
 }
 function poText(o){const cfg=receiptCfg();const f=n=>Math.round(+n||0).toLocaleString(numLoc());
   return [(cfg.name||'').toUpperCase(),t('po_title')+' #'+o.folio+' · '+(o.issue||''),o.due?t('po_due')+': '+o.due:'',o.provider?t('cp_provider')+': '+o.provider:'','',
-    ...alphaLines((o.lines||[]).map(l=>typeof po9Show==='function'?po9Show(l):l)).map(l=>qtyLoc(+l.q||0)+' x '+(''+(l.name||'')).replace(/^\.{3}\s*/,'')),'',o.note||''].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n');}
+    ...(m347On()?m347Txt(o)/* mods347 */:alphaLines((o.lines||[]).map(l=>typeof po9Show==='function'?po9Show(l):l)).map(l=>qtyLoc(+l.q||0)+' x '+(''+(l.name||'')).replace(/^\.{3}\s*/,''))),'',o.note||''].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n');}
 function poWhatsApp(){const o=poById(state.poOpen);if(!o)return;const pv=(o.provId&&provById(o.provId))||provByName(o.provider);const ph=pv&&(pv.phone||pv.phone2);
   window.open((ph?waHref(ph):'https://wa.me/')+'?text='+encodeURIComponent(poText(o)),'_blank');}
 async function poPDF(){const o=poById(state.poOpen);if(!o)return;try{toast(t('po_pdf_gen'));await mnNativeOrder(o,true);}catch(e){console.error('PDF orden',e);toast(t('io_err'));}}
@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222234307';
+const APP_VERSION='20261223074358';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29862,4 +29862,14 @@ async function m346Borra(id){const x=(M346.L||[]).find(t=>t.id===id);if(!x||M346
   if(r.error)await appAlert(admErrTxt(r.error));else toast('Tienda borrada para siempre');ADM.cache.resumen=null;await m346Lee(true);admGo('tiendas');}
 document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-m346]');if(!el||!el.closest('#adm301'))return;e.stopPropagation();const a=el.dataset.m346;
   (a==='elimina'?m346Elimina():a.startsWith('borra:')?m346Borra(a.slice(6)):m346Restaura(a.slice(a.indexOf(':')+1),el.dataset.n||'')).catch(x=>{M346.busy=false;console.error('mods346',x);appAlert(ADM_ERR.error_servidor);});},true);
+/* ===== mods347 (23-dic-2026, pedido de Richard por medio de Fabio): la ORDEN DE COMPRA al proveedor con las columnas de la factura
+   (mods319): «Cant. | Presentación | Descripción | Precio | SubTotal», en el PDF, el JPG y el texto de WhatsApp. La presentación ya venía guardada
+   en la línea (pk, mods263): aquí solo se muestra; no se guarda nada nuevo y las órdenes viejas salen igual de bien. Una línea sin presentación dice
+   «Unidad» (o «Metro» si el producto se vende por distancia). El orden de las líneas, los precios, los subtotales y el total son los de siempre.
+   Se usa en mnNativeOrder y poText. Interruptor: localStorage abanico.m347='0' → como antes (también si se apagan mods319 o mods263). ===== */
+function m347On(){try{return localStorage.getItem('abanico.m347')!=='0'&&m319On();}catch(_){return true;}}
+function m347Lines(o){return alphaLines(((o&&o.lines)||[]).filter(Boolean).map(l=>({name:po9Show(l).name,l}))).map(x=>{const l=x.l,k=po9On()?po9Pk(l):null,m=l.m!=null?!!l.m:isDist(l.pid!=null?P(+l.pid):null),n=nmV(l.name);
+  return k?{name:n,pn:n,p319:m319Pk(k,m?'m':'und'),qty:k.c,price:k.p,subtotal:l.subtotal!=null?+l.subtotal:k.c*k.p}
+    :{name:n,qty:+l.q||0,...(m?{m:true}:{}),price:l.cost,subtotal:l.subtotal!=null?+l.subtotal:(+l.cost||0)*(+l.q||0)};});}
+function m347Txt(o){return m347Lines(o).map(l=>qtyLoc(l.p319?l.p319.c:l.qty)+' x '+(''+m319Name(l)).replace(/^\.{3}\s*/,'')+' · '+m319Pres(l));}   // «3 x GOMAS SURTIDAS · Display x12 (36 und)» · «15 x BOMBILLO · Unidad»
 </script>

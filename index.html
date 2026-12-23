@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261223143827';
+const APP_VERSION='20261223150516';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -30106,7 +30106,7 @@ function m349Hist(s){const H=s&&s.hist;return Array.isArray(H)&&H.some(x=>x&&x.p
       probar otra vez; el motivo (sin nombres) va en «detalle», que ya existía. Con una venta de otro equipo abre cuando el cajero toca con cuánto pagan,
       una sola vez. El interruptor y «Probar cajón» también quedan junto a las dos impresoras.
    Sin cambios en el servidor ni en los datos guardados. Tiendas: M351_TIENDAS. Por equipo: localStorage abanico.m351 = '0' apaga, '1' enciende. ===== */
-const M351_TIENDAS=['TDA-CYJT'];   /* Complex Store; las demás, con permiso de Fabio */
+const M351_TIENDAS=['TDA-CYJT','TDA-6OVY'];   /* Complex Store y Suescun; las demás, con permiso de Fabio */
 const M351={cur:null,cola:[],nueva:null,det:'',err:{},t:null,vistas:new Set(),n:{abre:0,avisa:0,calle:0}};
 /* cur: la venta que está en la ventana {id,remota,paga,otro,ot,ef,anul,otra} (dinero en centavos); cola: ventas de otros equipos que esperan; det: por qué no abrió el cajón */
 const M351_V='abanico.m351v',M351_CJ='abanico.m351caja',M351_FRESCA=600000,M351_ESPERA=1800000;

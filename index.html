@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222183628';
+const APP_VERSION='20261222202525';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29774,4 +29774,17 @@ document.addEventListener('click',e=>{try{const T=e.target&&e.target.closest?e.t
   rjRender();}catch(er){try{console.error('mods342 toque',er);}catch(_){}}},true);
 /* registrada la visita del que estaba escogido, sigue el siguiente */
 {const _a=rjAddVisit;rjAddVisit=function(rd,c){const r=_a.apply(this,arguments);try{if(c&&''+c.id===M342.cur)M342.cur='';if(M342.ok&&!(arguments[2]&&arguments[2].auto))M342.ok=null;}catch(_){}return r;};}
+/* ==== mods343 (22-dic-2026): LOS NÚMEROS QUE SE SALTABA UN CELULAR ====
+   Visto en Suescun: el 9-dic dos equipos vendieron en el mismo segundo y las dos ventas quedaron #11550; desde ahí un celular se saltaba un número en casi cada venta. Fabio: «Sí, hazlo en ese orden».
+   LA CAUSA: cuando dos registros traen el mismo número, fixFolioClash le pone otro al de ESTE equipo. Si ese registro venía de la nube, el cambio se hacía SOBRE la copia de la nube (la que queda de base):
+   al comparar, todo se veía igual, nada se subía, y cada vez que se bajaba la lista volvía a apartar un número.
+   AHORA: 1) el número nuevo va en una COPIA: la copia de la nube queda como llegó, la diferencia se ve y se sube; se corrige una vez y ya.
+          2) lo que ya está en la nube desde hace más de un día se deja con su número (ya se entregó el recibo): no se renumera ni aparta números. Un equipo que venía atrapado se arregla solo al bajar la lista.
+   Vale para ventas y compras. No cambia nada guardado. Por equipo: localStorage abanico.fol343 = '0' deja lo de antes. */
+function m343On(){try{return localStorage.getItem('abanico.fol343')!=='0';}catch(_){return true;}}
+{const _f=fixFolioClash;fixFolioClash=function(key,list,remoteMap){if(!m343On())return _f.apply(this,arguments);
+  const me=deviceId(),dia=Date.now()-864e5,nube=x=>remoteMap&&remoteMap.has(''+x.id)?0:1,by=new Map();let max=0;
+  list.forEach((x,i)=>{if(!x||x.folio==null)return;const f=+x.folio;if(isFinite(f)&&f>max)max=f;if(x.dev==null)return;const k=''+x.folio;if(!by.has(k))by.set(k,[]);by.get(k).push([x,i]);});
+  by.forEach(g=>{if(g.length<2)return;g.sort((a,b)=>(nube(a[0])-nube(b[0]))||((a[0].ts||0)-(b[0].ts||0))||(''+a[0].id).localeCompare(''+b[0].id));   /* el mismo orden de siempre: conserva el número el que ya estaba en la nube; entre iguales, el primero */
+    g.slice(1).forEach(([x,i])=>{if(x.dev!==me)return;if(!nube(x)&&(+x.ts||0)<dia)return;list[i]=Object.assign({},x,{folio:++max});});});};}
 </script>

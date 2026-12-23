@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261222210345';
+const APP_VERSION='20261222213830';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -29797,4 +29797,17 @@ function m344Va(){try{if(localStorage.getItem('abanico.ent344')==='0')return fal
 {const _u=authSignUp;authSignUp=async function(){const t=M344=Date.now();try{return await _u.apply(this,arguments);}finally{if(M344===t)M344=0;}};}
 {const _s=authSubmit;authSubmit=async function(){if(m344Va())return;return _s.apply(this,arguments);};}
 {const _c=cadLoginDo;cadLoginDo=async function(){if(m344Va())return;return _c.apply(this,arguments);};}
+/* ==== mods345 (22-dic-2026): RELAX ADMIN — «Borrar cuenta» se confirma escribiendo BORRAR ====
+   Fabio, desde el iPhone: escribe el usuario correcto y sale «El usuario escrito no coincide». Antes eran dos cajas seguidas (¿Borrar? → escribe el usuario): si el toque en «Sí» llega
+   dos veces, el segundo contesta la caja del usuario vacía; y un usuario de 17 a 21 letras es fácil de escribir distinto (con espacios, por ejemplo).
+   Ahora es UNA caja: dice qué cuenta y de qué tienda, y pide escribir BORRAR (da igual mayúsculas o espacios). Al servidor le llega lo mismo de siempre (el usuario de esa cuenta) y él vuelve
+   a revisar todo: que sea Fabio, que sea la cuenta de un dueño y que no administre el catálogo. Lo demás de Relax Admin no cambia. Por equipo: localStorage abanico.bor345 = '0' deja lo de antes. */
+function m345On(){try{return localStorage.getItem('abanico.bor345')!=='0';}catch(_){return true;}}
+{const _f=a318Accion;a318Accion=async function(k,v,el){if(k!=='borrar'||!m345On())return _f.apply(this,arguments);
+  if(A318.busy||!a318P())return;const u=(el&&el.dataset.u)||'',T=ADM.cache&&ADM.cache.tienda,n=T&&T.id===ADM.store?(''+(T.nombre||'')).trim():'';if(!u||!v)return;
+  const t=await appPrompt('¿Borrar la cuenta «'+u+'»'+(n?' de la tienda '+n:'')+'?\n\nSe borra para siempre y NO se puede deshacer. La tienda y sus datos quedan guardados, pero nadie podrá entrar con esa cuenta.\n\nSi solo quieres que no entre, usa «Bloquear».\n\nPara confirmar, escribe BORRAR','');
+  if(t==null||A318.busy)return;if((''+t).replace(/\s+/g,'').toUpperCase()!=='BORRAR')return appAlert('No se borró nada. Para borrar la cuenta tienes que escribir BORRAR.');
+  let r=null;A318.busy=true;try{toast('Un momento…');r=await admFn('borrar_cuenta',{user_id:v,confirmar:u});}finally{A318.busy=false;}
+  if(!r||r.error||!r.ok)return appAlert(admErrTxt(r&&r.error));toast('Cuenta borrada');
+  if(ADM.view==='tienda'&&ADM.store)admTienda(ADM.store);else if(ADM.view==='tiendas')admTiendas();};}
 </script>

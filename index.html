@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261224122159';
+const APP_VERSION='20261224144116';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -30915,4 +30915,203 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)for(const 
   Object.assign(I18N.en,{m358_volvio:'The call with Lax ended when you left Relax. Tap the bubble to continue',m358_volvio2:'The call with Lax ended when you left Relax. Open Lax to continue'});
   const c=document.createElement('style');c.id='m358Style';c.textContent='#m354b.on,#m354b.on.m357,#m354b.on.alto{z-index:78}#m354x.on{z-index:77}';document.head.appendChild(c);
 }catch(e){console.error('mods358',e);}})();
+/* ===== mods360 (24-dic-2026, autorizado por Fabio en la versión privada): SUESCÚN — EL TICKET SALE POR SU IMPRESORA, IMPRIMIR NUNCA SE QUEDA CALLADO Y EL ESCÁNER
+   SIEMPRE CIERRA EL RECIBO. Diagnóstico: cambios/suescun_2026-12-24/DIAGNOSTICO_suescun.md · informe: cambios/mods360/INFORME_mods360.md
+   A. IMPRIMIR EN EL PC (en el celular no cambia nada):
+      · Con la tienda en Formato Normal y sin «Impresora para ticket» escogida, el ticket iba a la ventana de Windows. Ahora va directo a la impresora de tickets: la que
+        ya usan los celulares de la tienda por este PC; si no, la que se había escogido antes; si no, la única de tickets conectada. Si hay varias y no se sabe, se pregunta
+        ahí mismo, dentro del recibo. La primera vez: «¿Salió el ticket?» — «Sí, salió» la deja guardada como «Impresora para ticket» (y el cajón la sigue).
+      · Debajo del botón queda escrito por dónde salió o por qué no, y siempre se puede probar otra impresora. Cada toque en Imprimir dice algo.
+      · La ventana de impresión: una preparación a medias (Relax tapado o minimizado) dejaba mudas todas las siguientes. Ahora no espera a que la ventana se dibuje, tiene
+        límite de tiempo, y si el navegador no abre su ventana, se dice.
+      · Hoja va por la de hojas (la Epson). El programa de Windows no recibe hojas: se abre la ventana de impresión y se dice cuál escoger; ya no dice «Sale por» la de tickets.
+   B. EL ESCÁNER cierra «Venta Registrada» y agrega el producto también: después de tocar Ticket u Hoja, mientras imprime, con la pregunta «¿Imprimir?» encima y con el
+      cursor en «Otro valor». Un código que no existe deja el recibo abierto con su aviso; el recibo abierto desde el historial sigue sin cerrarse (como hoy).
+      Y no se pierde ninguna lectura si el PC se frena un momento (p. ej. al guardar la venta): el ritmo de la pistola se mide con la hora en que llegó cada tecla, no con
+      la hora en que la app alcanzó a atenderla.
+   Sin cambios en el servidor ni en los datos de la tienda. Lo de cada PC: localStorage abanico.m360imp = {prov, no, sis}.
+   Tiendas: M360_TIENDAS. Por equipo: localStorage abanico.m360 = '0' apaga, '1' enciende. ===== */
+const M360_TIENDAS=['TDA-CYJT','TDA-6OVY'];   /* Complex Store y Suescun; las demás, con permiso de Fabio */
+const M360_K='abanico.m360imp';
+const M360={est:new Map(),usa:null,av:'',pv:'',cel:null,leidas:new Set(),mem:null,ts:0,te:0,ev:null,lts:0,tar:0};
+/* est: venta → lo que se lee debajo de Imprimir; usa: la impresora con la que imprEnviar imprime esta vez; av: el último aviso; pv: cómo terminó la ventana de impresión;
+   cel: la impresora por la que los celulares sacan sus tickets en este PC; leidas: ventas cuyo recibo cerró la pistola */
+function m360On(){let s=null;try{s=localStorage.getItem('abanico.m360');}catch(_){}if(s==='0')return false;if(s==='1')return true;
+  try{return !M360_TIENDAS||M360_TIENDAS.includes(''+((state.profile&&state.profile.id)||''));}catch(_){return false;}}
+function m360Pc(){try{return imprEsPC()&&m326On()&&m360On();}catch(_){return false;}}
+(function(){try{
+  Object.assign(I18N.es,{m360_va:'Enviando a la impresora…',m360_env:'Enviado a {p}',m360_sal:'¿Salió el ticket?',m360_si:'Sí, salió',m360_no:'No, probar otra',m360_otra:'¿No salió? Probar otra impresora',m360_esc:'Escoger la impresora de tickets',
+    m360_q:'¿Cuál es la impresora de tickets?',m360_qs:'Toca una y el ticket sale por ahí.',m360_nos:'no salió',m360_win:'Abrir la ventana de impresión',m360_vent:'Se abrió la ventana de impresión.',m360_venth:'Escoge ahí {p}.',m360_viah:'la ventana de impresión (escoge {p})',
+    m360_novent:'El navegador no abrió la ventana de impresión. Cierra Relax, ábrelo otra vez y vuelve a tocar Imprimir.',m360_ocup:'Todavía se está preparando otra impresión. Espera unos segundos y vuelve a tocar.',
+    m360_prog:'El programa de impresión de este PC no responde. Ábrelo (o reinicia el PC) y vuelve a tocar Imprimir.',m360_nohay:'No hay ninguna impresora de tickets conectada a este PC. Revisa que esté prendida y con el cable puesto.',
+    m360_busca:'Buscar otra vez',m360_listo:'Listo: los tickets salen por {p}',m360_noventa:'No encontré esa venta en este equipo. Ábrela otra vez y toca Imprimir.',m360_viaq:'la impresora que escojas al imprimir',
+    m360_nota:'Todavía no has escogido la impresora de tickets. Al imprimir un ticket, Relax la busca y te pregunta si salió.'});
+  Object.assign(I18N.en,{m360_va:'Sending to the printer…',m360_env:'Sent to {p}',m360_sal:'Did the ticket come out?',m360_si:'Yes, it did',m360_no:'No, try another',m360_otra:'Didn’t come out? Try another printer',m360_esc:'Choose the ticket printer',
+    m360_q:'Which one is the ticket printer?',m360_qs:'Tap one and the ticket prints there.',m360_nos:'did not print',m360_win:'Open the print window',m360_vent:'The print window was opened.',m360_venth:'Choose {p} there.',m360_viah:'the print window (choose {p})',
+    m360_novent:'The browser did not open the print window. Close Relax, open it again and tap Print.',m360_ocup:'Another print is still being prepared. Wait a few seconds and tap again.',
+    m360_prog:'This PC’s printing program is not responding. Open it (or restart the PC) and tap Print again.',m360_nohay:'No ticket printer is connected to this PC. Check that it is on and its cable is plugged in.',
+    m360_busca:'Search again',m360_listo:'Done: tickets print on {p}',m360_noventa:'That sale was not found on this device. Open it again and tap Print.',m360_viaq:'the printer you choose when printing',
+    m360_nota:'You have not chosen the ticket printer yet. When you print a ticket, Relax finds it and asks you if it came out.'});
+  const st=document.createElement('style');st.id='m360css';
+  st.textContent='.m360st{display:none}.m360st.on{display:block;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:11px 12px;text-align:center;font-size:14.5px;overflow-wrap:anywhere}'+
+    '.m360st b{font-weight:700}.m360st.ok{border-color:#1f7a45}.m360st.mal{background:#fdecec;border-color:#9b1c1c;color:#9b1c1c}.m360st .m360p{font-size:16px;font-weight:700;margin-top:8px}.m360st .m360s{font-size:12.5px;opacity:.8;margin-top:2px}'+
+    '.m360b{display:flex;gap:8px;margin-top:9px}.m360b.col{flex-direction:column}.m360b button{flex:1;min-height:46px;padding:6px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:15px;font-weight:700;cursor:pointer;overflow-wrap:anywhere}'+
+    '.m360b button.si{background:#1f7a45;border-color:#1f7a45;color:#fff}.m360b button.gris{font-weight:500}.m360b button small{display:block;font-weight:500;font-size:12px;opacity:.75}.m360l{border:0;background:none;color:inherit;font:inherit;font-size:13.5px;text-decoration:underline;padding:10px 6px 2px;cursor:pointer}';
+  document.head.appendChild(st);
+}catch(e){try{console.error('mods360 textos',e);}catch(_){}}})();
+
+/* ---------- A. la impresora de tickets de este PC ---------- */
+function m360P(){let o=M360.mem;try{const x=JSON.parse(localStorage.getItem(M360_K)||'null');if(x&&typeof x==='object')o=x;}catch(_){}o=o||{};return {prov:typeof o.prov==='string'?o.prov:'',no:Array.isArray(o.no)?o.no.map(String):[],sis:!!o.sis};}
+function m360Pon(x){const o=Object.assign(m360P(),x);M360.mem=o;try{localStorage.setItem(M360_K,JSON.stringify(o));}catch(_){}return o;}
+/* las mismas reglas del programa del PC para reconocer una impresora de tickets por su nombre; «Digital POS» es una de ellas */
+const M360_SI=/relax|digital\s*pos|xprinter|\bxp\b|\bpos\b|recibo|receipt|ticket|termic|thermal|58\s*mm|80\s*mm|(^|[^0-9])(58|80)([^0-9]|$)|generic|text\s*only|\btm-/i;
+const M360_HOJA=/xps|pdf|fax|onenote|microsoft|adobe|expression|inkjet|deskjet|officejet|laser|pixma|ecotank|envy|workforce|epson\s*(xp|et|wf|l\d)/i;
+/* las conectadas que pueden ser la de tickets: primero la que ya usan los celulares, después las que se reconocen; las que «no salió», al final */
+function m360Lista(E){const P=m360P(),peso=n=>(P.no.includes(n)?100:0)+(n===m360CelN()?0:n===m360Antes()?1:M360_SI.test(n)?2:3);
+  return [...new Set((E&&E.ok&&Array.isArray(E.impresoras)?E.impresoras:[]).filter(n=>typeof n==='string'&&n&&!M360_HOJA.test(n)))].map((n,i)=>[n,peso(n),i]).sort((a,b)=>a[1]-b[1]||a[2]-b[2]).map(x=>x[0]);}
+function m360Antes(){const c=imprCfg();return c.impElegida&&c.impresora&&c.impresora!==IMPR_SIS&&!prnParse(c.impresora)?c.impresora:'';}   /* la que se escogió cuando había una sola lista */
+function m360CelN(){return (M360.cel&&M360.cel.v)||'';}
+/* por dónde sacan los celulares sus tickets en ESTE PC: sus pedidos ya guardados (los mismos documentos que este PC lee para imprimirlos). Solo lee; espera 2,5 s como mucho */
+async function m360Cel(){if(M360.cel&&Date.now()-M360.cel.at<600000)return M360.cel.v;let v='',leyo=false;
+  try{await Promise.race([new Promise(r=>setTimeout(r,2500)),(async()=>{const c=await prnSb();if(!c)return;const r=await c.sb.from('store_docs').select('doc_key,data').eq('store_id',c.id).like('doc_key',PRN_JOB+'%');if(!r||r.error||!Array.isArray(r.data))return;leyo=true;
+      const me=deviceId();let at='';r.data.forEach(x=>{const d=x&&x.data;(d&&Array.isArray(d.jobs)?d.jobs:[]).forEach(j=>{if(j&&j.pc===me&&j.printer&&!M360_HOJA.test(j.printer)&&(''+(j.at||''))>at){at=''+j.at;v=''+j.printer;}});});})()]);}catch(_){}
+  if(leyo)M360.cel={at:Date.now(),v};return v;}
+/* la de hojas (Fabio, 24-dic: Ticket por la Digital POS y Hoja por la Epson): la escogida; si no, la única que hay conectada (las copias que hace Windows de la misma cuentan como una) */
+const M360_VIRT=/xps|pdf|fax|onenote|microsoft|adobe/i;
+function m360HojaN(E){const o=m326ImpGet().hoja;if(typeof o==='string'&&o&&o!==IMPR_SIS&&!prnParse(o))return o;
+  const L=(E&&E.ok&&Array.isArray(E.impresoras)?E.impresoras:[]).filter(n=>typeof n==='string'&&M360_HOJA.test(n)&&!M360_VIRT.test(n)),base=n=>n.replace(/\s*\((copiar|copia|copy)\s*\d*\)\s*$/i,''),B=[...new Set(L.map(base))];
+  return B.length===1?(L.includes(B[0])?B[0]:L[0]):'';}
+/* sin «Impresora para hoja» escogida, la hoja no se manda a la de tickets si hay una de hojas (solo con un programa que recibe hojas) */
+function m360HojaUsa(E,c){if(!E||!E.ok||!E.pdf||typeof m326ImpGet().hoja==='string'||(c.impresora===IMPR_SIS&&c.impElegida))return '';const n=c.impresora&&c.impresora!==IMPR_SIS?c.impresora:E.impresora||'';return M360_SI.test(n)&&!M360_HOJA.test(n)?m360HojaN(E):'';}
+/* ¿la impresora de tickets está escogida? Escoger la de hoja dejaba «ventana de impresión» en la de tickets sin que nadie la eligiera: esa no cuenta */
+function m360Fija(){const v=m326ImpGet().ticket;return typeof v==='string'?(v!==IMPR_SIS||m360P().sis):m326LadoTienda()==='ticket';}
+/* la que hay que usar sin estar escogida: '' = no se sabe (hay varias) */
+function m360Cual(E){const L=m360Lista(E),P=m360P(),va=n=>n&&L.includes(n)&&!P.no.includes(n);if(va(P.prov))return P.prov;if(m360Fija())return '';
+  if(va(m360CelN()))return m360CelN();const a=m360Antes();if(va(a)&&M360_SI.test(a))return a;const T=L.filter(n=>M360_SI.test(n)&&!P.no.includes(n));return T.length===1?T[0]:'';}
+/* por dónde va a salir: {rm} otro PC · {sis} ventana de impresión · {usa,prov} por confirmar · {nom} la escogida · {pide} hay que preguntar */
+async function m360Destino(lado){const E=await imprEstadoReciente(),ok=!!(E&&E.ok),c=m326Cfg(),rm=prnParse(c.impresora);if(rm)return {rm};
+  const sis=c.impresora===IMPR_SIS&&(!!c.impElegida||!ok),prog=!ok&&!!c.puenteVisto,nom=c.impresora&&c.impresora!==IMPR_SIS?c.impresora:(ok&&E.impresora)||t('ip_default');
+  if(lado==='hoja'){const h=m360HojaUsa(E,c);if(h)return {usa:h,nom:h};return sis||(ok&&!E.pdf)?{sis:true,prog,hoja:m360HojaN(E)}:{nom,prog};}
+  if(!ok)return sis?{sis:true,prog}:{nom,prog};
+  if(!m360Fija())await m360Cel();const u=m360Cual(E);if(u)return {usa:u,nom:u,prov:true};
+  if(!m360Fija())return {pide:true};return sis?{sis:true}:{nom};}
+{const _f=m326Cfg;m326Cfg=function(){const c=_f.apply(this,arguments);if(M360.usa){c.impresora=M360.usa;c.impElegida=true;}return c;};}
+{const _f=toast;toast=function(m){M360.av=''+m;return _f.apply(this,arguments);};}
+
+/* ---------- lo que se lee debajo del botón Imprimir ---------- */
+function m360Di(k,x){x.at=Date.now();M360.est.delete(k);M360.est.set(k,x);if(M360.est.size>40)M360.est.delete(M360.est.keys().next().value);m326Pinta();if(x.k!=='va')m360Ve(k);}
+/* en una pantalla de PC el recibo no cabe entero: se corre solo lo necesario para que el resultado se vea */
+function m360Ve(k){try{const w=m360Barra(k),d=w&&w.querySelector('.m360st.on');if(!d)return;let p=d.parentElement;while(p&&!(p.scrollHeight>p.clientHeight+2&&/auto|scroll/.test(getComputedStyle(p).overflowY)))p=p.parentElement;if(!p)return;
+  const a=d.getBoundingClientRect(),b=p.getBoundingClientRect(),baja=Math.min(a.bottom-Math.min(b.bottom,innerHeight)+12,a.top-b.top-12);if(baja>0)p.scrollTop+=baja;}catch(_){}}
+function m360Html(k){const x=M360.est.get(k);if(!x||!m360Pc()||Date.now()-x.at>600000)return '';
+  const b=(a,l,c)=>`<button type="button" class="${c||''}" data-m360="${exEsc(a)}" data-m360id="${exEsc(k)}">${l}</button>`,T=s=>exEsc(t(s));
+  if(x.k==='lista'){const P=m360P();return (x.L.length?`<div class="m360p" style="margin:0">${T('m360_q')}</div><div class="m360s">${T('m360_qs')}</div>`:`<b>${T('m360_nohay')}</b>`)+
+    `<div class="m360b col">${x.L.map((n,i)=>b('p:'+i,exEsc(n)+(P.no.includes(n)?`<small>${T('m360_nos')}</small>`:''))).join('')}${b('win',T('m360_win'),'gris')}</div>${b('busca',T('m360_busca'),'m360l')}`;}
+  return `<b>${x.k==='ok'?'✓ ':''}${exEsc(x.tx)}</b>`+(x.k==='va'?'':x.prov?`<div class="m360p">${T('m360_sal')}</div><div class="m360b">${b('no',T('m360_no'))}${b('si',T('m360_si'),'si')}</div>`:x.otra?`<div>${b('no',T(x.imp?'m360_otra':'m360_esc'),'m360l')}</div>`:'');}
+function m360Pinta(){try{document.querySelectorAll('[data-m326bar]').forEach(w=>{const k=w.dataset.m326bar,h=m360Html(k),x=M360.est.get(k);let d=w.querySelector('.m360st');if(!d){if(!h)return;d=document.createElement('div');d.setAttribute('role','status');const v=w.querySelector('.m326via');if(v)v.insertAdjacentElement('afterend',d);else w.appendChild(d);}
+    d.className='m360st'+(h?' on '+x.k:'');if(d.dataset.h!==h){d.dataset.h=h;d.innerHTML=h;}});}catch(e){try{console.error('mods360 estado',e);}catch(_){}}}
+{const _f=m326Pinta;m326Pinta=function(){const r=_f.apply(this,arguments);m360Pinta();return r;};}
+{const _f=m326ShBar;m326ShBar=function(){const r=_f.apply(this,arguments);m360Pinta();return r;};}
+{const _f=m326Det;m326Det=function(){const r=_f.apply(this,arguments);m360Pinta();return r;};}
+function m360Barra(k){return [...document.querySelectorAll('.histdlg.on [data-m326bar],.sheetdlg.on [data-m326bar]')].find(w=>w.dataset.m326bar===k)||null;}
+/* mira otra vez qué está conectado y muestra la lista */
+async function m360Pide(k,sale){m360Di(k,{k:'va',tx:t('m360_busca')+'…',sale});let E=null;try{E=await puenteEstado(8000,true);if(E&&E.ok){IMPR_EST=E;IMPR_EST_T=Date.now();}}catch(_){}
+  if(!E||!E.ok){m360Di(k,{k:'mal',tx:t('m360_prog'),otra:true,sale});if(!m360Barra(k))toast(t('m360_prog'));return;}
+  const L=m360Lista(E);m360Di(k,{k:'lista',L,sale});if(m360Barra(k))return;
+  await imprEsperaAsk();const i=await appMenu(t('m360_q'),L.concat(t('m360_win')));if(i>=0)m360Elige(k,sale,i<L.length?L[i]:IMPR_SIS);}   /* sin el recibo a la vista: la misma pregunta en una ventana */
+function m360Elige(k,sale,n){if(n===IMPR_SIS){m326ImpPon('ticket',IMPR_SIS);m360Pon({prov:'',sis:true});}else m360Pon({prov:n,no:m360P().no.filter(x=>x!==n)});
+  if(m326Pos()!=='ticket')m326Set('ticket');M326_BUSY.delete(k);m360Di(k,{k:'va',tx:t('m360_va'),sale});return m326Imprimir(k,sale);}
+document.addEventListener('click',e=>{try{const b=e.target&&e.target.closest?e.target.closest('[data-m360]'):null;if(!b)return;e.preventDefault();e.stopPropagation();const k=b.dataset.m360id,a=b.dataset.m360,x=M360.est.get(k);if(!x||x.k==='va'||!m360Pc())return;
+    if(a==='si'){if(!x.imp)return;m326ImpPon('ticket',x.imp);m360Pon({prov:'',no:[],sis:false});m360Di(k,{k:'ok',tx:ti('m360_listo',{p:x.imp}),sale:x.sale});m326Pinta();return;}
+    if(a==='no'){if(x.imp){const P=m360P();m360Pon({prov:P.prov===x.imp?'':P.prov,no:[...new Set(P.no.concat(x.imp))]});}m360Pide(k,x.sale);return;}
+    if(a==='busca'){m360Pide(k,x.sale);return;}
+    if(a==='win'){m360Elige(k,x.sale,IMPR_SIS);return;}
+    if(a.indexOf('p:')===0&&x.L){const n=x.L[+a.slice(2)];if(n)m360Elige(k,x.sale,n);}
+  }catch(err){try{console.error('mods360 toque',err);}catch(_){}}},true);
+
+/* ---------- imprimir: siempre dice por dónde salió o por qué no ---------- */
+{const _f=imprEnviar;imprEnviar=async function(sale,o){if(!m360Pc()||!sale||sale.id==null||!sellerPrnOk())return _f.apply(this,arguments);
+  const k=''+sale.id,lado=m326Fmt()==='ticket'?'ticket':'hoja',di=x=>m360Di(k,Object.assign({sale},x));di({k:'va',tx:t('m360_va')});let D={},r=false;
+  try{D=await m360Destino(lado);if(D.pide){await m360Pide(k,sale);return false;}
+    M360.av='';M360.pv='';let p;M360.usa=D.usa||null;try{p=_f.call(this,sale,o);}finally{M360.usa=null;}   /* imprEnviar toma la impresora antes de su primera espera */
+    r=await p;}
+  catch(e){try{console.error('mods360 imprimir',e);}catch(_){}r=false;toast(t('ip_err')+': '+((e&&e.message)||e));}
+  if(D.rm){M360.est.delete(k);m360Pinta();return r;}   /* por el PC de la tienda: sus avisos de siempre */
+  const tk=lado==='ticket',imp=tk&&!D.sis?D.nom:'';
+  if(r===false)di({k:'mal',tx:D.prog?t('m360_prog'):(M360.av||t('ip_err')),imp,otra:tk});
+  else if(D.sis){const v=M360.pv;di(v&&v!=='ok'?{k:'mal',tx:t(v==='ocup'?'m360_ocup':v==='nada'?'m360_novent':'pv_print_err'),otra:tk}:{k:D.prog?'mal':'ok',tx:D.prog?t('m360_prog'):t('m360_vent')+(D.hoja?' '+ti('m360_venth',{p:D.hoja}):''),otra:tk});}
+  else{if(D.prov)m360Pon({prov:D.usa});   /* por confirmar: la próxima vez se usa la misma */
+    di({k:'ok',tx:ti('m360_env',{p:D.nom}),imp,prov:!!D.prov,otra:tk});}
+  return r;};}
+{const _f=m326Imprimir;m326Imprimir=async function(id,sale){if(m360On()){if(M326_BUSY.get(''+id))toast(t('m326_busy'));else if(!sale&&!(state.sales||[]).some(x=>x&&''+x.id===''+id)){toast(t('m360_noventa'));return false;}}return _f.apply(this,arguments);};}
+/* la ventana de impresión en el PC: igual que siempre, pero sin esperar a que Relax se dibuje (intent 'print'), con límite de tiempo en cada paso y diciendo si el navegador no la abrió */
+{const _f=pvPrint;pvPrint=async function(D0){if(!m360Pc())return _f.apply(this,arguments);
+  if(PV_PRINTING){M360.pv='ocup';toast(t('m360_ocup'));return;}
+  const D=(D0&&D0.blob)?D0:((PV&&PV.D)||PDF_DONE);if(!D||!D.blob){M360.pv='mal';toast(t('pv_print_err'));return;}
+  PV_PRINTING=true;const btn=document.querySelector('.pvprint');if(btn)btn.disabled=true;toast(t('pv_print_prep'));let task=null,vio=false;const bp=()=>{vio=true;};
+  try{const L=await pvTimeout(pvLib(),20000);task=L.getDocument({data:new Uint8Array(await D.blob.arrayBuffer()),isOffscreenCanvasSupported:!pvWebKit(),verbosity:0});
+    const doc=await pvTimeout(task.promise,30000),n=Math.min(doc.numPages,120);
+    let box=document.getElementById('pvPrintArea');if(!box){box=document.createElement('div');box.id='pvPrintArea';document.body.appendChild(box);}box.innerHTML='';
+    let st=document.getElementById('pvPrintCss');if(!st){st=document.createElement('style');st.id='pvPrintCss';document.head.appendChild(st);}
+    let pw=0,ph=0;
+    for(let i=1;i<=n;i++){const pg=await pvTimeout(doc.getPage(i),20000),v1=pg.getViewport({scale:1});if(i===1){pw=v1.width;ph=v1.height;}
+      const sc=Math.min(3,Math.max(2,900/v1.width)),vp=pg.getViewport({scale:sc}),c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
+      const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,c.width,c.height);await pvTimeout(pg.render({canvasContext:cx,viewport:vp,intent:'print'}).promise,20000);
+      const im=document.createElement('img');im.className='pvpp';im.alt='';im.src=c.toDataURL('image/jpeg',0.92);c.width=c.height=0;box.appendChild(im);}
+    st.textContent=`@page{size:${pw}pt ${ph}pt;margin:0}@media print{html,body{position:static!important;overflow:visible!important;height:auto!important;width:auto!important;background:#fff!important}body>*:not(#pvPrintArea){display:none!important}#pvPrintArea{display:block!important}#pvPrintArea .pvpp{display:block;width:${pw}pt;height:${ph}pt;break-after:page;page-break-after:always}#pvPrintArea .pvpp:last-child{break-after:auto;page-break-after:auto}}`;
+    await new Promise(r=>setTimeout(r,60));window.addEventListener('beforeprint',bp);window.print();
+    for(let i=0;i<15&&!vio;i++)await new Promise(r=>setTimeout(r,100));   /* el navegador avisa cuando de verdad abre su ventana */
+    M360.pv=vio?'ok':'nada';if(!vio)toast(t('m360_novent'));
+  }catch(e){try{console.error('imprimir',e);}catch(_){}M360.pv='mal';toast(t('pv_print_err'));}
+  finally{window.removeEventListener('beforeprint',bp);try{task&&task.destroy();}catch(_){}PV_PRINTING=false;if(btn)btn.disabled=false;
+    setTimeout(()=>{const b=document.getElementById('pvPrintArea');if(b&&!PV_PRINTING)b.innerHTML='';},1500);}};}
+
+/* ---------- «Sale por: …» dice la verdad ---------- */
+{const _f=m326Via;m326Via=function(){try{const E=IMPR_EST;if(m360Pc()&&E&&E.ok&&!prnParse(m326Cfg().impresora)){
+      if(m326Fmt()!=='ticket'){const h=m360HojaN(E);if(!E.pdf)return h?ti('m360_viah',{p:h}):t('m326_via_sys');const u=m360HojaUsa(E,m326Cfg());if(u)return u;}   /* el programa de Windows no recibe hojas: la ventana, y se dice cuál escoger */
+      else{const u=m360Cual(E);if(u)return u;if(!m360Fija())return t('m360_viaq');}}}catch(_){}
+  return _f.apply(this,arguments);};}
+{const _f=m326Estado;m326Estado=function(){const r=_f.apply(this,arguments);try{if(m360Pc()&&!m360Fija()&&!M360.cel)m360Cel().then(()=>m326Pinta(),()=>{});}catch(_){}return r;};}
+{const _f=m326BoxHtml;m326BoxHtml=function(){const h=_f.apply(this,arguments);try{if(!m360Pc()||m360Fija()||!(IMPR_EST&&IMPR_EST.ok))return h;const i=h.indexOf('data-m326lado="ticket"'),j=i<0?-1:h.indexOf('</select>',i);return j<0?h:h.slice(0,j+9)+`<div class="ipb-note m326warn" id="m360nota">${exEsc(t('m360_nota'))}</div>`+h.slice(j+9);}catch(_){return h;}};}
+document.addEventListener('change',e=>{try{const el=e.target;if(el&&el.dataset&&el.dataset.m326lado==='ticket'&&m360On())m360Pon({prov:'',no:[],sis:el.value===IMPR_SIS});}catch(_){}},true);
+
+/* ---------- B. la pistola cierra «Venta Registrada» en todos los casos ---------- */
+/* tocar Ticket u Hoja rehace la ventana por dentro: sigue siendo el recibo de la venta recién guardada */
+{const _f=m326ShRehacer;m326ShRehacer=function(){const era=m360On()&&!!SH&&SH===M348.rec,r=_f.apply(this,arguments);if(era)M348.rec=SH;return r;};}
+/* con la pregunta «¿Imprimir?» encima, leer responde «No» */
+function m360Ask(){const d=document.getElementById('askdlg');return !!(d&&d.classList.contains('on')&&d.querySelector('.m326ask'));}
+{const _f=m348Ctx;m348Ctx=function(){const c=_f.apply(this,arguments);if(c||!m360On()||!m360Ask()||!m348Pist()||!m348Libre())return c;const l=topLayer(),s=document.getElementById('sharedlg');
+  return l&&l.id==='askdlg'&&s&&s.classList.contains('on')&&state.screen==='nueva'&&SH&&SH===M348.rec&&!state.quoteMode&&!state.editSale?'recibo':null;};}
+{const _f=imprPreguntar;imprPreguntar=async function(sale){if(!m360On()||!m326On()||!sale)return _f.apply(this,arguments);
+  const k=''+sale.id;M360.leidas.delete(k);await new Promise(r=>setTimeout(r,450));await imprEsperaAsk();if(M360.leidas.has(k))return;   /* ya va en la venta siguiente: no se le pregunta encima */
+  const p=appConfirmL(ti('ip_ask_q',{f:sale.folio||sale.id}),t('ip_ask_no'),m326Lbl()),w=m326AskPon();let ok=false;try{ok=await p;}finally{m326AskQuita(w);}
+  if(ok)await m326Imprimir(sale.id,sale);};}
+{const _d=hidDeliver;hidDeliver=function(code,ctx){if(ctx!=='recibo'||!m360On())return _d.apply(this,arguments);
+  try{const c=m348Key((''+code).replace(/[\r\n\t]/g,'')),now=performance.now();if(!c||!m348P(c)||(c===HID.lc&&now-HID.lt<150))return _d.apply(this,arguments);   /* el que no existe: su aviso, y el recibo sigue abierto */
+    if(m360Ask())askAnswer(false);if(SH)M360.leidas.add(''+SH.id);if(!M326_BUSY.size)return _d.apply(this,arguments);
+    /* se está imprimiendo: la impresión sigue sola y la venta siguiente empieza ya */
+    HID.lc=c;HID.lt=now;const C=M351.cur;if(C&&C.remota&&!C.anul&&!C.otra&&m351Paga()==null)M351.cola.unshift({id:C.id,at:Date.now()});   /* como en mods351: la de otro equipo sin cobrar vuelve al aviso */
+    closeShareRecibo();M348.rec=null;return m333Add(c);
+  }catch(e){try{console.error('mods360 lectura',e);}catch(_){}return _d.apply(this,arguments);}};}
+/* PC frenado a mitad de una lectura. El lector (mods242) llama hidCfg() al empezar cada tecla: ahí HID.last se corre para que la diferencia que mide sea la real
+   entre las dos teclas (e.timeStamp). Solo puede acortarla: nada que hoy se reconoce deja de reconocerse */
+function m360Ritmo(){const e=typeof event==='undefined'?null:event;if(!e||e.type!=='keydown'||e===M360.ev||!(e.timeStamp>0))return;
+  const ya=performance.now(),d=e.timeStamp-M360.ts;if(M360.ts&&d>=0&&HID.last>=M360.te)HID.last=Math.max(HID.last,ya-d);
+  M360.ev=e;M360.ts=e.timeStamp;M360.te=ya;}
+{const _c=hidCfg;hidCfg=function(){try{if(m360On())m360Ritmo();}catch(_){}return _c.apply(this,arguments);};}
+/* el reloj que da la lectura por terminada sonó tarde: el PC estuvo frenado y puede haber teclas esperando. Se les da un momento, una sola vez por tecla */
+function m360Tarde(desde,espera){const ya=performance.now();if(!m360On()||M360.tar===desde||ya-desde<espera+30)return false;M360.tar=desde;return true;}
+{const _i=hidIdle;hidIdle=function(){try{if(HID.buf&&m360Tarde(HID.last,Math.max(90,hidCfg().gap*3))){clearTimeout(HID.to);HID.to=setTimeout(hidIdle,60);return;}}catch(_){}return _i.apply(this,arguments);};}
+{const _f=m348Lee;m348Lee=function(fin){try{if(!fin&&!M348.ime&&M348.b&&m360Tarde(M348.last,Math.max(120,hidCfg().gap*3))){clearTimeout(M348.to);M348.to=setTimeout(()=>{try{m348Lee(false);}catch(x){try{console.error('mods360 pausa',x);}catch(_){}}},60);return false;}}catch(_){}return _f.apply(this,arguments);};}
+/* dos lecturas del mismo producto que el PC frenado atendió pegadas: son dos (la misma tecla dos veces sigue contando una) */
+{const _d=hidDeliver;hidDeliver=function(){try{const e=typeof event==='undefined'?null:event;if(m360On()&&e&&e.type==='keydown'&&e.timeStamp>0){if(M360.lts&&e.timeStamp-M360.lts>=150)HID.lt=-1e9;M360.lts=e.timeStamp;}}catch(_){}return _d.apply(this,arguments);};}
+/* el cursor en «Otro valor»: el código no es dinero */
+{const _f=m348Tipo;m348Tipo=function(el){return _f.apply(this,arguments)||(el&&el.id==='m351i'&&m360On()?'otro':'');};}
+{const _f=m348Lee;m348Lee=function(fin){const el=M348.el;if(!el||el.id!=='m351i')return _f.apply(this,arguments);
+  const v0=M348.v0,n=M348.b.length,fast=M348.fast,cf=hidCfg();let c=M348.b;M348.b='';M348.fast=0;clearTimeout(M348.to);
+  if(!el.isConnected||n<6||fast<n-2||!SH||SH!==M348.rec||!m348Libre()||(topLayer()||{}).id!=='sharedlg')return false;
+  if(cf.pre&&c[0]===cf.pre)c=c.slice(1);c=m348Key(c);const p=m348P(c);if(!p&&!/^\d{10,}$/.test(c)&&!gtinOk(c))return false;   /* 10 o más números seguidos nunca son un valor (mods351) */
+  el.value=v0;el.dispatchEvent(new Event('input',{bubbles:true}));   /* el valor escrito vuelve a lo que tenía */
+  if(p){const q=m351Paga();if(q!=null&&M351.cur&&q>=M351.cur.ef)m351Cobro();}
+  hidDeliver(c,'recibo');return true;};}
 </script>

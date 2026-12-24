@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261223214344';
+const APP_VERSION='20261224083901';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -30552,4 +30552,120 @@ setInterval(()=>{if(!document.hidden&&(M354.on||m354Pref().on===1))m354Ve();},10
   .m354-s{margin-left:auto;position:relative;flex:none;width:42px;height:24px;border-radius:12px;background:#c3c8cd;transition:background .2s}.m354-s i{position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .22s cubic-bezier(.3,1.6,.5,1)}.m354-s.on{background:var(--green,#2e7d4f)}.m354-s.on i{transform:translateX(18px)}
   @media (prefers-reduced-motion:reduce){#m354b .m354-e{animation:none}}`;document.head.appendChild(c);
 }catch(e){console.error('mods354',e);}})();
+/* ===== mods355 (23-dic-2026, autorizado por Fabio): LA VOZ DE LAX — diseño en cambios/mods355/DISENO_mods355.md
+   En el chat de LAX, con el cuadro vacío, la flecha es un micrófono: un toque graba, otro envía y la ✕ borra (un minuto como mucho). El audio va a la función
+   «lax-voz», que lo pasa a texto con OpenAI, y el texto entra por el mismo lxEnviar de siempre: la pregunta queda escrita. Si se le habló, LAX contesta también
+   hablando; si se le escribió, cada respuesta trae «Escuchar». Habla con una voz del propio equipo (solo voces locales: la respuesta no sale de él). El parlante de
+   arriba lo calla. No guarda audio ni texto. Dónde: M355_TIENDAS (null = todas las que tienen LAX). Por equipo: localStorage abanico.m355 = '0' lo quita. ===== */
+const M355_TIENDAS=['TDA-CYJT'];   /* solo Complex Store hasta que Fabio dé el visto bueno */
+const M355={e:'',g:0,max:60000,di:null,n:0};   /* e: '' | pide | graba | sube | falla · g y n: el turno de la grabación y el de la voz, para que lo cancelado no siga · di: la respuesta que se está leyendo */
+const M355_I={mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/>',va:'<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>',x:'<path d="M6 6l12 12"/><path d="M18 6L6 18"/>',
+  oye:'<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.8 7.8 0 0 1 0 11"/>',no:'<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5"/><path d="M21 9.5l-5 5"/>',para:'<rect x="7" y="7" width="10" height="10" rx="2"/>'};
+function m355On(){try{return localStorage.getItem('abanico.m355')!=='0'&&lxOn()&&(!M355_TIENDAS||M355_TIENDAS.indexOf(lxTienda())>=0);}catch(_){return false;}}
+const m355Oye=()=>{try{return !!(window.MediaRecorder&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);}catch(_){return false;}};
+const m355El=i=>document.getElementById(i),m355Txt=()=>{const x=m355El('lxTxt');return x?x.value.trim():'';};
+/* ---------- la voz del equipo ---------- */
+const m355Lang=()=>{try{return LANG==='en'?'en':'es';}catch(_){return 'es';}};
+/* una voz LOCAL en el idioma de la app; undefined = el equipo todavía no dice cuáles tiene; null = no tiene */
+function m355Voz(){try{const V=speechSynthesis.getVoices();if(!V.length)return undefined;const l=m355Lang(),k=v=>(''+v.lang).replace('_','-').toLowerCase(),O=l==='en'?['en-us','en-gb']:['es-co','es-mx','es-us','es-419'];
+  const L=V.filter(v=>v.localService!==false&&k(v).slice(0,2)===l).map((v,i)=>{const p=O.indexOf(k(v));return {v,p:(p<0?9:p)*1000-(/enhanced|premium|mejorada|natural/i.test(v.name+' '+v.voiceURI)?500:0)+(v.default?-1:0)+i/1000};}).sort((a,b)=>a.p-b.p);return L.length?L[0].v:null;}catch(_){return null;}}
+const m355Habla=()=>{try{return !!(window.speechSynthesis&&window.SpeechSynthesisUtterance)&&m355Voz()!==null;}catch(_){return false;}},m355Boca=()=>{try{return localStorage.getItem('abanico.m355s')!=='0';}catch(_){return true;}};
+/* cómo se lee una respuesta: sin signos de formato y con las cifras como se dicen («$1.250.000» → «1250000 pesos») */
+const M355_MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+function m355Lee(s){const es=m355Lang()==='es',n=x=>x.replace(/[.,]/g,'');
+  const L=lxCliVer(s,false).split('\n').map(l=>{if(/^\s*\|?\s*:?-{2,}/.test(l))return '';if(/^\s*\|.*\|\s*$/.test(l)){return l.replace(/^\s*\||\|\s*$/g,'').split('|').map(c=>c.trim()).filter(Boolean).join(', ');}return l.replace(/^\s*(#{1,6}|[-*•]|\d+[.)])\s+/,'');}).map(l=>l.trim()).filter(Boolean);
+  let t=L.join('\n').replace(/\*\*|__|`/g,'').replace(/→/g,' a ').replace(/×/g,' por ').replace(/[\u2190-\u21ff\u2300-\u27bf\u2b00-\u2bff\ufe0f\u200d]|[\ud83c-\ud83e][\udc00-\udfff]/g,'');
+  if(es){t=t.replace(/([-−]\s?)?\$\s?([-−])?(\d{1,3}(?:\.\d{3})+|\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:,(\d+))?(\s*(?:de\s+)?pesos)?/g,(z,a,b,d,c)=>{const v=n(d);return (a||b?'menos ':'')+v+(c?' coma '+c:'')+(!c&&v.length>6&&/0{6}$/.test(v)?' de pesos':v==='1'?' peso':' pesos');})
+      .replace(/\d{1,3}(?:\.\d{3})+/g,n).replace(/(\d),(\d)/g,'$1 coma $2').replace(/\s?%/g,' por ciento').replace(/#\s?(\d)/g,'número $1')
+      .replace(/(\d{4})-(\d{2})-(\d{2})/g,(z,y,m,d)=>M355_MES[m-1]?(+d)+' de '+M355_MES[m-1]:z)
+      .replace(/(\d{1,2})(?::(\d{2}))?\s?([ap])(?:\.\s?m\.?|m\b)/gi,(z,h,m,p)=>h+(!m||m==='00'?'':':'+m)+(p.toLowerCase()==='a'?' de la mañana':+h===12?' del mediodía':+h<7?' de la tarde':' de la noche'));}
+  const P=[];let u=0,corta=false;for(let f of t.split('\n')){f=f.trim();if(f&&!/[.!?:;,…]$/.test(f))f+='.';for(let o of (f.match(/[^.!?…;]+[.!?…;]*/g)||[])){o=o.trim();if(!/[A-Za-zÀ-ÿ0-9]/.test(o))continue;if(u&&u+o.length>700){corta=true;break;}
+    while(o.length>220){let c=o.lastIndexOf(' ',220);const q=o.lastIndexOf(', ',220);if(q>80)c=q+1;if(c<1)c=220;P.push(o.slice(0,c).trim());o=o.slice(c).trim();}P.push(o);u+=o.length;}if(corta)break;}
+  if(corta)P.push(t_355('m355_resto'));const Q=[];for(const x of P){const k=Q.length-1;if(k>=0&&Q[k].length+x.length<200)Q[k]+=' '+x;else Q.push(x);}return Q;}   /* las frases cortas van juntas: hay equipos que tardan casi un segundo entre una y otra */
+const t_355=k=>t(k);   /* dentro de m355Lee, «t» es el texto */
+function m355Calla(){M355.n++;const h=M355.di;M355.di=null;clearTimeout(M355.seg);try{if(window.speechSynthesis&&(h||speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel();}catch(_){}if(h)m355Marca();}
+/* el iPhone solo deja hablar a una página si la primera vez fue con un toque: al enviar se le pide que diga un espacio en silencio */
+function m355Suelta(){try{if(M355.suelta||!m355Habla())return;const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);M355.suelta=true;}catch(_){}}
+function m355Di(v){m355Calla();const P=m355Lee(v.txt),voz=m355Voz();if(!P.length||voz===null)return false;const n=M355.n;M355.di=v;m355Marca();
+  const sigue=i=>{if(M355.n!==n)return;clearTimeout(M355.seg);if(i>=P.length){M355.di=null;return m355Marca();}
+    const u=new SpeechSynthesisUtterance(P[i]);if(voz)u.voice=voz;u.lang=voz?(''+voz.lang).replace('_','-'):(m355Lang()==='en'?'en-US':'es-MX');let ya=false;const fin=()=>{if(!ya){ya=true;sigue(i+1);}};
+    u.onend=fin;u.onerror=e=>{if(M355.n!==n)return;if(e&&e.error==='not-allowed'){M355.di=null;return m355Marca();}fin();};M355.u=u;   /* guardada: si el navegador la bota de la memoria, no avisa que terminó */
+    const seguro=ms=>{clearTimeout(M355.seg);M355.seg=setTimeout(()=>{if(M355.n===n&&!ya)try{speechSynthesis.cancel();}catch(_){}fin();},ms);};u.onstart=()=>{if(M355.n===n&&!ya)seguro(6000+P[i].length*160);};seguro(20000);speechSynthesis.speak(u);};   /* si el equipo no avisa que terminó, sigue igual; al arrancar, algunos se demoran varios segundos */
+  setTimeout(()=>{try{sigue(0);}catch(e){M355.di=null;m355Marca();console.error('mods355 voz',e);}},60);return true;}
+/* ---------- los botones ---------- */
+const m355BotH=si=>svg(M355_I[si?'para':'oye'])+'<span>'+exEsc(t(si?'m355_para':'m355_oir'))+'</span>';
+function m355Marca(){try{document.querySelectorAll('#lxBody [data-m355="di"]').forEach(b=>{const si=!!LX&&LX.vista[+b.dataset.i]===M355.di&&!!M355.di;if(b.classList.contains('on')===si)return;b.classList.toggle('on',si);b.innerHTML=m355BotH(si);});}catch(_){}}
+function m355Ve(){const f=document.querySelector('#lxdlg .lx-foot');if(!f)return;const on=!!LX&&m355On(),mic=on&&m355Oye(),e=on?M355.e:'';let m=m355El('m355m'),r=m355El('m355r'),s=m355El('m355s');
+  if(mic&&!m){m355El('lxGo').insertAdjacentHTML('afterend','<button type="button" id="m355m" data-m355="mic" aria-label="'+exEsc(t('m355_mic'))+'">'+svg(M355_I.mic)+'</button>');m=m355El('m355m');
+    f.querySelector('.lx-inp').insertAdjacentHTML('afterend','<div id="m355r"><button type="button" class="lx-x" data-m355="no" aria-label="'+exEsc(t('m355_no'))+'">'+svg(M355_I.x)+'</button><i class="m355-p"></i><b id="m355t">0:00</b><div id="m355o" aria-hidden="true">'+'<s></s>'.repeat(22)+'</div><span id="m355q" role="status"></span><button type="button" id="m355v" data-m355="va" aria-label="'+exEsc(t('m355_va'))+'">'+svg(M355_I.va)+'</button></div>');r=m355El('m355r');}
+  const ver=mic&&!e&&!LX.ocupado&&!m355Txt();if(m)m.hidden=!ver;m355El('lxGo').hidden=ver;f.classList.toggle('m355-g',!!e);
+  if(r){r.className=e+(e==='pide'&&M355.tarda?' txt':'');m355El('m355q').textContent=e==='sube'?t('m355_sube'):e==='falla'?t('m355_falla'):e==='pide'&&M355.tarda?t('m355_pide'):'';m355El('m355v').disabled=e==='pide'||e==='sube';}
+  const av=m355El('lxAv');if(av&&on){if(e&&!M355.av)M355.av=av.textContent;if(e)av.textContent=t('m355_priv');else if(M355.av){av.textContent=M355.av;M355.av='';}}
+  const boca=on&&mic&&m355Habla();if(boca&&!s){const q=document.querySelector('#lxdlg .lx-bar [data-lx="nueva"]');q.insertAdjacentHTML('beforebegin','<button type="button" class="lx-x" id="m355s" data-m355="boca"></button>');s=m355El('m355s');}
+  if(s){s.hidden=!boca;const b=m355Boca(),k=b?'1':'0';if(s.dataset.k!==k){s.dataset.k=k;s.innerHTML=svg(M355_I[b?'oye':'no']);s.setAttribute('aria-pressed',b?'true':'false');s.title=t(b?'m355_boca1':'m355_boca0');s.setAttribute('aria-label',s.title);}}}
+/* ---------- grabar ---------- */
+const m355Ios=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function m355Tipo(){const T=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];if(m355Ios())T.unshift('audio/mp4');for(const x of T)try{if(MediaRecorder.isTypeSupported(x))return x;}catch(_){}return '';}
+function m355Apaga(){clearInterval(M355.reloj);clearTimeout(M355.tardo);const r=M355.r,s=M355.s,a=M355.a;M355.r=M355.s=M355.a=M355.an=null;if(r){r.onstop=r.onerror=r.ondataavailable=null;try{if(r.state!=='inactive')r.stop();}catch(_){}}
+  if(s)s.getTracks().forEach(x=>{x.onended=null;try{x.stop();}catch(_){}});if(a)try{a.close().catch(()=>{});}catch(_){}}   /* el micrófono se suelta siempre: el punto naranja del teléfono se apaga */
+function m355Fin(aviso){M355.g++;m355Apaga();if(M355.c){try{M355.c.abort();}catch(_){}M355.c=null;}M355.b=null;M355.e='';M355.tarda=false;m355Ve();if(aviso)toast(t(aviso));}
+async function m355Graba(){if(M355.e||!LX||LX.ocupado||!m355On())return;if(navigator.onLine===false)return toast(t('m355_red'));m355Calla();const g=++M355.g,me=LX;M355.e='pide';M355.tarda=false;M355.oi=[];M355.t0=0;
+  let a=null;try{a=new (window.AudioContext||window.webkitAudioContext)();if(a.resume)a.resume().catch(()=>{});}catch(_){}M355.a=a;try{const x=m355El('lxTxt');if(x)x.blur();}catch(_){}m355Reloj();m355Ve();M355.tardo=setTimeout(()=>{if(M355.g===g&&M355.e==='pide'){M355.tarda=true;m355Ve();}},900);
+  let s;try{s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});}catch(e){if(M355.g!==g)return;const n=(e&&e.name)||'';return m355Fin(/NotAllowed|Security/.test(n)?'m355_permiso':/NotFound|Overconstrained/.test(n)?'m355_sin':'m355_ocup');}
+  if(M355.g!==g||LX!==me||document.hidden){s.getTracks().forEach(x=>x.stop());if(M355.g===g)m355Fin();return;}
+  M355.s=s;try{const tipo=m355Tipo(),r=new MediaRecorder(s,tipo?{mimeType:tipo,audioBitsPerSecond:48000}:{}),D=[];M355.r=r;r.ondataavailable=e=>{if(e.data&&e.data.size)D.push(e.data);};r.onerror=()=>{if(M355.g===g)m355Fin('m355_ocup');};
+    r.onstop=()=>{if(M355.g!==g)return;const b=new Blob(D,{type:(r.mimeType||tipo||'audio/mp4').split(';')[0]}),mudo=m355Mudo(M355.oi);m355Apaga();if(b.size<900||mudo)return m355Fin('m355_nada');M355.b=b;m355Sube(g,me);};
+    s.getAudioTracks().forEach(x=>{x.onended=()=>{if(M355.g===g&&M355.e==='graba')m355Fin('m355_corte');};});
+    if(a)try{const an=a.createAnalyser();an.fftSize=1024;a.createMediaStreamSource(s).connect(an);M355.an=an;}catch(_){}
+    r.start();clearTimeout(M355.tardo);M355.t0=performance.now();M355.e='graba';M355.tarda=false;m355Reloj();M355.reloj=setInterval(m355Reloj,100);m355Ve();}catch(e){console.error('mods355 grabar',e);if(M355.g===g)m355Fin('m355_ocup');}}
+/* ¿no se oyó a nadie? casi nada de volumen, o un ruido bajito y parejo (una voz sube y baja). Si no se pudo medir, se manda igual */
+function m355Mudo(o){if(!o||o.length<4)return false;const a=o.slice().sort((x,y)=>x-y),p=a[a.length-1];return p<.004||(p<.012&&p<3*a[a.length>>1]);}
+/* el tiempo y las ondas; de paso mide el volumen */
+function m355Reloj(){const v=M355.t0?performance.now()-M355.t0:0,s=Math.floor(v/1000),b=m355El('m355t');if(b)b.textContent=Math.floor(s/60)+':'+(''+s%60).padStart(2,'0');let p=0;const an=M355.an;
+  if(an&&M355.a&&M355.a.state==='running'){const d=new Float32Array(an.fftSize);an.getFloatTimeDomainData(d);let z=0;for(const x of d)z+=x*x;p=Math.sqrt(z/d.length);M355.oi.push(p);}
+  const O=m355El('m355o');if(O&&O.firstChild){if(!M355.t0)[...O.children].forEach(x=>{x.style.height='';});else{const x=O.firstChild;O.appendChild(x);x.style.height=Math.round(4+Math.min(1,p*6)*20)+'px';}}if(v>=M355.max)m355Manda();}
+function m355Manda(){if(M355.e==='falla'&&M355.b){M355.envio=performance.now();return m355Sube(M355.g,LX);}if(M355.e!=='graba'||!M355.r||performance.now()-M355.t0<700)return;   /* el segundo toque de un doble toque no manda un audio vacío */
+  const g=M355.g;M355.envio=performance.now();M355.e='sube';clearInterval(M355.reloj);if(m355Boca())m355Suelta();m355Ve();try{M355.r.stop();}catch(_){return m355Fin('m355_ocup');}setTimeout(()=>{if(M355.g===g&&M355.e==='sube'&&!M355.b)m355Fin('m355_ocup');},4000);}
+async function m355Sube(g,me){M355.e='sube';m355Ve();const C=new AbortController();M355.c=C;const corta=setTimeout(()=>{try{C.abort();}catch(_){}},45000);let o=null,st=0;
+  try{const f=new FormData(),h=await lxCab();delete h['Content-Type'];f.append('store_id',lxTienda());f.append('idioma',m355Lang());f.append('audio',M355.b,'voz');const r=await fetch(lxUrl()+'/lax-voz',{method:'POST',headers:h,body:f,signal:C.signal});st=r.status;o=await r.json();}catch(_){}clearTimeout(corta);
+  if(M355.g!==g||LX!==me)return;M355.c=null;const c=(o&&o.codigo)||'';if(o&&o.ok&&o.texto){m355Fin();return m355Pregunta(me,o.texto);}
+  if(c==='vacio')return m355Fin('m355_nada');if(c==='tope'||c==='tope_mes')return m355Fin(c==='tope'?'lx_e_tope':'lx_e_tope_mes');if(st===401)return m355Fin('lx_e_sesion');if(c==='no_dueno'||c==='apagado')return m355Fin('lx_e_apagado');
+  M355.e='falla';m355Ve();}   /* sin internet o el servicio falló: el audio sigue ahí y se puede volver a enviar */
+/* lo que se dijo entra por el camino de siempre; el cuadro acepta 600 letras y un minuto hablado trae más: lxPedir lo manda completo */
+async function m355Pregunta(me,x){x=x.trim();me.m355=x.length>LX_MAX_TXT?x:'';await lxEnviar(x);if(LX!==me||document.hidden||!m355Boca())return;const v=me.vista[me.vista.length-1];if(!v||v.quien==='yo'||v.err||v.espera)return;if(!m355Di(v)&&!M355.dijo){M355.dijo=true;toast(t('m355_muda'));}}
+{const _p=lxPedir;lxPedir=function(me){try{const x=me&&me.m355;if(x){me.m355='';const c=x.slice(0,LX_MAX_TXT),u=me.msgs[me.msgs.length-1],v=me.vista[me.vista.length-2];if(u&&u.role==='user'&&u.content===c.trim()){u.content=x;if(v&&v.quien==='yo'&&v.txt===c.trim()){v.txt=x;lxPinta();}}}}catch(e){console.error('mods355 largo',e);}return _p.apply(this,arguments);};}
+{const _e=lxEnviar;lxEnviar=function(){m355Calla();return _e.apply(this,arguments);};}
+{const _p=lxPinta;lxPinta=function(){const b=m355El('lxBody'),abajo=b?b.scrollHeight-b.scrollTop-b.clientHeight<80:false;_p.apply(this,arguments);try{if(b&&LX&&m355On()&&m355Habla()){const R=b.querySelectorAll('.lx-row');let n=0,hay=false;
+    LX.vista.forEach((v,i)=>{if(v.quien==='yo')return;const f=R[n++];if(!f||v.espera||v.err||!(v.txt||'').trim())return;const x=f.querySelector('.lx-tx');if(!x)return;hay=true;const si=v===M355.di;x.insertAdjacentHTML('beforeend','<button type="button" class="m355-e'+(si?' on':'')+'" data-m355="di" data-i="'+i+'">'+m355BotH(si)+'</button>');});
+    if(hay&&(abajo||LX.ocupado))b.scrollTop=b.scrollHeight;}m355Ve();}catch(e){console.error('mods355 pinta',e);}};}
+{const _a=lxAbrir;lxAbrir=function(){if(M355.e)m355Fin();m355Calla();M355.av='';const r=_a.apply(this,arguments);m355Ve();if(LX&&m355On()&&m355Oye())m355El('lxTxt').placeholder=t('m355_ph');return r;};}
+{const _c=lxCerrar;lxCerrar=function(){if(M355.e)m355Fin();m355Calla();return _c.apply(this,arguments);};}
+{const _n=lxNueva;lxNueva=function(){if(M355.e)m355Fin();m355Calla();return _n.apply(this,arguments);};}
+window.addEventListener('click',e=>{try{const b=e.target&&e.target.closest&&e.target.closest('[data-m355]');if(!b)return;e.preventDefault();e.stopPropagation();const a=b.dataset.m355;if(!LX||!m355On())return;
+  if(a==='mic')return performance.now()-(M355.envio||-1e9)<400?undefined:m355Graba();   /* el segundo toque de «enviar» caería aquí */
+  if(a==='va')return m355Manda();if(a==='no')return m355Fin();
+  if(a==='boca'){const si=!m355Boca();try{if(si)localStorage.removeItem('abanico.m355s');else localStorage.setItem('abanico.m355s','0');}catch(_){}if(!si)m355Calla();m355Ve();return toast(t(si?'m355_boca1':'m355_boca0'));}
+  if(a==='di'){const v=LX.vista[+b.dataset.i];if(!v)return;if(v===M355.di)return m355Calla();M355.suelta=true;if(!m355Di(v))toast(t('m355_muda'));}}catch(er){console.error('mods355 toque',er);}},true);
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='lxTxt')m355Ve();},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&M355.e){e.preventDefault();e.stopPropagation();m355Fin();}},true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)return;m355Calla();if(M355.e==='graba')m355Fin('m355_corte');});   /* al salir de la app deja de oír y de hablar */
+window.addEventListener('pagehide',()=>{if(M355.e)m355Fin();m355Calla();});
+(function(){try{
+  Object.assign(I18N.es,{m355_mic:'Hablarle a Lax',m355_ph:'Escribe o háblame…',m355_va:'Enviar',m355_no:'Cancelar',m355_oir:'Escuchar',m355_para:'Detener',m355_resto:'Lo demás te lo dejé escrito.',m355_sube:'Pasando tu voz a texto…',m355_falla:'No pude. Toca la flecha para reintentar',m355_pide:'Permite el micrófono para que te oiga',
+    m355_priv:'Tu voz la pasa a texto OpenAI, solo para esta pregunta. Relax no la guarda.',m355_boca1:'Lax te contesta hablando cuando le hablas',m355_boca0:'Lax contesta solo escrito',m355_red:'Sin internet no puedo oírte',m355_permiso:'Activa el micrófono para Relax en los ajustes del equipo',m355_sin:'Este equipo no tiene micrófono',m355_ocup:'No pude usar el micrófono. Intenta otra vez',m355_nada:'No te oí. Intenta otra vez',m355_corte:'Se cortó la grabación',m355_muda:'Este equipo no trae voz en español: te contesto escrito'});
+  Object.assign(I18N.en,{m355_mic:'Talk to Lax',m355_ph:'Type or talk to me…',m355_va:'Send',m355_no:'Cancel',m355_oir:'Listen',m355_para:'Stop',m355_resto:'The rest is written on the screen.',m355_sube:'Turning your voice into text…',m355_falla:'That failed. Tap the arrow to try again',m355_pide:'Allow the microphone so I can hear you',
+    m355_priv:'OpenAI turns your voice into text, only for this question. Relax does not keep it.',m355_boca1:'Lax answers out loud when you talk to it',m355_boca0:'Lax answers in writing only',m355_red:'I cannot hear you without internet',m355_permiso:'Turn on the microphone for Relax in your device settings',m355_sin:'This device has no microphone',m355_ocup:'I could not use the microphone. Try again',m355_nada:'I did not hear you. Try again',m355_corte:'The recording was cut off',m355_muda:'This device has no English voice: I will answer in writing'});
+  try{if(window.speechSynthesis){speechSynthesis.getVoices();if(speechSynthesis.addEventListener)speechSynthesis.addEventListener('voiceschanged',()=>{if(LX&&!LX.ocupado&&!M355.e&&!M355.di)lxPinta();});}}catch(_){}   /* algunos equipos dan la lista de voces un momento después */
+  const c=document.createElement('style');c.id='m355Style';c.textContent=`
+  #m355m,#m355v{width:38px;height:38px;border-radius:50%;border:0;background:#2e7d4f;color:#fff;display:grid;place-items:center;flex:none;cursor:pointer;padding:0;position:relative;transition:transform .12s;-webkit-tap-highlight-color:transparent}
+  #m355m[hidden],#lxGo[hidden],#m355s[hidden]{display:none}#m355m:active,#m355v:active{transform:scale(.9)}#m355v:disabled{opacity:.4;cursor:default}#m355m::after,#m355v::after{content:'';position:absolute;inset:-5px}
+  #m355m svg,#m355v svg{width:20px;height:20px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  #m355r{display:none;align-items:center;gap:9px;background:var(--bg);border:1px solid var(--line);border-radius:22px;padding:5px}.lx-foot.m355-g #m355r{display:flex}.lx-foot.m355-g .lx-inp{display:none}
+  .m355-p{flex:none;width:10px;height:10px;border-radius:50%;background:#d32f2f;animation:m355p 1.1s ease-in-out infinite}@keyframes m355p{50%{opacity:.25}}#m355t{font:700 15px var(--ui);font-variant-numeric:tabular-nums;color:var(--ink)}
+  #m355o{flex:1;min-width:0;height:26px;display:flex;align-items:center;justify-content:flex-end;gap:3px;overflow:hidden}#m355o s{flex:none;width:4px;height:4px;border-radius:2px;background:#2e7d4f;opacity:.75}
+  #m355q{flex:1;min-width:0;font:600 14px/1.25 var(--ui);color:var(--ink);display:none}#m355r.sube #m355q,#m355r.falla #m355q{display:block}#m355r.sube #m355o,#m355r.falla #m355o,#m355r.sube .m355-p,#m355r.falla .m355-p,#m355r.sube #m355t,#m355r.falla #m355t{display:none}
+  #m355r.pide .m355-p{background:var(--muted)}#m355r.txt #m355q{display:block}#m355r.txt #m355o,#m355r.txt #m355t{display:none}#m355r.sube #m355q{color:#2e7d4f;animation:m355p 1.6s ease-in-out infinite}html[data-theme="dark"] #m355r.sube #m355q{color:#4caf7d}
+  .m355-e{display:flex;align-items:center;gap:7px;margin-top:8px;min-height:40px;padding:7px 14px 7px 11px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 14px var(--ui);cursor:pointer;-webkit-tap-highlight-color:transparent}.m355-e:active{opacity:.7}
+  .m355-e svg{width:19px;height:19px;stroke:#2e7d4f;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}html[data-theme="dark"] .m355-e svg{stroke:#4caf7d}.m355-e.on{border-color:#2e7d4f}.m355-e.on svg rect{fill:#2e7d4f}`;document.head.appendChild(c);
+}catch(e){console.error('mods355',e);}})();
 </script>

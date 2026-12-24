@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261224110040';
+const APP_VERSION='20261224122159';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -30888,4 +30888,31 @@ function m357Late(ya){const M=M356,g=m357G();
   #m354b.m357:not(.q) #m357x{display:grid;place-items:center;position:absolute;left:50%;top:-42px;width:34px;height:34px;margin-left:-17px;border-radius:50%;border:2px solid #fff;background:#c62828;color:#fff;padding:0;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.3);-webkit-tap-highlight-color:transparent;touch-action:manipulation}#m354b.m357 #m357x svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2.6;stroke-linecap:round}#m354b.m357.m357-a:not(.q) #m357x{top:auto;bottom:-42px}#m357x::after{content:'';position:absolute;inset:-4px -6px -8px}
   #m354x.on{z-index:69}#m357m[hidden]{display:none}#m357r{position:fixed;z-index:99980;pointer-events:none;box-sizing:border-box;border:3px solid #ff9800;box-shadow:0 0 0 3px rgba(255,152,0,.28);animation:m357r 1.1s ease-in-out infinite}@keyframes m357r{50%{box-shadow:0 0 0 10px rgba(255,152,0,.12)}}@media (prefers-reduced-motion:reduce){#m357r{animation:none}}`;document.head.appendChild(c);
 }catch(e){console.error('mods357',e);}})();
+/* ===== mods358 (24-dic-2026, pedido por Fabio): SI LA BURBUJA ESTÁ ACTIVA, LAX APARECE SIEMPRE Y EN TODA LA APP
+   Antes se escondía con una venta en pantalla o al escribir en el celular, y quedaba debajo de las ventanas (Agregar Producto, Cierre de caja, listas…). Ahora no se esconde:
+   mientras se vende o se escribe en el celular se aparta a la orilla, va por encima de las ventanas, y al volver a la app se revisa que siga en su sitio.
+   Solo la quita el interruptor «Lax en burbuja» (o soltarla en la ✕); con el chat abierto no hace falta. Va donde está mods354. No cambia el servidor ni ningún dato.
+   Por equipo: localStorage abanico.m358 = '0' lo quita. ===== */
+const M358={q:false,sale:false,llam:false,ult:0};
+function m358On(){try{return localStorage.getItem('abanico.m358')!=='0'&&m354On()&&m354Pref().on===1;}catch(_){return false;}}
+{const _d=m354Debe;m354Debe=function(){return m358On()?!m357Dlg():_d();};}
+/* al prenderla desde el menú sale de una vez, aunque haya una venta empezada */
+{const _v=m354Vende,_e=m354Escribe;m354Vende=function(){return !M358.sale&&_v();};m354Escribe=function(){return !M358.sale&&_e();};}
+{const _p=m354Plup;m354Plup=function(){let apagada=false;try{apagada=localStorage.getItem('abanico.m358')==='0';}catch(_){}M358.sale=!apagada;try{return _p.apply(this,arguments);}finally{M358.sale=false;}};}
+/* apartada: a la orilla de una vez, sin esperar los tres segundos (en llamada ya lo hace mods357) */
+{const _d=m354Descansa;m354Descansa=function(ms){if(!m358On()||m357Mini()||!m357Aparta())return _d(ms);clearTimeout(M354.reloj);const b=m354B();if(!b||M354.g||M354.sale)return;b.classList.add('q');const s=m354Sitio(m354Pref(),true);m354Pon(s.x,s.y);};}
+/* que esté de verdad: puesta, a la vista y dentro de la pantalla */
+function m358Revisa(){try{if(!m358On()||document.hidden)return;if(M354.g||M354.sale)return;const b=m354B();if(M354.on&&b&&(!b.isConnected||!b.classList.contains('on')||!b.getClientRects().length))M354.on=false;m354Ve();if(!M354.on)return;
+  const w=m357Aparta(),L=m354Lim(),D=M354.D,mal=!(M354.x>=-D&&M354.x<=L.w-20&&M354.y>=0&&M354.y<=L.h-D);if(mal){const s=m354Sitio(m354Pref());m354Pon(s.x,s.y);}if(mal||w!==M358.q){M358.q=w;m354Descansa();}}catch(e){console.error('mods358',e);}}
+setInterval(m358Revisa,500);for(const ev of ['focusin','focusout'])document.addEventListener(ev,()=>setTimeout(m358Revisa,80));
+/* al salir de la app la llamada se termina (deja de oír); al volver, la burbuja está y dice qué pasó */
+window.addEventListener('visibilitychange',()=>{try{if(document.hidden)M358.llam=!!M356.e;}catch(_){}},true);
+function m358Vuelve(){try{if(document.hidden)return;const x=m354X();if(M354.g){M354.g=null;M354.mov=false;if(x)x.classList.remove('on','cerca');}   /* un dedo que quedó a medias al salir */
+  if(M354.sale){clearTimeout(M358.ult);M358.ult=setTimeout(()=>{M354.sale=false;m358Revisa();},1600);}m358Revisa();if(m358On()&&M354.on)m354Descansa();if(M358.llam){M358.llam=false;if(m354On())toast(t(m358On()?'m358_volvio':'m358_volvio2'));}}catch(e){console.error('mods358 vuelve',e);}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)for(const ms of [60,900])setTimeout(m358Vuelve,ms);});window.addEventListener('pageshow',()=>setTimeout(m358Vuelve,300));
+(function(){try{
+  Object.assign(I18N.es,{m358_volvio:'La llamada con Lax terminó al salir de Relax. Toca la burbuja para seguir',m358_volvio2:'La llamada con Lax terminó al salir de Relax. Abre a Lax para seguir'});
+  Object.assign(I18N.en,{m358_volvio:'The call with Lax ended when you left Relax. Tap the bubble to continue',m358_volvio2:'The call with Lax ended when you left Relax. Open Lax to continue'});
+  const c=document.createElement('style');c.id='m358Style';c.textContent='#m354b.on,#m354b.on.m357,#m354b.on.alto{z-index:78}#m354x.on{z-index:77}';document.head.appendChild(c);
+}catch(e){console.error('mods358',e);}})();
 </script>

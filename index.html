@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261224144116';
+const APP_VERSION='20261224150518';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -31114,4 +31114,71 @@ function m360Tarde(desde,espera){const ya=performance.now();if(!m360On()||M360.t
   el.value=v0;el.dispatchEvent(new Event('input',{bubbles:true}));   /* el valor escrito vuelve a lo que tenía */
   if(p){const q=m351Paga();if(q!=null&&M351.cur&&q>=M351.cur.ef)m351Cobro();}
   hidDeliver(c,'recibo');return true;};}
+/* ===== mods361 (24-dic-2026, pedido por Fabio): EL CAJÓN ABRE DESDE EL CELULAR. Diagnóstico: cambios/mods361/DIAGNOSTICO_cajon_celular.md
+   Por qué no abría: mods307 pide encender en el PC de la caja «Abrir la caja con órdenes desde celulares». Venía apagado, quedó escondido en otra pantalla y el celular no decía nada.
+   A. El PC que tiene el cajón encendido acepta órdenes de celulares, salvo que el dueño lo apague ahí mismo. El interruptor queda junto a las dos impresoras.
+      Quién puede no cambia (lo comprueba el servidor): el dueño, y el vendedor de vitrina al que el dueño le dio «Puede abrir caja». Solo con efectivo.
+   B. El celular dice qué pasó en «Venta Registrada»: «Abriendo el cajón…», «Se abrió el cajón» o por qué no, con «Intentar otra vez».
+   C. Un vendedor con ruta hoy está cobrando en la calle: su venta o su abono no abre el cajón de la tienda.
+   Sin cambios en el servidor ni en los datos de la tienda. El PC se anota solo en relax_cajas, como ya lo hacía al encender el interruptor.
+   Tiendas: M361_TIENDAS. Por equipo: localStorage abanico.m361 = '0' apaga, '1' enciende. ===== */
+const M361_TIENDAS=['TDA-CYJT','TDA-6OVY'];   /* Complex Store y Suescun; las demás, con permiso de Fabio */
+const M361={st:new Map(),mudo:new Set(),est:{}};   /* venta → {k:'va'|'ok'|'no', tx, ord, d, mismo}; est: lo que el servidor dice de cada orden */
+function m361On(){let s=null;try{s=localStorage.getItem('abanico.m361');}catch(_){}if(s==='0')return false;if(s==='1')return true;
+  try{return !M361_TIENDAS||M361_TIENDAS.includes(''+((state.profile&&state.profile.id)||''));}catch(_){return false;}}
+(function(){try{
+  Object.assign(I18N.es,{m361_va:'Abriendo el cajón…',m361_ok:'Se abrió el cajón',m361_no:'El cajón no abrió',m361_otra:'Intentar otra vez',
+    m361_red:'este celular está sin internet.',m361_mudo:'el PC de la caja no contesta. Revisa que esté encendido y con Relax abierto.',m361_imp:'la impresora del PC de la caja no respondió. Revisa que esté encendida y conectada.',
+    m361_tarde:'la orden llegó tarde.',m361_nopc:'ningún PC tiene el cajón listo. Abre Relax en el PC de la caja.',m361_srv:'no se pudo mandar la orden.'});
+  Object.assign(I18N.en,{m361_va:'Opening the drawer…',m361_ok:'The drawer opened',m361_no:'The drawer did not open',m361_otra:'Try again',
+    m361_red:'this phone is offline.',m361_mudo:'the register PC is not answering. Check that it is on and Relax is open.',m361_imp:'the register PC’s printer did not respond. Check that it is on and connected.',
+    m361_tarde:'the order arrived late.',m361_nopc:'no PC has the drawer ready. Open Relax on the register PC.',m361_srv:'the order could not be sent.'});
+  const st=document.createElement('style');st.id='m361css';
+  st.textContent='.m361{align-self:stretch;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);padding:11px 14px;margin:0 0 12px;text-align:center;font-size:15px;font-weight:600;overflow-wrap:anywhere}'+
+    '.m361.ok{border-color:#1f7a45}.m361.no{background:#fdecec;border-color:#9b1c1c;color:#9b1c1c}.m361 button{display:block;width:100%;margin-top:9px;min-height:46px;border:1.5px solid #9b1c1c;border-radius:9px;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}';
+  document.head.appendChild(st);
+}catch(e){try{console.error('mods361 textos',e);}catch(_){}}})();
+
+/* ---------- A. el PC de la caja ---------- */
+/* sin tocar nada = acepta; '0' = el dueño lo apagó */
+{const _f=r307Cel;r307Cel=function(){if(!m361On())return _f.apply(this,arguments);try{return localStorage.getItem(R307_C)!=='0';}catch(_){return false;}};}
+/* antes que el toque de mods307, que al apagar borra la marca (y sin marca ahora es «acepta») */
+window.addEventListener('click',e=>{try{const b=e.target&&e.target.closest?e.target.closest('[data-r307="cel"]'):null;if(!b||!m361On()||!r307On())return;e.preventDefault();e.stopImmediatePropagation();
+    localStorage.setItem(R307_C,r307Cel()?'0':'1');r307Registrar();const x=document.getElementById('r307');if(x){x.remove();r307Seccion();}imprBoxRefresh();
+  }catch(err){try{console.error('mods361 interruptor',err);}catch(_){}}},true);
+{const _f=m351Box;m351Box=function(){const h=_f.apply(this,arguments);try{if(!m361On()||!r307On()||!r307Dueno()||!r306Activo())return h;const i=h.indexOf('<div class="ipb-btns">');if(i<0)return h;const on=r307Cel();
+    return h.slice(0,i)+`<div class="cfg-row" data-r307="cel" role="checkbox" aria-checked="${on}" tabindex="0" style="cursor:pointer"><span class="cfg-cb ${on?'on':''}">${on?svg('<path d="M5 12l5 5L20 7"/>'):''}</span><span>${exEsc(r307t('cel'))}</span></div><div class="ipb-note">${exEsc(r307t('celh'))}</div>`+h.slice(i);}
+  catch(e){try{console.error('mods361 ajustes',e);}catch(_){}return h;}};}
+
+/* ---------- B. el celular (u otro PC) dice qué pasó ---------- */
+function m361Pinta(){try{const w=document.querySelector('#shareBody .shwrap');if(!w)return;const o=w.querySelector('.m361'),x=m361On()&&SH&&SH.kind==='sale'?M361.st.get(''+SH.id):null;if(!x){if(o)o.remove();return;}
+    const h=`<div class="m361 ${x.k}" role="${x.k==='no'?'alert':'status'}">${exEsc(x.k==='no'?t('m361_no')+': '+x.tx:t('m361_'+x.k))}${x.k==='no'&&x.ord?`<button type="button" data-m361="otra">${exEsc(t('m361_otra'))}</button>`:''}</div>`;
+    const k=w.querySelector('.shok');if(o)o.outerHTML=h;else if(k)k.insertAdjacentHTML('afterend',h);else w.insertAdjacentHTML('afterbegin',h);
+  }catch(e){try{console.error('mods361 aviso',e);}catch(_){}}}
+{const _f=renderShareBody;renderShareBody=function(){const r=_f.apply(this,arguments);m361Pinta();return r;};}
+/* k: 'va' | 'ok' | motivo. Lo que no abrió también sale como aviso (un abono o una compra no tienen esa ventana) */
+function m361Pon(ord,k,d,mismo){const v=ord&&ord.venta?''+ord.venta:'',no=k!=='va'&&k!=='ok',x=no?{k:'no',tx:t('m361_'+k),ord:k==='nopc'?null:ord,d,mismo:!!mismo}:{k};
+  if(v){M361.st.delete(v);M361.st.set(v,x);if(M361.st.size>40)M361.st.delete(M361.st.keys().next().value);m361Pinta();}
+  if(no&&!(v&&document.querySelector('#sharedlg.on .m361.no')))toast(t('m361_no')+': '+x.tx);}
+/* ¿el dueño ya le dio a alguien «Puede abrir caja»? Entonces la tienda sí tiene cajón */
+function m361Hay(){try{return sellersLive().some(v=>v&&v.cja===true);}catch(_){return false;}}
+/* ---------- C. el vendedor que hoy está en su ruta ---------- */
+function m361Calle(){try{const v=isSeller()&&state.profile.seller;return !!v&&m351Calle({vend:v.id});}catch(_){return false;}}
+{const _f=r307Abrir;r307Abrir=async function(motivo,info){if(!m361On()||!r307On()||r307EsCaja()||!r307Puede(motivo))return _f.apply(this,arguments);
+  if((motivo==='venta'||motivo==='abono')&&m361Calle())return false;
+  const r=await _f.apply(this,arguments);if(r===false&&motivo==='venta'&&info&&info.venta&&!(R307.lista||[]).length&&m361Hay())m361Pon({venta:info.venta},sbOnline()?'nopc':'red',null);return r;};}
+/* d = null: es la cola que sale al volver el internet, sin avisos (mods307 ya marca las vencidas) */
+{const _f=r307Pedir;r307Pedir=async function(ord,d){if(!m361On()||!d)return _f.apply(this,arguments);m361Pon(ord,'va',d);const r=await _f.apply(this,arguments);
+  if(r===false){const q=r307Get(R307_Q,[]).some(x=>x&&x.ref===ord.ref);m361Pon(ord,q?'red':({ejecutado:'ok',expirado:'tarde',fallido:'imp'})[M361.est[ord.ref]]||'srv',d,q);}return r;};}
+{const _f=r307Rpc;r307Rpc=async function(fn,p){const r=await _f.apply(this,arguments);try{if(fn==='relax_caja_pedir'&&p&&r&&r.estado)M361.est[p.ref]=r.estado;}catch(_){}return r;};}
+{const _f=r307Esperar;r307Esperar=async function(ord,d){if(!m361On()||!d)return _f.apply(this,arguments);const R={'cja-ok':'ok','cja-exp':'tarde','cja-err':'imp'},t0=Date.now();let k='',otra=3000;
+  while(Date.now()-t0<125000){const a=PRN_ACKIN[ord.ref];if(a){k=R[a.st]||'imp';break;}
+    if(Date.now()-t0>=otra){otra=otra===3000?8000:otra===8000?14000:otra===14000?20000:1e9;r307Avisar({job:{k:'cja307',ref:ord.ref,caja:ord.caja,st:'pendiente'}});}   /* el PC no la abre dos veces */
+    if(!M361.mudo.has(ord.ref)&&Date.now()-t0>=10000){M361.mudo.add(ord.ref);m361Pon(ord,'mudo',d,true);}   /* a los 10 s ya se dice; si contesta después, se corrige */
+    await new Promise(r=>setTimeout(r,Date.now()-t0<26000?250:1000));}
+  if(k){if(k==='ok'&&!(ord.venta&&document.querySelector('#sharedlg.on .m361')))toast(r307t('okd',{d:(d&&d.nombre)||'PC'}));m361Pon(ord,k,d);}};}
+/* otra vez: si la orden sigue viva (menos de 2 minutos) se repite la MISMA, que el PC solo puede abrir una vez; si no, una nueva */
+document.addEventListener('click',e=>{try{const b=e.target&&e.target.closest?e.target.closest('[data-m361="otra"]'):null;if(!b)return;e.preventDefault();e.stopPropagation();const x=SH&&M361.st.get(''+SH.id);if(!x||x.k!=='no'||!x.ord)return;
+    const o=x.mismo&&Date.now()-x.ord.at<100000?x.ord:Object.assign({},x.ord,{ref:r307Ref(),at:Date.now()});M361.mudo.delete(o.ref);m361Pon(o,'va',x.d);r307Pedir(o,x.d);
+  }catch(err){try{console.error('mods361 otra vez',err);}catch(_){}}},true);
 </script>

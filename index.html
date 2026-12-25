@@ -6128,7 +6128,7 @@ async function buildSaleReceiptBlob(sale){
   if(cfg.msg)y=mnNativeParagraph(doc,cfg.msg,y-10,14,350,30);
   const info=saleReceiptInfo(sale);if(info)y=mnNativeParagraph(doc,info,y-10,12,350,20);
   if(sale.client)y=mnNativeLine(doc,t('sale_client')+': '+sale.client,y,13,18);
-  {const c=saleCliParts(sale);if(c){if(c.phone)y=mnNativeLine(doc,c.phone,y,12,17,350);for(const s of [c.address,c.email].filter(Boolean))y=mnNativeLine(doc,s,y,11,13,350);}}   /* mods161: como MN, sin rótulos */
+  {const c=saleCliParts(sale);if(c){if(c.biz)y=mnNativeLine(doc,c.biz,y,13,18,350);/* mods366 */if(c.phone)y=mnNativeLine(doc,c.phone,y,12,17,350);for(const s of [c.address,c.email].filter(Boolean))y=mnNativeLine(doc,s,y,11,13,350);}}   /* mods161: como MN, sin rótulos */
   y+=20;const meta=t('sale_folio')+': '+folio+'     '+t('sale_date')+': '+(sale.date||todayISO());
   y=mnNativeLine(doc,meta,y,13,18)-18;{const _u=(typeof m330Upd==='function'?m330Upd(sale):'');if(_u){y+=18;y=mnNativeLine(doc,_u,y,13,18)-18;}}   /* mods330 */
   if(sale.pay){y+=18;y=mnNativeLine(doc,mnNativePayment()+': '+payLbl(sale.pay),y,13,18)-18;mxLines(sale).forEach(l=>{y+=18;y=mnNativeLine(doc,l,y,13,18)-18;});}   /* mods248 */
@@ -6158,7 +6158,7 @@ async function saleReceiptText(sale){
   if(saleReceiptInfo(sale))L.push('',''+saleReceiptInfo(sale));
   L.push('');
   if(sale.client)L.push(t('sale_client')+': '+sale.client);
-  L.push(...saleReceiptClientInfo(sale));
+  {const z=m366Biz(sale);if(z)L.push(t('m366_biz')+': '+z);}/* mods366 */L.push(...saleReceiptClientInfo(sale));
   if(sale.pay)L.push(t('sale_payform')+': '+payLbl(sale.pay));L.push(...mxLines(sale));   /* mods248 */
   {const vl=saleVendLbl(sale);if(vl)L.push(t('vd_seller')+': '+vl);}   /* mods211 */
   L.push(t('sale_folio')+': '+(sale.folio||sale.id)+'   '+t('sale_date')+': '+(sale.date||todayISO()));{const _u=(typeof m330Upd==='function'?m330Upd(sale):'');if(_u)L.push(_u);}   /* mods330 */
@@ -9512,7 +9512,7 @@ async function buildSaleTicketBlob(sale){
   if(cfg.msg){y-=2;add(cfg.msg,8,9);}
   const info=saleReceiptInfo(sale);if(info){y+=10;add(info,8,9);}
   let cliN=0;if(sale.client){y+=13;add(t('sale_client'),8,10);add(sale.client,8,10);const c=saleCliParts(sale);   /* mods161: como MN */
-    if(c){const y0=y;y+=4;if(c.phone)add(t('cli_phone')+': '+c.phone,7,8);[c.address,c.email].filter(Boolean).forEach(s=>add(s,7,8));cliN=y-y0;}}
+    if(c){const y0=y;if(c.biz)add(c.biz,8,10);/* mods366 */y+=4;if(c.phone)add(t('cli_phone')+': '+c.phone,7,8);[c.address,c.email].filter(Boolean).forEach(s=>add(s,7,8));cliN=y-y0;}}
   y+=12;add(t('sale_folio')+': '+folio+'     '+t('sale_date')+': '+(sale.date||todayISO()),9,14);{const _u=(typeof m330Upd==='function'?m330Upd(sale):'');if(_u)add(_u,9,14);}   /* mods330 */
   if(sale.pay)add(mnNativePayment()+': '+payLbl(sale.pay),9,14);mxLines(sale).forEach(l=>add(l,9,14));   /* mods248 */
   {const vl=saleVendLbl(sale);if(vl)add(t('vd_seller')+': '+vl,9,14);}   /* mods211 */
@@ -10080,7 +10080,7 @@ function mnRX(s,right,size,b){return right-Math.floor(catRW(s,size,b));}
 function mnLogoDims(doc,w,h){const src=rawLogo();if(!src)return null;try{const data=(_pdfLogo.src===src&&_pdfLogo.data)||src,p=doc.getImageProperties(data),s=Math.min(w/p.width,h/p.height);return {data,type:p.fileType||'JPEG',w:p.width*s,h:p.height*s};}catch(e){return null;}}
 function mnLogoBox(doc,x,y,w,h,top){const L=mnLogoDims(doc,w,h);if(!L)return null;try{doc.addImage(L.data,L.type,x+(w-L.w)/2,top?y:y+(h-L.h)/2,L.w,L.h);return L;}catch(e){return null;}}
 // información del cliente (casilla "Agregar Información del cliente"): datos sueltos; cada formato pone sus rótulos como MN
-function saleCliParts(sale){if(!opts().cliInfo||!sale||!sale.client)return null;const c=cliByName(sale.client);if(!c)return null;return {phone:c.phone||'',address:c.address||'',email:c.email||''};}
+function saleCliParts(sale){if(!opts().cliInfo||!sale||!sale.client)return null;const c=cliByName(sale.client);if(!c)return null;return {biz:m366Biz(sale)/* mods366 */,phone:c.phone||'',address:c.address||'',email:c.email||''};}
 
 // totales del Diseño Extra como MN: rótulo a la derecha en lx y monto a la derecha en rx ("Total"; con saldo "Pagos" d[0] más abajo con
 // una raya gris g debajo y "Total a Pagar" d[1] más abajo). Si algún monto no cabe en "room" (moneda larga, decimales, cifras grandes) se
@@ -10153,7 +10153,7 @@ async function rcExtraBlob(sale,lines){
   let l=240-DY,r=238-DY;
   if(cfg.msg)for(const s of catLines(cfg.msg,270,10)){l+=11;TV(s,40,l,10);}
   if(sale.client){r+=11;TV(t('sale_client'),317,r,10);for(const s of catLines(sale.client,238,10)){r+=11;TV(s,317,r,10);}
-    const c=saleCliParts(sale);if(c)for(const x of [c.phone,c.address,c.email].filter(Boolean))for(const s of catLines(x,238,10)){r+=11;TV(s,317,r,10);}}
+    const c=saleCliParts(sale);if(c)for(const x of [c.biz/* mods366 */,c.phone,c.address,c.email].filter(Boolean))for(const s of catLines(x,238,10)){r+=11;TV(s,317,r,10);}}
   const qr=o.exQR?await mnSaleQR(sale,true):null;let base=Math.max(l,r),qTop=base+8;   /* mods182: como la referencia de Fabio (Venta 9489) */   /* mods162: "Agregar QR" */
   if(qr){const [p,qy]=F.at(qTop);if(qy+90>812){qTop+=812-qy+1;base=qTop-8;}const [p2,qy2]=F.at(qTop);F.go(p2);try{doc.addImage(qr,'PNG',30,qy2,90,90);}catch(_){}}
   const lx=qr?130:40;
@@ -10216,7 +10216,7 @@ async function tkExtraBlob(sale,lines){
   let ry=last+16;R1.push(ry);
   const sec=arr=>{if(!arr.length)return;let yy=ry+9;for(const s of arr){yy+=11;T(s,10,yy,10);}ry=yy+13;R1.push(ry);};
   if(cfg.msg)sec(catLines(cfg.msg,200,10));
-  if(sale.client){const a=[t('sale_client'),...catLines(sale.client,200,10)];const cp=saleCliParts(sale);if(cp)[cp.phone,cp.address,cp.email].filter(Boolean).forEach(x=>a.push(...catLines(x,200,10)));sec(a);}
+  if(sale.client){const a=[t('sale_client'),...catLines(sale.client,200,10)];const cp=saleCliParts(sale);if(cp)[cp.biz/* mods366 */,cp.phone,cp.address,cp.email].filter(Boolean).forEach(x=>a.push(...catLines(x,200,10)));sec(a);}
   const info=saleReceiptInfo(sale);if(info)sec(catLines(info,200,10));
   // rótulo y valor por separado: el valor va 5.9 después del rótulo (MN: "Folio:" 10–34 → "8671" en 39.9; igual en las 4 líneas)
   const qr=o.exQR?await mnSaleQR(sale,false):null,QS=90,qTop=ry+8,X0=qr?108:10;   /* mods201: QR de 90 pt (antes 66) para escanearlo rápido */   /* mods189: el QR va a la izquierda del bloque Folio, como la referencia */
@@ -14826,7 +14826,7 @@ async function escposRecibo(sale,o){o=o||{};const ic=imprCfg(),cols=o.cols||impr
   const folio=sale.folio||sale.id;
   b.bold(true).lr(t('rc_receipt'),'#'+folio).bold(false);
   b.lr(t('sale_date')+': '+(sale.date||todayISO()),(''+(sale.time||'')).slice(0,5));{const _u=(typeof m330Upd==='function'?m330Upd(sale):'');if(_u)b.lines(_u);}   /* mods330 */
-  if(sale.client){b.lines(t('sale_client')+': '+sale.client);
+  if(sale.client){b.lines(t('sale_client')+': '+sale.client);{const z=m366Biz(sale);if(z)b.lines(t('m366_biz')+': '+z);}   /* mods366 */
     if(opts().cliInfo){const c=cliByName(sale.client);if(c)[c.phone&&(t('cli_phone')+': '+c.phone),c.address&&(t('cli_address')+': '+c.address),c.email&&(t('cli_email')+': '+c.email)].filter(Boolean).forEach(x=>b.lines(x));}}
   if(sale.addr)b.lines(sale.addr);   // información adicional (como el PDF; conserva sus saltos de línea)
   b.sep();
@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261224221616';
+const APP_VERSION='20261225001623';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -31440,4 +31440,16 @@ const m365Txt=s=>(''+(s||'')).replace(/\*{0,2}[✓✔]\*{0,2}/g,t('m357_visto'))
 window.addEventListener('click',e=>{const b=e.target&&e.target.closest?e.target.closest('[data-m363="no"]'):null;if(b)M365.no=true;},true);   /* «Ahora no»: lee la voz del teléfono y no se vuelve a preguntar hasta abrir la app otra vez */
 {const _c=lxCerrar;lxCerrar=function(){const r=_c.apply(this,arguments),a=M365.a;m365Reposa();M365.a=M365.s=null;if(a)try{a.close().catch(()=>{});}catch(_){}return r;};}
 (function(){try{const c=document.createElement('style');c.id='m365Style';c.textContent='.m365-w .m355-e.on svg{animation:m365t 1s ease-in-out infinite}@keyframes m365t{50%{opacity:.25}}';document.head.appendChild(c);}catch(e){console.error('mods365',e);}})();
+/* ===== mods366 (24-dic-2026, punto 9 de la lista de Fabio: «Nombre del negocio (del cliente) en el recibo»): debajo del nombre del cliente, su negocio
+   (el campo «Nombre del negocio» del cliente, c.biz), en el recibo de venta: Hoja y Ticket, diseño Simple y Extra, JPG (sale del PDF), Texto y la
+   impresión térmica. Va con la casilla «Agregar Información del cliente en el recibo», como el teléfono. No guarda nada.
+   La venta solo guarda el NOMBRE del cliente. Por eso: si dos clientes (sin contar los eliminados) se llaman igual y sus negocios no son el mismo, NO
+   sale ninguno (no se adivina cuál fue); si el negocio es igual al nombre no se repite; sin negocio, el recibo queda como antes.
+   La cotización y la orden de compra no cambian. Interruptor por equipo: localStorage abanico.m366='0' → como antes. ===== */
+Object.assign(I18N.es,{m366_biz:'Negocio'});Object.assign(I18N.en,{m366_biz:'Business'});
+function m366On(){try{return localStorage.getItem('abanico.m366')!=='0';}catch(_){return true;}}
+function m366K(v){return (''+(v==null?'':v)).replace(/\s+/g,' ').trim();}
+function m366Biz(s){try{if(!m366On()||!opts().cliInfo||!s||!s.client)return '';const n=(''+s.client).trim().toLowerCase();if(!n)return '';
+  const L=(state.clients||[]).filter(c=>c&&!c.del&&(''+(c.name||'')).trim().toLowerCase()===n).map(c=>m366K(c.biz));   /* mismo criterio de cliByName */
+  if(!L.length||new Set(L.map(x=>x.toLowerCase())).size>1)return '';return L[0].toLowerCase()===m366K(s.client).toLowerCase()?'':L[0];}catch(_){return '';}}
 </script>

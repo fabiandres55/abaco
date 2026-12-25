@@ -14533,7 +14533,7 @@ function sbInit(){
 /* ---------------- Autenticación (cuenta por negocio) ---------------- */
 let AUTH=null; // {id, email} de la sesión activa
 let AUTH_NETERR=false;   /* la sesión no se pudo comprobar por la red (no porque no exista) */
-async function authGetSession(){AUTH_NETERR=false;const sb=await sbInit();if(!sb){AUTH_NETERR=true;return null;}try{const {data,error}=await sb.auth.getSession();const s=data&&data.session;if(s&&s.user){AUTH={id:s.user.id,email:s.user.email||'',anon:!!s.user.is_anonymous};}if(!s&&error)AUTH_NETERR=true;return s||null;}catch(e){AUTH_NETERR=true;return null;}}
+async function authGetSession(){AUTH_NETERR=false;const sb=await sbInit();if(!sb){AUTH_NETERR=true;return null;}try{const {data,error}=await sb.auth.getSession();const s=data&&data.session;if(s&&s.user){AUTH={id:s.user.id,email:s.user.is_anonymous?'':s.user.email||''/* mods371 */,anon:!!s.user.is_anonymous};}if(!s&&error)AUTH_NETERR=true;return s||null;}catch(e){AUTH_NETERR=true;return null;}}
 async function authSignUp(email,pw){const sb=await sbInit();if(!sb)return {error:{message:'no-connection'}};try{const r=await sb.auth.signUp({email,password:pw});if(r.data&&r.data.user&&r.data.session){AUTH={id:r.data.user.id,email:r.data.user.email||email};}return r;}catch(e){return {error:{message:'exception'}};}}
 async function authSignIn(email,pw){const sb=await sbInit();if(!sb)return {error:{message:'no-connection'}};try{const r=await sb.auth.signInWithPassword({email,password:pw});if(r.data&&r.data.user){AUTH={id:r.data.user.id,email:r.data.user.email||email};}return r;}catch(e){return {error:{message:'exception'}};}}
 async function authSignOut(){const sb=await sbInit();if(sb){try{await sb.auth.signOut({scope:'local'});}catch(e){}}AUTH=null;}   /* solo este equipo: los demás equipos de la cuenta siguen con su sesión */
@@ -15852,7 +15852,7 @@ document.addEventListener('change',e=>{const el=e.target;if(!el||!el.id)return;
 
 function boot(){
   if(window.__CATADM)return cadBoot();   /* mods229 */
-  {const inv=invFromUrl();if(inv){let pt=null;try{pt=new URLSearchParams(location.search).get('p');}catch(_){}invClearUrl();sellerJoin(inv,pt).then(ok=>{if(!ok)boot();});return;}}   /* mods213: + perfil del QR */   /* mods205: QR de vendedor */
+  {const inv=invFromUrl();if(inv){let pt=null;try{pt=new URLSearchParams(location.search).get('p');}catch(_){}invClearUrl();Promise.resolve().then(()=>sellerJoin(inv,pt)).then(/* mods371 */ok=>{if(!ok)boot();});return;}}   /* mods213: + perfil del QR */   /* mods205: QR de vendedor */
   sbDirtyBoot();   // recupera la cola de cambios pendientes por subir
   const p=safeLocalProfile();
   // No se entra a la app sin sesión: primero validar login
@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261225103249';
+const APP_VERSION='20261225135233';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -31733,4 +31733,110 @@ document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.tar
 .m368-f{display:flex;justify-content:space-between;border-top:1px solid var(--line)}.m368-f button{min-height:44px;padding:0 12px;border:0;background:none;font:600 13.5px var(--ui);color:var(--pri-d);cursor:pointer}.m368-f .no{color:var(--muted);margin-left:auto}
 .m368-ok{display:flex;align-items:center;gap:10px;border:1.5px solid var(--green);border-radius:12px;background:var(--card);padding:10px 4px 10px 12px}.m368-ok .m368-t b{color:var(--green)}
 .m368-d{flex:none;min-height:44px;padding:0 10px;border:0;background:none;font:600 13.5px var(--ui);color:var(--pri-d);cursor:pointer;text-decoration:underline}`;document.head.appendChild(s);}
+/* ===== mods371 — UN VENDEDOR, UNA SOLA CUENTA, AUNQUE USE DOS CELULARES CON EL MISMO QR (25-dic-2026, pedido de Fabio) =====
+   Antes cada celular que leía un QR creaba su propia cuenta en Supabase. Ahora, en las tiendas que lo tienen (lo decide la base: relax_una_cuenta):
+   · Si el vendedor ya tiene cuenta, el celular pide un pase de un solo uso (función vendedor-entra) y abre SU sesión en esa misma cuenta.
+   · El mismo QR sirve para dos celulares; si entra otro, sale el que lleva más tiempo sin usarse.
+   · Vendedores (dueño): los celulares de cada uno, con «Sacar». No borra al vendedor ni sus ventas.
+   · El celular que sale sube primero lo que tenga pendiente; lo que no alcance queda guardado ahí y sube cuando vuelva a entrar.
+   En las demás tiendas la entrada es la de siempre (sellerJoin sin cambios). Sin datos nuevos. Interruptor por equipo: localStorage abanico.m371 = '0' (apaga) · '1' (prende). */
+const M371_TIENDAS=['TDA-CYJT'];   /* solo Complex Store; las demás, con permiso de Fabio (y su código en relax_una_cuenta) */
+const M371={id:'',L:null,t:0,busy:'',sale:false};
+Object.assign(I18N.es,{m371_qr:'Que {n} lo escanee con la cámara de su celular. Sirve para dos celulares y vence en 24 horas.',m371_n1:'1 celular',m371_n:'{n} celulares',m371_0:'Sin celular',m371_eq:'Celular',m371_pc:'Computador',
+  m371_hoy:'Usado hoy',m371_ayer:'Usado ayer',m371_dias:'Usado hace {n} días',m371_saca:'Sacar',m371_saca_q:'¿Sacar este celular?\n\n{e}\n\n{n} ya no podrá vender desde ahí. Sus ventas y sus otros celulares siguen igual.',m371_saco:'Celular sacado',m371_saca_err:'No se pudo sacar el celular. Intenta de nuevo.',
+  m371_fuera_h:'Este celular ya no está conectado a la tienda',m371_fuera_d:'Un vendedor puede usar dos celulares a la vez.',m371_fuera_q:'Para vender con este, pide al dueño de la tienda un QR nuevo y léelo con la cámara.',
+  m371_g1:'Tienes 1 venta guardada en este celular. Sube cuando vuelvas a entrar.',m371_g:'Tienes {n} ventas guardadas en este celular. Suben cuando vuelvas a entrar.',
+  m371_pend:'Este celular tiene ventas sin subir. Déjalo abierto con internet hasta que suban y vuelve a leer el QR.'});
+Object.assign(I18N.en,{m371_qr:'Have {n} scan it with their phone camera. It works for two phones and expires in 24 hours.',m371_n1:'1 phone',m371_n:'{n} phones',m371_0:'No phone',m371_eq:'Phone',m371_pc:'Computer',
+  m371_hoy:'Used today',m371_ayer:'Used yesterday',m371_dias:'Used {n} days ago',m371_saca:'Remove',m371_saca_q:'Remove this phone?\n\n{e}\n\n{n} will no longer be able to sell from it. Their sales and other phones stay the same.',m371_saco:'Phone removed',m371_saca_err:'The phone could not be removed. Try again.',
+  m371_fuera_h:'This phone is no longer connected to the store',m371_fuera_d:'A seller can use two phones at a time.',m371_fuera_q:'To sell with this one, ask the store owner for a new QR and scan it with the camera.',
+  m371_g1:'You have 1 sale saved on this phone. It uploads when you join again.',m371_g:'You have {n} sales saved on this phone. They upload when you join again.',
+  m371_pend:'This phone has sales waiting to upload. Leave it open with internet until they upload, then scan the QR again.'});
+{const s=document.createElement('style');s.id='m371css';s.textContent=`.m371{margin-top:6px}.m371-r{display:flex;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--line2)}.m371-r svg{width:20px;height:20px;flex:none;fill:none;stroke:var(--muted);stroke-width:1.8}
+.m371-r span{flex:1;min-width:0;font-size:13.5px}.m371-r small{display:block;font-size:12.5px;color:var(--muted)}.m371-r button{flex:none;min-height:44px;padding:0 14px;border:0;background:transparent;font:inherit;font-weight:700;color:#d32f2f}.m371-r button[disabled]{opacity:.5}`;document.head.appendChild(s);}
+function m371Sw(){try{return localStorage.getItem('abanico.m371');}catch(_){return null;}}
+function m371On(){const x=m371Sw();if(x==='0')return false;if(x==='1')return true;return !M371_TIENDAS||M371_TIENDAS.includes(''+((state.profile&&state.profile.id)||''));}
+const m371Zz=ms=>new Promise(r=>setTimeout(r,ms)),m371Max=(p,ms)=>Promise.race([Promise.resolve(p).catch(e=>({error:e})),m371Zz(ms).then(()=>({error:{message:'timeout'}}))]);
+/* supabase-js deja guardada la sesión cuando el servidor contesta que ya no existe (403): un celular sacado seguiría con una llave muerta hasta una hora.
+   Solo para cuentas de vendedor: al salir, sale de verdad. */
+async function m371Limpia(sb){try{const g=await sb.auth.getSession(),s=g&&g.data&&g.data.session;if(s&&s.user&&s.user.is_anonymous)localStorage.removeItem(sb.auth.storageKey||('sb-'+new URL(SB_URL).hostname.split('.')[0]+'-auth-token'));}catch(_){}}
+{const _o=authSignOut;authSignOut=async function(){const v=!!(AUTH&&AUTH.anon),r=await _o.apply(this,arguments);if(v){const sb=await sbInit();if(sb)await m371Limpia(sb);}return r;};}
+{const _d=invDiscard;invDiscard=async function(sb){const a=AUTH,r=await _d.apply(this,arguments);if(a&&!AUTH)await m371Limpia(sb);return r;};}
+/* ---------- entrar con el QR ---------- */
+async function m371Mira(sb,code){const r=await m371Max(sb.rpc('check_store_invite',{p_code:code}),9000);return r&&!r.error&&r.data&&r.data.status?r.data:null;}
+function m371Yo(v){if(v)vbSet('abanico.m371yo',v);return vbGet('abanico.m371yo');}   /* de quién es este celular: cuenta, tienda y vendedor */
+function m371Guard(id,u){try{return lgPend(id).filter(x=>x&&x.kind==='sale'&&(!u||!x.uid||x.uid===u)).length;}catch(_){return 0;}}
+/* las ventas que quedaron guardadas aquí son del MISMO vendedor y la MISMA tienda: pasan a la cuenta con la que volvió a entrar */
+async function m371Cola(d){const y=m371Yo(),u=AUTH&&AUTH.id;if(u&&y&&y.u&&y.u!==u&&''+y.id===''+d.store_id&&''+y.sid===''+d.seller_id){try{await sqLoadIdb(d.store_id);}catch(_){}
+    try{const L=lgPend(d.store_id);if(L.some(x=>x&&x.uid===y.u))lgPendSave(d.store_id,L.map(x=>x&&x.uid===y.u?{...x,uid:u}:x));}catch(_){}}
+  if(u)m371Yo({u,id:d.store_id,sid:d.seller_id});}
+const M371_FALLA={used:'vd_inv_used',expired:'vd_inv_expired',not_found:'vd_inv_bad'};
+async function m371Entra(sb,code,pt,ses,st){
+  try{document.getElementById('onbo').classList.add('on');toast(t('vd_joining'));}catch(_){}
+  const fail=async k=>{await appAlert(t(k));return false;},sale=()=>authSignOut();
+  const une=()=>m371Max(sb.rpc('join_store_with_invite',{p_code:code}),20000);
+  const que=r=>{const d=r&&r.data,m=''+((r&&r.error&&r.error.message)||(d&&d.error)||'');return r&&!r.error&&d&&d.store_id?'':/otra_cuenta/.test(m)?'otra':/expired/.test(m)?'vd_inv_expired':/used/.test(m)?'vd_inv_used':/not_found/.test(m)?'vd_inv_bad':/is_owner/.test(m)?'vd_owner_dev':/plan_vendedores/.test(m)?'m352_entra':'vd_join_err';};
+  let r=null,k='otra';
+  if(ses){const v=await m371Max(sb.rpc('vendedor_sigo'),9000);if(v&&!v.error&&v.data===false){await sale();ses=null;}}   /* lo habían sacado: su llave vieja no sirve para entrar */
+  if(ses){r=await une();k=que(r);   /* este celular ya tiene sesión de vendedor */
+    if(k&&k!=='otra')return fail(k);
+    if(k){const p=safeLocalProfile(),y=m371Yo(),id=(p&&p.id)||(y&&y.id);if(id&&m371Guard(id,AUTH&&AUTH.id))return fail('m371_pend');await sale();}}   /* es de otro vendedor (o de una cuenta de más): cambia de cuenta */
+  for(let i=0;k&&i<4;i++){let nueva=false;
+    if(st.cuenta){const e=await m371Max(sb.functions.invoke('vendedor-entra',{body:{code}}),20000),d=e&&!e.error&&e.data;
+      if(!d||d.error)return fail('vd_join_err');
+      if(d.status==='sin_cuenta'){st={status:'ok'};continue;}
+      if(d.status!=='ok')return fail(M371_FALLA[d.status]||'vd_join_err');
+      const v=await m371Max(sb.auth.verifyOtp({token_hash:d.pase,type:d.tipo||'magiclink'}),20000);if(!v||v.error){await m371Zz(300+Math.random()*700);continue;}}   /* otro celular pidió su pase al mismo tiempo: se pide otro */
+    else{const a=await sb.auth.signInAnonymously().catch(e=>({error:e}));if(!a||a.error)return fail('vd_anon_off');nueva=true;}
+    await authGetSession();if(!AUTH){if(nueva)await invDiscard(sb);return fail('vd_join_err');}
+    r=await une();k=que(r);if(!k)break;
+    if(nueva)await invDiscard(sb);else await sale();
+    if(k!=='otra')return fail(k);st={status:'ok',cuenta:true};}   /* el otro celular entró primero: la cuenta recién creada se borra y se entra a la suya */
+  if(k)return fail('vd_join_err');
+  const d=r.data;try{localStorage.setItem('abanico.authed','1');}catch(_){}
+  await m371Cola(d);
+  if(!await privSellerGate(d,pt))return false;
+  return sellerJoinDone(d,pt);}
+{const _j=sellerJoin;sellerJoin=async function(code,pt){const como=()=>_j.call(this,code,pt);if(m371Sw()==='0'||!sbOnline())return como();
+  const sb=await sbInit();if(!sb)return como();const ses=await authGetSession();if(ses&&AUTH&&!AUTH.anon)return como();
+  const st=await m371Mira(sb,code);if(!st||(st.status==='ok'&&!st.una))return como();   /* tienda sin encender (o la base no contestó): como siempre */
+  if(st.status!=='ok'){try{document.getElementById('onbo').classList.add('on');}catch(_){}await appAlert(t(M371_FALLA[st.status]||'vd_join_err'));return false;}
+  return m371Entra(sb,code,PERF[pt]?pt:null,ses,st);};}
+/* ---------- el celular que salió ---------- */
+async function m371Fuera(viva){if(M371.sale||!isSeller())return;M371.sale=true;
+  try{const p=state.profile,id=p.id,u=(AUTH&&AUTH.id)||p.uid,vs={s:p.name||'',n:(p.seller&&p.seller.name)||'',k:myTipo()||''};
+    if(u&&p.seller)m371Yo({u,id,sid:p.seller.id});
+    if(viva&&sbOnline()){const t0=Date.now();await m371Max(Promise.resolve().then(()=>flushDirty(true)),6000);while(Date.now()-t0<15000&&sqList(id).some(x=>sqLive(x)&&sqMine(x))){sqWake();sqRun();await m371Zz(500);}}   /* su llave todavía sirve: sube lo que tenga */
+    if(!state.profile||''+state.profile.id!==''+id)return;
+    try{clearStoreLocal(id);}catch(_){}try{clearStoreState();}catch(_){}clearProfile();state.profile=null;
+    vbSet('abanico.vremoved',{...vs,m371:1,id,at:new Date().toISOString()});vbSet('abanico.vseller',vs);try{await authSignOut();}catch(_){}try{localStorage.removeItem('abanico.authed');}catch(_){}
+    vbShow();}finally{M371.sale=false;}}
+{const _c=sellerCheck;sellerCheck=async function(force){if(!isSeller()||!m371On())return _c.apply(this,arguments);if(M371.sale||(!force&&Date.now()-SELLER_CHK<55000)||!sbOnline())return;
+  const id=state.profile.id,sid=state.profile.seller&&state.profile.seller.id;if(sid&&AUTH)m371Yo({u:AUTH.id,id,sid});
+  try{const sb=await sbInit();if(!sb)return;const g=await sb.auth.getSession(),s=g&&g.data&&g.data.session;
+    if(!s){if(g&&g.error&&/Retryable|fetch|network|timeout|Failed|Load/i.test((g.error.name||'')+' '+(g.error.message||'')))return;SELLER_CHK=Date.now();return m371Fuera(false);}
+    const r=await sb.rpc('vendedor_sigo');
+    if(r&&!r.error&&r.data===false){const M=await sbMyStoresOrNull();if(M===null)return;if(M.some(x=>''+x.id===''+id)){SELLER_CHK=Date.now();return m371Fuera(true);}}}catch(_){return;}   /* sin la tienda: lo quitaron → el aviso de siempre */
+  return _c.apply(this,arguments);};}
+{const _v=vbShow;vbShow=function(){const x=_v.apply(this,arguments);try{const rm=vbGet('abanico.vremoved'),y=m371Yo(),el=document.getElementById('vdblock');if(!el||m371Sw()==='0')return x;
+  if(rm&&rm.m371){el.querySelector('h2').textContent=t('m371_fuera_h');const P_=el.querySelectorAll('p');P_[0].textContent=t('m371_fuera_d');P_[1].textContent=t('m371_fuera_q');}
+  const n=y&&y.id?m371Guard(y.id,y.u):0;if(n&&((rm&&rm.m371)||!rm)){const p=document.createElement('p');p.className='m371-g';p.style.fontWeight='700';p.textContent=n===1?t('m371_g1'):ti('m371_g',{n});el.insertBefore(p,el.querySelector('.vb-again'));}}catch(_){}return x;};}
+/* ---------- Vendedores (dueño): los celulares de cada uno ---------- */
+function m371De(sid){return M371.L&&M371.id===''+currentDataId()?M371.L.filter(x=>x.v===sid):null;}
+function m371Uso(x){const d=new Date(x.uso),h=new Date(),a=y=>new Date(y.getFullYear(),y.getMonth(),y.getDate()).getTime(),n=Math.round((a(h)-a(d))/864e5);return n<=0?t('m371_hoy'):n===1?t('m371_ayer'):ti('m371_dias',{n});}
+const m371Nom=x=>x.tipo==='PC'?t('m371_pc'):x.tipo||t('m371_eq');
+function m371Filas(sid){const L=m371De(sid);return L?L.map(x=>`<div class="m371-r">${svg(x.tipo==='PC'?'<rect x="3" y="5" width="18" height="12" rx="1.5"/><path d="M9 20h6M12 17v3"/>':'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>')}<span>${exEsc(m371Nom(x))}<small>${exEsc(m371Uso(x))}</small></span><button type="button" data-m371="${exEsc(x.e)}" data-v="${exEsc(sid)}" ${M371.busy===x.e?'disabled':''}>${t('m371_saca')}</button></div>`).join(''):'';}
+{const _s=vdStTxt;vdStTxt=function(id){const L=m371On()?m371De(id):null;if(!L)return _s.apply(this,arguments);return L.length?(L.length===1?t('m371_n1'):ti('m371_n',{n:L.length})):VD_ST[id]==='on'?t('m371_0'):_s.apply(this,arguments);};}
+function m371Pinta(){sellersLive().forEach(v=>{const b=document.getElementById('m371_'+v.id),s=document.getElementById('vdst_'+v.id);if(b)b.innerHTML=m371Filas(v.id);if(s)s.textContent=vdStTxt(v.id);});}
+async function m371Carga(ya){const id=''+(currentDataId()||'');if(!id||isSeller()||!m371On()||!sbOnline()||(!ya&&M371.id===id&&Date.now()-M371.t<8000))return;M371.t=Date.now();const sb=await sbInit();if(!sb)return;
+  const r=await m371Max(sb.rpc('vendedor_equipos',{p_store:id}),15000);if(!r||r.error||''+currentDataId()!==id)return;M371.id=id;M371.L=Array.isArray(r.data)?r.data:null;m371Pinta();}
+{const _v=scVendedores;scVendedores=function(){const h=_v.apply(this,arguments);if(!m371On())return h;setTimeout(()=>{m371Carga().catch(()=>{});},0);
+  return h.replace(/<div class="emp-r" id="vdst_([^"]+)">[^<]*<\/div>/g,(a,id)=>a+`<div class="m371" id="m371_${id}">${m371Filas(id)}</div>`);};SCREENS.vendedores=scVendedores;}
+async function m371Saca(sid,e){const v=sellersLive().find(x=>x.id===sid),x=(m371De(sid)||[]).find(y=>y.e===e);if(!v||!x||M371.busy)return;
+  if(!await appConfirm(ti('m371_saca_q',{e:m371Nom(x)+' · '+m371Uso(x),n:v.name})))return;if(!sbOnline())return toast(t('vd_need_net'));if(M371.busy)return;M371.busy=e;m371Pinta();
+  try{const sb=await sbInit(),r=sb?await m371Max(sb.rpc('vendedor_saca',{p_store:currentDataId(),p_seller:sid,p_equipo:e}),20000):null;toast(t(r&&!r.error?'m371_saco':'m371_saca_err'));}finally{M371.busy='';}
+  await m371Carga(true);m371Pinta();}
+document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('button[data-m371]');if(!b)return;ev.preventDefault();ev.stopPropagation();m371Saca(b.dataset.v,b.dataset.m371).catch(()=>{});},true);
+{const _q=vdQR,es=I18N.es.vd_qr_note,en=I18N.en.vd_qr_note;vdQR=function(){const on=m371On();I18N.es.vd_qr_note=on?I18N.es.m371_qr:es;I18N.en.vd_qr_note=on?I18N.en.m371_qr:en;return _q.apply(this,arguments);};}
+{const _d=vdDel;vdDel=async function(){const r=await _d.apply(this,arguments);M371.t=0;m371Carga(true).catch(()=>{});return r;};}
 </script>

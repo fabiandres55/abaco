@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261224193534';
+const APP_VERSION='20261224195212';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -31355,4 +31355,12 @@ window.addEventListener('click',e=>{try{const b=e.target&&e.target.closest&&e.ta
     m359_noguardo:'All right, I did not save it. It is still on the screen. What should I change?',m359_cambiada:'The sale changed on the screen.',m359_un_momento:'One moment, I am saving it.',m359_ya:'That one is already saved: sale number {n}.',m359_guardada:'Done, sale number {n} was saved, for {t}.',m359_guardada_sin:'Done, it was saved on this device, for {t}. It will upload when the internet is back.',m359_aviso:'It is not saved yet. Relax says:',m359_nosupe:'I could not confirm it was saved. Check it on the screen.',m359_mal:'I could not prepare that sale. Tell me again.',m359_b_guarda:'Save the sale',m359_b_ver:'See it in Sales'});
   const c=document.createElement('style');c.id='m359Style';c.textContent='.m359-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.m359-b .lx-ir{margin-top:0}.m359-g{min-height:44px;padding:10px 18px;border:0;border-radius:14px;background:#2e7d4f;color:#fff;font:700 15px var(--ui);cursor:pointer}.m359-g:active{opacity:.75}';document.head.appendChild(c);
 }catch(e){console.error('mods359',e);}})();
+/* ===== mods362 (24-dic-2026, pedido por Fabio): LAX HABLA CON VOZ ARGENTINA — informe en cambios/mods362/INFORME_mods362.md
+   «Dejémoslo en voz argentina a Lax como su personalidad»: de fábrica conversa con «compas» (hombre, argentino), la que Fabio viene usando, y queda de primera en «Voz». Quien ya escogió otra voz en su
+   equipo la conserva, y se puede seguir cambiando. Los mensajes de voz los lee el equipo con sus propias voces: si trae una argentina, usa esa; si no, la de siempre.
+   Sin lista de tiendas: donde Lax hable, habla así. No abre la voz en ninguna tienda nueva (eso lo deciden M353, M354, M355, M356 y M359). Por equipo: localStorage abanico.m362 = '0' lo quita al volver a abrir. ===== */
+const M362_VOZ='compas';
+(function(){try{if(localStorage.getItem('abanico.m362')==='0')return;const i=M356_VOCES.findIndex(x=>x[0]===M362_VOZ);if(i>0)M356_VOCES.unshift(M356_VOCES.splice(i,1)[0]);   /* la primera es la de fábrica (m356Voz) */
+  const voz0=m355Voz;m355Voz=function(){try{if(m355Lang()==='es'){const m=v=>/enhanced|premium|mejorada|natural/i.test(v.name+' '+v.voiceURI)?0:1,L=speechSynthesis.getVoices().filter(v=>v.localService!==false&&/^es[-_]ar\b/i.test(''+v.lang)).sort((a,b)=>m(a)-m(b));if(L.length)return L[0];}}catch(_){}return voz0.apply(this,arguments);};
+}catch(e){console.error('mods362',e);}})();
 </script>

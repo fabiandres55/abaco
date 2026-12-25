@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261225090338';
+const APP_VERSION='20261225103249';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -31595,4 +31595,142 @@ function m367Err(p,n,h,a){return ti('m367_e',{n:p?invNm(p):'',need:m367Q(p,n),ha
 {const s=document.createElement('style');s.textContent=`.m367{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:12px 0;background:var(--card)}.m367.on{border-color:var(--green)}.m367 b{font-size:15px;color:var(--ink)}.m367-d{font-size:13px;color:var(--muted);margin-top:3px;line-height:1.35}
 .m367-a{display:flex;gap:8px;margin-top:10px}.m367-a .btn{flex:1;min-height:44px;font-size:13.5px;margin:0}.m367-f,.m367-n{color:#a15c00;font-weight:600;font-size:12.5px;line-height:1.4}.m367-f{margin-top:5px}.m367-n.fila{background:var(--card);padding:0 14px 8px;text-align:right}.m367-n.c{padding:6px 2px 0}.m367-n.det{padding:10px 14px;margin:10px 0;border-radius:12px;background:var(--card);overflow-wrap:anywhere}
 .m367-q{color:var(--muted);font-weight:500}html[data-theme="dark"] :is(.m367-f,.m367-n){color:#f0b35a}.m367d .askmsg{text-align:left}`;document.head.appendChild(s);}
+/* ==== mods368 (25-dic-2026): AL AGREGAR UN PRODUCTO, BUSCARLO EN RELAX DESDE LA CLAVE O EL NOMBRE — diseño cambios/mods368/DISENO_mods368.md; Fabio: «Si»
+   - En «Agregar producto» (nuevo, dueño), al escribir el NOMBRE (3 letras) o la CLAVE (4 números; también con la cámara o la pistola) salen debajo del
+     campo los productos que ya existen en Relax. Un toque llena clave, nombre, foto, categoría, información y la unidad general.
+   - NUNCA toca precio de compra, precio de venta, cantidad ni mínimo. Solo cambia el campo donde se escribe; lo demás, si está vacío. «Deshacer» lo quita.
+   - Si ya está en el inventario de la tienda lo dice y lo abre, para no repetirlo.
+   - Reemplaza al recuadro «Busca tu producto en Relax» (mods242) y a la tarjeta «Encontrado…» (mods228) en ese formulario. Se guarda con saveProduct, como siempre.
+   Solo lee el catálogo (catalog_search, catalog_get). Sin datos nuevos. Interruptor por equipo: localStorage abanico.m368 = '0' (apaga) · '1' (prende). */
+const M368_TIENDAS=['TDA-CYJT'];   /* solo Complex Store; las demás, con permiso de Fabio */
+const M368={f:null,campo:'',q:'',rows:[],own:null,busy:false,lento:false,off:false,aviso:false,mas:false,no:{},und:null,seq:0,tm:0,t:0};
+Object.assign(I18N.es,{m368_ph:'Escríbelo: si está en Relax, sale aquí',m368_h:'Ya existen en Relax. Toca el tuyo:',m368_h1:'Ya existe en Relax. Tócalo para usarlo:',m368_hy:'Este código ya está en tu inventario:',
+  m368_off:'Sin internet: solo los vistos hace poco en este equipo.',m368_usar:'Usar',m368_abrir:'Abrir',m368_ya:'Ya lo tienes · quedan {q}',m368_ya0:'Ya lo tienes · sin existencias',m368_yaoff:'Ya lo tienes · deshabilitado',
+  m368_mas:'Ver más parecidos',m368_hay:'Hay más: escribe otra palabra.',m368_no:'Ninguno es',m368_no1:'No es este',m368_busca:'Buscando en Relax…',m368_nada:'Ese código no está en Relax. Escribe el nombre y sigue.',
+  m368_ok:'Traído de Relax',m368_f_key:'clave',m368_f_name:'nombre',m368_f_cat:'categoría',m368_f_desc:'información',m368_f_img:'foto',m368_y:' y ',m368_e:' e ',m368_falta:'Solo faltan tus precios y la cantidad.',
+  m368_sinfoto:'La foto no llegó: puedes ponerla abajo.',m368_metro:'En Relax se vende por metro: si es tu caso, elige «Metro lineal».',m368_dup:'Ya tienes otro producto con este nombre: cámbiale algo para guardarlo.',m368_des:'Deshacer',
+  m368_lleno:'Este producto ya tiene clave y precios. Guárdalo (✓) o borra la clave antes de leer otro código.'});
+Object.assign(I18N.en,{m368_ph:'Type it: if Relax has it, it shows here',m368_h:'Already in Relax. Tap yours:',m368_h1:'Already in Relax. Tap to use it:',m368_hy:'This code is already in your inventory:',
+  m368_off:'Offline: only products seen recently on this device.',m368_usar:'Use',m368_abrir:'Open',m368_ya:'You already have it · {q} left',m368_ya0:'You already have it · out of stock',m368_yaoff:'You already have it · disabled',
+  m368_mas:'Show more like this',m368_hay:'There are more: type another word.',m368_no:'None of these',m368_no1:'Not this one',m368_busca:'Searching Relax…',m368_nada:'That code is not in Relax. Type the name and go on.',
+  m368_ok:'Brought from Relax',m368_f_key:'key',m368_f_name:'name',m368_f_cat:'category',m368_f_desc:'details',m368_f_img:'photo',m368_y:' and ',m368_e:' and ',m368_falta:'Only your prices and the quantity are missing.',
+  m368_sinfoto:'The photo did not arrive: you can add it below.',m368_metro:'In Relax it is sold by the meter: if that is your case, choose «Linear meter».',m368_dup:'You already have another product with this name: change something to save it.',m368_des:'Undo',
+  m368_lleno:'This product already has a key and prices. Save it (✓) or clear the key before scanning another code.'});
+function m368On(){try{const x=localStorage.getItem('abanico.m368');if(x==='0')return false;if(x==='1')return true;return !M368_TIENDAS||M368_TIENDAS.includes(''+((state.profile&&state.profile.id)||''));}catch(_){return false;}}
+/* el formulario de producto NUEVO, abierto y con esto encendido (o null) */
+function m368F(){const f=state.form;return m368On()&&ctgQOn(f)&&document.getElementById('device').classList.contains('form-open')?f:null;}
+const m368Tx=v=>(''+(v==null?'':v)).trim(),m368Ig=(a,b)=>fold(m368Tx(a).toLowerCase())===fold(m368Tx(b).toLowerCase()),m368El=c=>document.getElementById('f_'+c),m368D=v=>m368Tx(v).replace(/[\s-]/g,'');
+function m368Nuevo(f){clearTimeout(M368.tm);M368.seq++;Object.assign(M368,{f,campo:'',q:'',rows:[],own:null,busy:false,lento:false,off:false,aviso:false,mas:false,no:{key:!!m368Tx(f.key),name:!!m368Tx(f.name)},und:null,t:0});}   /* lo que ya venía escrito (copia ⧉, Explorar) no se busca hasta que se borre */
+/* ---------- buscar ---------- */
+/* el producto propio con esa clave EXACTA (o su código equivalente): sirve aunque no esté en Relax y sin internet */
+function m368Own(v,g){const p=findByKey(v);if(p)return p.id;const id=g?ctgInvMap().get(g):null;return id==null?null:id;}
+function m368Vale(c,v){return c==='name'?v.replace(/\s/g,'').length>=3:(/^\d{4,14}$/.test(m368D(v))||!!findByKey(v));}
+function m368Cabe(r,c,v){const d=m368D(v);if(/^\d{4,14}$/.test(d))return (''+(r.barcode||'')).startsWith(d);
+  const h=fold([r.name,r.brand,r.presentation,r.category].join(' ').toLowerCase());return c==='name'&&fold(v.toLowerCase()).split(/\s+/).filter(Boolean).every(w=>h.includes(w));}
+/* de los que llegan, primero el que se llama igual, luego los que empiezan así y luego los que tienen esas palabras enteras */
+function m368Orden(rows,v){const s=x=>fold(m368Tx(x).toLowerCase()).replace(/\s+/g,' '),q=s(v),w=q.split(' '),nt=r=>{const n=s(r.name),p=n.split(' ');return n===q?0:n.startsWith(q)?1:w.every(x=>p.some(y=>y.startsWith(x)))?2:3;};return rows.map((r,i)=>[nt(r),i,r]).sort((x,y)=>x[0]-y[0]||x[1]-y[1]).map(x=>x[2]);}
+function m368Cierra(){clearTimeout(M368.tm);M368.seq++;Object.assign(M368,{campo:'',q:'',rows:[],own:null,busy:false,lento:false,off:false,aviso:false,mas:false});m368Pinta();}
+function m368Teclea(c){const f=m368F(),el=m368El(c);if(!f||!el)return;const v=m368Tx(el.value);clearTimeout(M368.tm);if(!v)M368.no[c]=false;if(M368.no[c])return;
+  if(!m368Vale(c,v)){if(M368.campo)m368Cierra();return;}
+  if(M368.campo===c&&m368Ig(M368.q,v)&&!M368.busy)return;
+  M368.seq++;   /* lo que venga en camino ya es de otra palabra */
+  Object.assign(M368,{rows:M368.campo===c?M368.rows.filter(r=>m368Cabe(r,c,v)):[],own:null,campo:c,q:v,busy:true,lento:false,aviso:false,off:false,mas:false});m368Pinta();
+  M368.tm=setTimeout(()=>m368Busca(c,v),c==='key'?450:300);}
+async function m368Busca(c,v,leido){const f=m368F();if(!f)return;clearTimeout(M368.tm);const seq=++M368.seq,d=m368D(v),dig=/^\d{4,14}$/.test(d),g=dig&&d.length>=8?gtinManual(d):null,sigue=()=>seq===M368.seq&&m368F()===f;
+  const own=c==='key'?m368Own(v,g):null;Object.assign(M368,{campo:c,q:v,own,busy:true,lento:false,off:false,aviso:false});
+  const fin=(rows,o)=>{Object.assign(M368,{rows,busy:false,lento:false},o||{});m368Pinta();m368Ve();};
+  if(own!=null&&(g||!dig))return fin([]);   /* la clave completa ya es de un producto de la tienda: no hay nada que traer */
+  m368Pinta();setTimeout(()=>{if(sigue()&&M368.busy){M368.lento=true;m368Pinta();}},500);
+  try{let rows=[];if(g){const r=await ctgByCode(g);if(!sigue())return;if(r)rows=[r];}
+    if(!rows.length){rows=(await ctgSearch(dig?d:v,null,0))||[];if(!sigue())return;if(!dig)rows=m368Orden(rows,v);}
+    fin(rows,{aviso:!rows.length&&c==='key'&&own==null&&(!!leido||(!!g&&d.length>=12))});}
+  catch(e){if(!sigue())return;if(!e||!e.offline)return fin([]);   /* si algo falla, el formulario sigue como siempre */
+    fin((dig?ctgRecent().filter(r=>(''+r.barcode).startsWith(g||d)):ctgRecentFind(v)).slice(0,30),{off:true});}}
+/* ---------- la lista y la tarjeta ---------- */
+function m368Img(src){return `<span class="xplc-img">${svg(XPL_IC_BOX)}${src?`<img alt="" src="${exEsc(src)}">`:''}</span>`;}
+function m368YaTxt(p){if(typeof m327Off==='function'&&m327Off(p))return t('m368_yaoff');const s=+(p&&p.stock)||0;return s>0?ti('m368_ya',{q:qtyLoc(s)+(isDist(p)?' m':'')}):t('m368_ya0');}
+function m368Fila(img,nom,sub,act,p){return `<button type="button" class="m368-r" data-m368="${exEsc(act)}">${m368Img(img)}<span class="m368-t"><b>${exEsc(nom)}</b><span>${exEsc(sub)}</span>${p?`<span class="m368-ya">${exEsc(m368YaTxt(p))}</span>`:''}</span><span class="m368-p">${t(p?'m368_abrir':'m368_usar')}</span></button>`;}
+function m368Lista(){const inv=ctgInvMap(),idDe=r=>{const b=m368Tx(r.barcode);if(inv.has(b))return inv.get(b);const g=gtinManual(b);return g&&inv.has(g)?inv.get(g):null;},own=M368.own==null?null:P(+M368.own);
+  const R=M368.rows.filter(r=>!own||idDe(r)!==own.id),ver=R.slice(0,M368.mas?30:5);
+  if(!own&&!R.length)return M368.busy?(M368.lento?`<div class="m368"><div class="m368-h">${t('m368_busca')}</div></div>`:''):(M368.aviso?`<div class="m368 na"><div class="m368-h">${t('m368_nada')}</div></div>`:'');
+  const F=(own?[m368Fila(own.img||(own.imgKey&&IMGCACHE['img:'+own.imgKey])||'',pNmV(own),''+(own.key||''),'abre:'+own.id,own)]:[]).concat(ver.map(r=>{const id=idDe(r),p=id==null?null:P(+id),im=r.thumb_path||r.image_path;
+    return m368Fila(im?ctgImg(im):'',r.name||'',[r.brand||r.presentation,r.barcode].map(m368Tx).filter(Boolean).join(' · '),p?'abre:'+p.id:'usa:'+r.barcode,p);}));
+  return `<div class="m368"><div class="m368-h" role="status">${t(!R.length?'m368_hy':R.length>1?'m368_h':'m368_h1')}${M368.off?`<span class="m368-off">${t('m368_off')}</span>`:''}</div>
+  <div class="m368-l${M368.mas?' mas':''}">${F.join('')}${M368.mas&&R.length>30?`<div class="m368-h">${t('m368_hay')}</div>`:''}</div>
+  ${R.length?`<div class="m368-f">${R.length>5&&!M368.mas?`<button type="button" data-m368="mas">${t('m368_mas')}</button>`:''}<button type="button" class="no" data-m368="no">${t(R.length>1?'m368_no':'m368_no1')}</button></div>`:''}</div>`;}
+function m368Tarj(){const u=M368.und,f=state.form,L=u.trajo.map(k=>t('m368_f_'+k)),z=L.pop(),tx=L.length?L.join(', ')+t(/^h?i/i.test(z)?'m368_e':'m368_y')+z:z||'',im=u.r.thumb_path||u.r.image_path;
+  const x=[u.sinFoto?t('m368_sinfoto'):'',u.metro&&f.med!=='m'?t('m368_metro'):'',u.dup?t('m368_dup'):''].filter(Boolean);
+  return `<div class="m368-ok">${m368Img(im?ctgImg(im):'')}<div class="m368-t" role="status"><b>${t('m368_ok')}</b><span>${exEsc(tx.charAt(0).toUpperCase()+tx.slice(1))}. ${u.falta?t('m368_falta'):''}</span>${x.map(s=>`<span class="m368-ya">${s}</span>`).join('')}</div><button type="button" class="m368-d" data-m368="des">${t('m368_des')}</button></div>`;}
+function m368Pinta(){if(M368.campo){const el=m368El(M368.campo);if(!el||!m368Ig(el.value,M368.q)){M368.seq++;Object.assign(M368,{campo:'',q:'',rows:[],own:null,busy:false,aviso:false,mas:false});}}
+  ['key','name'].forEach(c=>{const b=document.getElementById('m368_'+c);if(!b)return;const h=(M368.campo===c?m368Lista():'')||(c==='name'&&M368.und?m368Tarj():'');if(b.__h===h)return;b.__h=h;b.innerHTML=h;xplImgs(b);});}
+/* con el teclado abierto la lista quedaría tapada: el campo sube al borde de arriba. Si queda muy poca pantalla (Huawei: 170 px), la lista se aprieta para que se vean al menos dos */
+function m368Ve(){try{const c=M368.campo,el=c&&m368El(c),b=c&&document.getElementById('m368_'+c),fb=document.getElementById('formBody');if(!el||!b||!b.firstChild||document.activeElement!==el)return;
+  const vv=window.visualViewport,r=fb.getBoundingClientRect(),top=Math.max(r.top,vv?vv.offsetTop:0),bot=Math.min(r.bottom,vv?vv.offsetTop+vv.height:innerHeight);
+  const poco=bot-top<330;b.classList.toggle('ap',poco);if(b.getBoundingClientRect().bottom>bot-6)fb.scrollTop+=(poco?el:el.closest('.fld')).getBoundingClientRect().top-top-(poco?6:8);}catch(_){}}
+{let tm=0;const f=()=>{if(!M368.campo)return;clearTimeout(tm);tm=setTimeout(m368Ve,120);};addEventListener('resize',f);if(window.visualViewport)visualViewport.addEventListener('resize',f);}   /* el teclado puede abrirse después de que llegan los resultados */
+/* ---------- usar y deshacer ---------- */
+/* la app guarda hasta 50 letras: se corta en la última palabra completa */
+function m368Nom(n){n=m368Tx(n).replace(/\s+/g,' ');if(n.length<=50)return n;let s=n.slice(0,50);if(n[50]!==' '){const i=s.lastIndexOf(' ');if(i>=25)s=s.slice(0,i);}
+  for(let i=0;i<2;i++)s=s.replace(/[\s\-–,.;:/(+]+$/,'').replace(/\s+(de|del|con|para|por|y|x|la|el|en|a)$/i,'');return s;}
+function m368Pinta2(){const fb=document.getElementById('formBody');fb.innerHTML=formHTML();attachForm();fb.scrollTop=0;}
+function m368Usa(bc){const f=m368F(),r=M368.rows.find(x=>''+x.barcode===bc);if(!f||!r)return;readForm();const id=ctgQInvId(r);if(id!=null)return m368Abre(id);
+  const c=M368.campo,u={antes:{},puso:{},trajo:[],r,campo:c,q:M368.q,rows:M368.rows};m368Devuelve();   /* si ya se había traído otro, primero se quita lo suyo */
+  const pon=(k,v)=>{v=m368Tx(v);if(!v||(k!==c&&m368Tx(f[k])))return;u.antes[k]=f[k];u.puso[k]=v;u.trajo.push(k);f[k]=v;};   /* precios, cantidades y mínimo: NO se tocan */
+  pon('key',r.barcode);pon('name',m368Nom(r.name));
+  const src=r.image_path||r.thumb_path;if(src&&!f.img&&!f.imgKey&&!f._imgP){const pr=ctgImgData(src);u.pr=pr;u.trajo.push('img');f._imgFrom=null;f._imgP=pr;
+    pr.then(d=>{if(state.form!==f||f._imgP!==pr||f.img||f.imgKey)return;if(!d){u.sinFoto=true;u.trajo=u.trajo.filter(k=>k!=='img');return m368Pinta();}
+      f._imgP=null;f.img=u.img=d;const b=document.querySelector('#formBody .imgdrop');if(b)b.outerHTML=`<div class="imgdrop has"><img src="${d}" alt=""></div>`;});}
+  pon('cat',r.category);pon('desc',m368Tx(r.description).slice(0,250));
+  const un=canonUnit(r.unit||'');u.metro=un==='u_meter';if(un&&!u.metro&&isKnownUnit(un)&&canonUnit(m368Tx(f.unit))===((f._n0||{}).unit||'')){u.antes.unit=f.unit;u.antes.uOk=f.uOk;u.puso.unit=un;f.unit=un;f.uOk=true;}   /* la unidad que ya se eligió no se cambia */
+  u.dup=!!u.puso.name&&dupNameMN(f.name);u.falta=![f.purchase,f.sale,f.qty].some(v=>m368Tx(v));f._ctgNo=m368Tx(r.barcode);clearTimeout(M368.tm);M368.seq++;
+  Object.assign(M368,{und:u,campo:'',q:'',rows:[],own:null,busy:false,aviso:false,mas:false,no:{key:true,name:true},t:Date.now()});m368Pinta2();}
+/* quita lo que trajo Relax y sigue igual; lo que el usuario cambió después se queda */
+function m368Devuelve(){const f=state.form,u=M368.und;if(!f||!u)return;Object.keys(u.puso).forEach(k=>{if(m368Tx(f[k])!==u.puso[k])return;f[k]=u.antes[k];if(k==='unit')f.uOk=u.antes.uOk;});
+  if(u.pr&&f._imgP===u.pr)f._imgP=null;if(u.img&&f.img===u.img)f.img=null;M368.und=null;}
+function m368Des(){const u=M368.und;if(!m368F()||!u)return;readForm();m368Devuelve();Object.assign(M368,{campo:u.campo,q:u.q,rows:u.rows,own:null,busy:false,no:{},t:Date.now()});m368Pinta2();}
+/* abrir el que ya está en el inventario: si solo se escribió la búsqueda, no pregunta */
+async function m368Abre(id){const f=m368F();if(!f)return;readForm();const a=pfNorm(f),z=f._n0||{},c=M368.campo;
+  if(Object.keys(a).some(k=>k!==c&&JSON.stringify(a[k])!==JSON.stringify(z[k])))await formBack();else closeForm();
+  if(document.getElementById('device').classList.contains('form-open'))return;openPDet(+id);}
+/* ---------- la pistola (fuera de un campo) y la cámara: el código va a la Clave ---------- */
+function m368Lee(code){const f=m368F(),el=m368El('key');code=m368Tx(code);if(!f||!el||!code)return;readForm();
+  if(!pvKeyOk(code)){toast(t(/^[a-z][a-z0-9+.-]*:\/\/|^www\./i.test(code)?'cq_link':'pv_key'));return;}
+  if(m368Tx(f.key)&&!m368Ig(f.key,code)&&[f.purchase,f.sale,f.qty].some(v=>m368Tx(v))){toast(t('m368_lleno'));return;}   /* otro producto a medio llenar: no se le cambia la clave */
+  f.key=code;el.value=code;M368.no.key=false;M368.mas=false;toast(ti('cq_read',{c:code}));document.getElementById('formBody').scrollTop=0;m368Busca('key',code,true);}
+{const _f=ctgQSet;ctgQSet=function(code){return m368F()?m368Lee(code):_f.apply(this,arguments);};}
+{const _f=onScan;onScan=function(code){const k=SCAN_TARGET==='key'&&!SCAN_BUSY&&!!m368F(),r=_f.apply(this,arguments);
+  if(k)try{const el=m368El('key');if(el&&m368F()&&m368Tx(code)&&m368Tx(el.value)===m368Tx(code)){M368.no.key=false;m368Busca('key',m368Tx(code),true);}}catch(e){try{console.error('mods368 cámara',e);}catch(_){}}return r;};}
+{const _f=hidCtx;hidCtx=function(){const c=_f.apply(this,arguments);if(c)return c;try{if(!m368F()||document.getElementById('device').classList.contains('drawer-open'))return null;
+  const ob=document.getElementById('onbo'),pg=document.getElementById('privgate');if((ob&&ob.classList.contains('on'))||(pg&&pg.classList.contains('on'))||lockAllActive()||(typeof MEDDD!=='undefined'&&MEDDD))return null;
+  const l=topLayer();return l&&l.id==='formscreen'?'form':null;}catch(_){return null;}};}   /* las mismas condiciones de mods242, sin el recuadro */
+/* ---------- el formulario ---------- */
+{const _f=ctgQHTML;ctgQHTML=function(f){return ctgQOn(f)&&m368On()?'':_f.apply(this,arguments);};}   /* el recuadro de arriba ya no hace falta */
+{const _f=ctgFormAttach;ctgFormAttach=function(){const f=m368F();if(!f)return _f.apply(this,arguments);if(M368.f!==f)m368Nuevo(f);
+  ['key','name'].forEach(c=>{const el=m368El(c),l=el&&el.closest('.fld');if(!l)return;const b=document.createElement('div');b.className='m368-b';b.id='m368_'+c;l.insertAdjacentElement('afterend',b);
+    el.addEventListener('input',()=>m368Teclea(c));
+    el.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing)return;e.preventDefault();const v=m368Tx(el.value);if(!M368.no[c]&&m368Vale(c,v)&&(M368.busy||M368.campo!==c))m368Busca(c,v);});});
+  const n=m368El('name');if(n)n.placeholder=t('m368_ph');m368Pinta();};}
+/* al pasar a otro campo la lista se recoge (cuando el toque ya terminó) y lo que se está tocando no se mueve */
+document.addEventListener('focusin',e=>{const el=e.target;if(!el||!el.closest||!/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)||!el.closest('#formBody')||!m368F())return;const c=el.id==='f_key'?'key':el.id==='f_name'?'name':'';if(M368.campo?c===M368.campo:!c)return;
+  setTimeout(()=>{if(document.activeElement!==el||!m368F()||(M368.campo&&M368.campo===c))return;const y=el.getBoundingClientRect().top;if(M368.campo)m368Cierra();document.getElementById('formBody').scrollTop+=el.getBoundingClientRect().top-y;if(c)m368Teclea(c);},300);});
+document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-m368]');if(!el)return;e.stopPropagation();e.preventDefault();if(Date.now()-M368.t<600)return;   /* segundo toque del mismo dedo */
+  const a=el.dataset.m368,v=a.slice(a.indexOf(':')+1);
+  if(a.startsWith('usa:'))return m368Usa(v);if(a.startsWith('abre:'))return m368Abre(v).catch(x=>console.error('mods368',x));if(a==='des')return m368Des();
+  if(a==='mas'){M368.mas=true;return m368Pinta();}if(a==='no'){M368.no[M368.campo]=true;return m368Cierra();}},true);
+/* Ajustes: donde se nombraba el recuadro */
+{const _f=cfgExtraHTML;cfgExtraHTML=function(){const h=_f.apply(this,arguments);return m368On()?h.split('«Busca tu producto en Relax»').join('«Agregar producto»').split('«Find your product in Relax»').join('«Add product»'):h;};}
+{const s=document.createElement('style');s.textContent=`.m368-b{flex:none;margin:-7px 0 0}.m368-b:empty{display:none}
+.m368{border:1.5px solid var(--pri-d);border-radius:12px;background:var(--card);overflow:hidden}.m368.na{border-color:var(--line)}
+.m368-h{font-size:12.5px;line-height:1.35;color:var(--muted);padding:8px 12px}.m368-off{display:block;color:#a15c00;font-weight:600}
+.m368-l.mas{max-height:min(430px,56vh);overflow-y:auto;overscroll-behavior:contain}
+.m368-r{display:flex;align-items:center;gap:10px;width:100%;min-height:64px;padding:8px 12px;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.m368-r:active,.m368-r:hover{background:var(--sel)}.m368-r:focus-visible{outline:2px solid var(--pri-d);outline-offset:-2px}
+.m368-r .xplc-img,.m368-ok .xplc-img{width:48px;height:48px;border-radius:9px}
+.m368-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;font-size:12.5px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}.m368-t b{font-size:14px;color:var(--ink);line-height:1.25}
+.m368-t .m368-ya{color:#a15c00;font-weight:600}html[data-theme="dark"] :is(.m368-off,.m368-t .m368-ya){color:#f0b35a}
+.m368-b.ap .m368-h[role]{font-size:0;padding:0 10px}.m368-b.ap .m368-h[role] .m368-off{font-size:12px;padding:5px 0}.m368-b.ap .m368-r{min-height:48px;padding:4px 10px}.m368-b.ap .m368-r .xplc-img{width:38px;height:38px}
+.m368-p{flex:none;font-size:13.5px;font-weight:700;color:var(--pri-d)}
+.m368-f{display:flex;justify-content:space-between;border-top:1px solid var(--line)}.m368-f button{min-height:44px;padding:0 12px;border:0;background:none;font:600 13.5px var(--ui);color:var(--pri-d);cursor:pointer}.m368-f .no{color:var(--muted);margin-left:auto}
+.m368-ok{display:flex;align-items:center;gap:10px;border:1.5px solid var(--green);border-radius:12px;background:var(--card);padding:10px 4px 10px 12px}.m368-ok .m368-t b{color:var(--green)}
+.m368-d{flex:none;min-height:44px;padding:0 10px;border:0;background:none;font:600 13.5px var(--ui);color:var(--pri-d);cursor:pointer;text-decoration:underline}`;document.head.appendChild(s);}
 </script>

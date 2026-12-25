@@ -7324,7 +7324,7 @@ function pickRowHTML(p,inCart,addAttr,rmAct,price,box,o){   /* mods146a: o={stB:
   const chk=svg('<path d="M5 12l5 5L20 7"/>'),rmv=svg('<path d="M6 6l12 12M18 6L6 18"/>');
   const nm=(''+(p.name||'')).replace(/^\.{3}\s*/,'');   // el nombre de Mi Negocio ya trae "... ": no repetirlo
   /* mods197: como Mi Negocio: foto redonda, clave, descripción COMPLETA (sin cortar) y #existencia / precio en dos celdas */
-  return `<div class="row saleprow mnpr" ${addAttr}="${p.id}"><div class="mnpr-img">${saleProdImg(p,box)}</div><div class="spmid mnpr-mid"><div class="spkey mnpr-key"><span>${exEsc(p.key||'')}</span>${stockIcon(p)}</div><div class="mnpr-nm">${exEsc(pNmV(p)).replace(/(\S+-\S+)/g,'<span class="nobr">$1</span>')}</div><div class="mnpr-tb"><span class="mnpr-q num">#${qtyLoc(p.stock)}${mSuf(isDist(p))}</span><span class="mnpr-p num">${money(price)}${isDist(p)?'/m':''}</span></div></div><div class="r">${(inCart>0||(o&&o.has))?`<span class="salechk">${chk}<span class="num">${inCart>0?(o?qtyLoc(inCart):inCart):''}</span></span><button class="salerm" data-act="${rmAct}:${p.id}" title="${t('remove')||'Quitar'}">${rmv}</button>`:''}</div></div>`;
+  return `<div class="row saleprow mnpr" ${addAttr}="${p.id}"><div class="mnpr-img">${saleProdImg(p,box)}</div><div class="spmid mnpr-mid"><div class="spkey mnpr-key"><span>${exEsc(p.key||'')}</span>${stockIcon(p)}</div><div class="mnpr-nm">${exEsc(pNmV(p)).replace(/(\S+-\S+)/g,'<span class="nobr">$1</span>')}</div><div class="mnpr-tb"><span class="mnpr-q num">#${qtyLoc(p.stock)}${mSuf(isDist(p))}</span><span class="mnpr-p num">${money(price)}${isDist(p)?'/m':''}</span></div></div><div class="r">${(inCart>0||(o&&o.has))?`<span class="salechk">${chk}<span class="num">${inCart>0?(o?qtyLoc(inCart):inCart):''}</span></span><button class="salerm" data-act="${rmAct}:${p.id}" title="${t('remove')||'Quitar'}">${rmv}</button>`:''}</div></div>${m367Fila(p,addAttr)}`;   /* mods367 */
 }
 function saleProdImg(p,box){const cached=p.img||(p.imgKey?IMGCACHE['img:'+p.imgKey]:null);return cached?`<img src="${/[&<"]/.test(cached)?exEsc(cached):cached}" style="width:100%;height:100%;object-fit:cover">`:(p.imgKey?`<img data-imgkey="${exEsc(p.imgKey)}" style="width:100%;height:100%;object-fit:cover">`:box);}   /* mods153: escapadas */
 function fillSaleProd(){
@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261225001623';
+const APP_VERSION='20261225090338';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -31452,4 +31452,147 @@ function m366K(v){return (''+(v==null?'':v)).replace(/\s+/g,' ').trim();}
 function m366Biz(s){try{if(!m366On()||!opts().cliInfo||!s||!s.client)return '';const n=(''+s.client).trim().toLowerCase();if(!n)return '';
   const L=(state.clients||[]).filter(c=>c&&!c.del&&(''+(c.name||'')).trim().toLowerCase()===n).map(c=>m366K(c.biz));   /* mismo criterio de cliByName */
   if(!L.length||new Set(L.map(x=>x.toLowerCase())).size>1)return '';return L[0].toLowerCase()===m366K(s.client).toLowerCase()?'':L[0];}catch(_){return '';}}
+/* ===== mods367 (25-dic-2026, punto 10 de la lista de Fabio: «la cotización aparta los productos»). Diseño: cambios/mods367/DISENO_mods367.md.
+   1. Al guardar una cotización NUEVA aparta sola sus productos: 7 días, sin pasar su vencimiento. Desde la cotización se suelta o se cambia la fecha.
+      Las de antes no apartan, salvo que se active una por una con «Apartar productos».
+   2. Un vendedor no puede vender lo apartado: su tope es lo disponible y ve cuántos hay apartados, sin cliente ni cotización.
+   3. El dueño sí puede: al guardar se le pregunta (de quién es, hasta cuándo) y en la venta queda escrito quién fue (sale.apd, lo pone el servidor).
+   4. La que apartó primero se cubre primero. Mermas, ajustes, compras, reportes y el valor del inventario siguen con las existencias de siempre.
+   En la cotización: q.apt = {at, h: hasta (AAAA-MM-DD), by, ch: último cambio de fecha, off, ofb}. Sin q.apt, nada cambia. Nada se reescribe.
+   Con la venta viajan rq (la cotización de donde sale), apk (los apartados que este equipo conocía) y apo (lo que el dueño aceptó); el servidor decide.
+   Tiendas: M367_TIENDAS. Por equipo: localStorage abanico.m367 = '0' apaga, '1' enciende. ===== */
+const M367_TIENDAS=['TDA-CYJT'];   /* solo Complex Store; las demás, con permiso de Fabio */
+const M367_DIAS=7;
+Object.assign(I18N.es,{m367_t:'Productos apartados',m367_h:'Hasta el {f}. Nadie más los puede vender sin que tú lo permitas.',m367_hv:'Hasta el {f}. Los demás vendedores no los pueden vender.',
+  m367_parte:'{n}: apartado {a} de {b}',m367_nada:'{n}: no queda para apartar',m367_fin:'El apartado terminó el {f}. Cualquiera los puede vender.',m367_solto:'Ya no están apartados. Cualquiera los puede vender.',
+  m367_no:'Esta cotización no tiene apartados sus productos.',m367_ap:'Apartar productos',m367_cambiar:'Cambiar fecha',m367_soltar:'Soltar',m367_soltar_q:'¿Soltar los productos de la cotización #{n}?\n\nCualquiera los podrá vender.',
+  m367_fecha_q:'¿Hasta qué día los apartas?\n\nMáximo el {f}, cuando vence la cotización.',m367_fecha_q0:'¿Hasta qué día los apartas?',m367_fecha_mal:'Elige un día entre hoy y el {f}.',m367_fecha_mal0:'Elige un día de hoy en adelante.',
+  m367_ok:'Apartados hasta el {f}',m367_ok_s:'Ya no están apartados',m367_nota:'Apartados {a} · Disponibles {b}',m367_nota0:'Apartados {a} · No quedan disponibles',m367_cot:'Cotización #{n}',m367_has:'Hasta el {f}',
+  m367_hay:'Hay {s} de {n}.\nApartados: {a}.',m367_varios:'Estos productos están apartados:',m367_linea:'Pides {p} · Disponibles {d}',m367_mas:'y {n} más',m367_queda0:'No queda nada para esta venta.',m367_queda:'Disponibles para esta venta: {q}.',m367_solo:'Vender solo {q}',m367_todo:'Vender {q}',m367_soloL:'Vender lo disponible',m367_todoL:'Vender todo',
+  m367_nov:'No vender',m367_apr:'Aprobar igual',m367_can:'Cancelar',m367_cap:'{n}: disponibles {have}. Los otros {a} están apartados.',m367_e:'{n}: pides {need} y hay disponibles {have} (apartados: {a})',m367_quedo:'La venta quedó con lo disponible. Revisa el total.',
+  m367_vs:'Se vendió de lo apartado: {q} de {n} · Cotización #{c}',m367_vn:'Se vendió sin saber que estaba apartado: {q} de {n} · Cotización #{c}',m367_vq:'{n} apartados'});
+Object.assign(I18N.en,{m367_t:'Items on hold',m367_h:'Until {f}. Nobody else can sell them unless you allow it.',m367_hv:'Until {f}. Other sellers cannot sell them.',
+  m367_parte:'{n}: {a} of {b} on hold',m367_nada:'{n}: none left to hold',m367_fin:'The hold ended on {f}. Anyone can sell them.',m367_solto:'They are no longer on hold. Anyone can sell them.',
+  m367_no:'This quote is not holding its items.',m367_ap:'Hold items',m367_cambiar:'Change date',m367_soltar:'Release',m367_soltar_q:'Release the items of quote #{n}?\n\nAnyone will be able to sell them.',
+  m367_fecha_q:'Hold them until what day?\n\nAt most {f}, when the quote expires.',m367_fecha_q0:'Hold them until what day?',m367_fecha_mal:'Choose a day between today and {f}.',m367_fecha_mal0:'Choose today or a later day.',
+  m367_ok:'On hold until {f}',m367_ok_s:'No longer on hold',m367_nota:'On hold {a} · Available {b}',m367_nota0:'On hold {a} · None available',m367_cot:'Quote #{n}',m367_has:'Until {f}',
+  m367_hay:'{n}: {s} in stock.\nOn hold: {a}.',m367_varios:'These items are on hold:',m367_linea:'You ask for {p} · Available {d}',m367_mas:'and {n} more',m367_queda0:'Nothing is left for this sale.',m367_queda:'Available for this sale: {q}.',m367_solo:'Sell only {q}',m367_todo:'Sell {q}',m367_soloL:'Sell what is available',m367_todoL:'Sell all',
+  m367_nov:'Do not sell',m367_apr:'Approve anyway',m367_can:'Cancel',m367_cap:'{n}: {have} available. The other {a} are on hold.',m367_e:'{n}: you ask for {need} and {have} are available (on hold: {a})',m367_quedo:'The sale now has what is available. Check the total.',
+  m367_vs:'Sold from items on hold: {q} of {n} · Quote #{c}',m367_vn:'Sold without knowing it was on hold: {q} of {n} · Quote #{c}',m367_vq:'{n} on hold'});
+const M367={v:0,c:null,si:null,ag:null,op:{},pre:false};
+function m367On(){try{const x=localStorage.getItem('abanico.m367');if(x==='0'||!lgNow())return false;if(x==='1')return true;return !M367_TIENDAS||M367_TIENDAS.includes(''+((state.profile&&state.profile.id)||''));}catch(_){return false;}}
+const m367F=x=>/^\d{4}-\d{2}-\d{2}$/.test(''+(x||''));
+function m367Dia(f){try{const [y,m,d]=f.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString(LANG==='en'?'en-US':'es-CO',{weekday:'long',day:'numeric',month:'long'}).replace(',','');}catch(_){return f;}}
+/* hasta qué día aparta de verdad: nunca después del vencimiento */
+function m367H(q){const h=q.apt.h;return m367F(q.due)&&q.due<h?q.due:h;}
+function m367Puede(q){const s=quoteStatus(q);return s==='open'||s==='pend';}
+function m367Viva(q){return !!q&&!!q.apt&&typeof q.apt==='object'&&!q.apt.off&&!q.del&&(q.soldSale==null||q.soldSale==='')&&q.ap!=='no'&&q.ap!=='ok'&&m367F(q.apt.h)&&m367H(q)>=todayISO();}
+function m367Q(p,v){return qtyLoc(v)+(isDist(p)?' m':'');}
+
+/* ---------- quién tiene apartado cada producto (en orden: la que apartó primero, primero) ---------- */
+function m367Mapa(){const c=M367.c,now=performance.now();if(c&&c.q===state.quotes&&now-c.at<250)return c.m;const m={},L=(state.quotes||[]).filter(m367Viva);
+  if(L.length){let en=[];try{en=lgPend().filter(sqLive);}catch(_){}   /* su venta ya está guardada en este equipo, subiendo: ya no aparta */
+    L.filter(q=>!en.some(x=>[x.qid,x.sale&&x.sale.rq,x.sale&&x.sale.fromQ].some(k=>k!=null&&''+k===''+q.id))).sort((a,b)=>(+a.apt.at||0)-(+b.apt.at||0)||(''+a.id<''+b.id?-1:1))
+      .forEach(q=>{const d={};(q.lines||[]).forEach(l=>{if(l&&!l.svc&&l.pid!=null&&+l.q>0)d[l.pid]=q3((d[l.pid]||0)+(+l.q));});Object.keys(d).forEach(k=>{(m[k]||(m[k]=[])).push({q,n:d[k]});});});}
+  M367.c={q:state.quotes,at:now,m,held:Object.keys(m).length?sqHeld():{}};return m;}
+function m367Ya(){M367.c=null;}
+/* existencias reales de ahora (sin lo vendido que todavía no sube) */
+function m367St(p){m367Mapa();return Math.max(0,q3((+p.stock||0)-(M367.c.held[p.id]||0)));}
+/* lo que tienen cubierto las DEMÁS cotizaciones de este producto: {t: total, L: [{q, n pide, c cubierto}]} */
+function m367Cub(p,own){const E=m367Mapa()[p.id];if(!E)return {t:0,L:[]};let st=m367St(p),t=0;const L=[];
+  for(const e of E){const c=q3(Math.max(0,Math.min(e.n,st)));st=q3(st-e.n);if(own==null||''+e.q.id!==''+own){t=q3(t+c);if(c>0)L.push({q:e.q,n:e.n,c});}}return {t,L};}
+/* lo cubierto de UNA cotización, por producto */
+function m367Suyo(q){const o=[];Object.keys(m367Mapa()).forEach(k=>{const e=m367Mapa()[k].find(x=>x.q===q||''+x.q.id===''+q.id);if(!e)return;const p=P(+k)||P(k);if(!p)return;const all=m367Cub(p,null),x=all.L.find(y=>y.q===e.q);o.push({p,n:e.n,c:x?x.c:0});});return o;}
+/* correr una revisión de siempre viendo solo lo disponible; las existencias vuelven a su valor antes de salir */
+function m367Virt(fn,own){if(M367.v)return fn();const sv=[];M367.v=1;try{Object.keys(m367Mapa()).forEach(k=>{const p=P(+k)||P(k);if(!p)return;const c=m367Cub(p,own).t;if(c>0)sv.push([p,p.stock,c]);});
+  sv.forEach(([p,s,c])=>{p.stock=q3((+s||0)-c);});return fn();}finally{sv.forEach(([p,s])=>{p.stock=s;});M367.v=0;}}
+/* cuándo manda lo disponible: al armar una cotización (todos) y en la venta de un vendedor. Al dueño se le pregunta al guardar. */
+function m367Ctx(){try{if(M367.v||!m367On()||state.poMode||state.screen!=='nueva')return null;if(state.quoteMode)return {own:state.quoteMode.id||null};return isSeller()?{own:null}:null;}catch(_){return null;}}
+{const _f=invShort;invShort=function(){const c=m367Ctx();return c?m367Virt(()=>_f.apply(this,arguments),c.own):_f.apply(this,arguments);};}
+{const _f=invMaxQ;invMaxQ=function(){const c=m367Ctx();return c?m367Virt(()=>_f.apply(this,arguments),c.own):_f.apply(this,arguments);};}
+{const _f=invCapMsg;invCapMsg=function(id){const c=m367Ctx();if(!c)return _f.apply(this,arguments);const p=P(+id)||P(id),a=p?m367Cub(p,c.own).t:0,r=m367Virt(()=>_f.apply(this,arguments),c.own);
+  return a>0?ti('m367_cap',{n:invNm(p),have:m367Q(p,Math.max(0,q3(m367St(p)-a))),a:m367Q(p,a)}):r;};}
+
+/* «Inventario insuficiente» también dice cuántos están apartados */
+{const _f=qsPaint;qsPaint=function(){const r=_f.apply(this,arguments);try{const c=m367Ctx();if(c)document.querySelectorAll('#qsBody [data-qsrow]').forEach(e=>{const p=P(+e.dataset.qsrow),n=p&&m367Nota(p,c.own),l=n&&e.querySelector('.qs-l');if(l)l.insertAdjacentHTML('afterend',`<div class="m367-n">${exEsc(n)}</div>`);});}catch(_){}return r;};}
+
+/* ---------- apartar: sola al guardar una cotización nueva (también al duplicar) ---------- */
+function m367Nuevo(lines,due){if(!m367On()||!(lines||[]).some(l=>l&&!l.svc&&l.pid!=null&&+l.q>0))return null;let h=isoAdd(todayISO(),M367_DIAS);if(m367F(due)&&due<h)h=due;return h<todayISO()?null:{at:Date.now(),h,by:m320Who()};}
+{const _f=m328QStamp;m328QStamp=function(data){const r=_f.apply(this,arguments);try{const m=state.quoteMode;if(data&&m&&!(m.id&&quoteById(m.id))){const a=m367Nuevo(data.lines,data.due);if(a)data.apt=a;m367Ya();}}catch(e){console.error('mods367 apartar',e);}return r;};}
+{const _f=quoteDup;quoteDup=function(){const n=(state.quotes||[]).length,r=_f.apply(this,arguments);try{const q=(state.quotes||[])[n];if(q&&!q.apt){const a=m367Nuevo(q.lines,q.due);if(a){q.apt=a;m367Ya();persist();if(state.qtOpen===q.id)openQuote(q.id);}}}catch(e){console.error('mods367 duplicar',e);}return r;};}
+function m367Mio(q){return !!q&&(!isSeller()||(isTat()&&qtMine(q)&&quoteStatus(q)==='pend'));}
+function m367Pone(q,h){const t0=Date.now(),v=m367Viva(q);q.apt=v?{...q.apt,h,ch:{at:t0,by:m320Who(),de:q.apt.h}}:{at:t0,h,by:m320Who()};q.edited=t0;m367Ya();persist();render();openQuote(q.id);toast(ti('m367_ok',{f:m367Dia(h)}));}
+async function m367Act(a){const id=state.qtOpen;let q=quoteById(id);if(!q||!m367On()||!m367Mio(q)||!m367Puede(q))return;const de=q.edited,cambio=()=>{q=quoteById(id);return !q||!m367Puede(q)||state.qtOpen!==id;};
+  if(a==='suelta'){if(!m367Viva(q)||!await appConfirm(ti('m367_soltar_q',{n:q.folio}))||cambio()||!m367Viva(q))return;q.apt={...q.apt,off:Date.now(),ofb:m320Who()};q.edited=Date.now();m367Ya();persist();render();openQuote(id);return toast(t('m367_ok_s'));}
+  if(isSeller())return;
+  if(a==='pone'){const x=m367Nuevo(q.lines,q.due);if(x)m367Pone(q,x.h);return;}
+  const due=m367F(q.due)?q.due:'',v=await appPrompt(due?ti('m367_fecha_q',{f:m367Dia(due)}):t('m367_fecha_q0'),m367H(q),'date');if(v==null||cambio())return;
+  if(!m367F(v)||v<todayISO()||(due&&v>due))return appAlert(due?ti('m367_fecha_mal',{f:m367Dia(due)}):t('m367_fecha_mal0'));if(v!==q.apt.h||!m367Viva(q))m367Pone(q,v);}
+
+/* ---------- en la cotización ---------- */
+function m367Panel(q){if(!m367Puede(q)||!(q.lines||[]).some(l=>l&&!l.svc&&l.pid!=null&&+l.q>0))return '';const own=!isSeller(),b=(a,k)=>`<button type="button" class="btn ghost" data-m367="${a}">${exEsc(t(k))}</button>`,v=m367Viva(q);let d,a='',f='';
+  if(v){d=ti(own?'m367_h':'m367_hv',{f:m367Dia(m367H(q))});f=m367Suyo(q).filter(x=>x.c<x.n).map(x=>`<div class="m367-f">${exEsc(ti(x.c>0?'m367_parte':'m367_nada',{n:invNm(x.p),a:m367Q(x.p,x.c),b:m367Q(x.p,x.n)}))}</div>`).join('');if(m367Mio(q))a=(own?b('fecha','m367_cambiar'):'')+b('suelta','m367_soltar');}
+  else{d=!q.apt?t('m367_no'):q.apt.off?t('m367_solto'):ti('m367_fin',{f:m367Dia(m367H(q))});if(own)a=b('pone','m367_ap');else if(!q.apt)return '';}
+  return `<div class="m367${v?' on':''}"><b>${exEsc(t('m367_t'))}</b><div class="m367-d">${exEsc(d)}</div>${f}${a?`<div class="m367-a">${a}</div>`:''}</div>`;}
+{const _f=openQuote;openQuote=function(){const r=_f.apply(this,arguments);try{if(m367On()&&!state.poOpen){m367Ya();const q=quoteById(state.qtOpen),b=document.querySelector('#quoteBody .qt-acts'),h=q?m367Panel(q):'';if(b&&h)b.insertAdjacentHTML('beforebegin',h);}}catch(e){console.error('mods367 panel',e);}return r;};}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-m367]');if(!b)return;e.preventDefault();e.stopPropagation();m367Act(b.dataset.m367).catch(x=>console.error('mods367 toque',x));},true);
+
+/* ---------- cuántos hay apartados: lista de productos, carrito, inventario y detalle ---------- */
+function m367Nota(p,own){if(!p||!m367Mapa()[p.id])return '';const c=m367Cub(p,own).t;if(!(c>0))return '';const d=Math.max(0,q3(m367St(p)-c));return ti(d>0?'m367_nota':'m367_nota0',{a:m367Q(p,c),b:m367Q(p,d)});}
+function m367Own(){return state.quoteMode?state.quoteMode.id||null:state.saleFromQuote!=null?state.saleFromQuote:null;}
+function m367Fila(p,at){try{if((at!=='data-saleadd'&&at!=='data-sradd')||(at==='data-saleadd'&&state.pickMode!=='sale')||!m367On())return '';const n=m367Nota(p,m367Own());return n?`<div class="m367-n fila">${exEsc(n)}</div>`:'';}catch(_){return '';}}
+function m367Pinta(){if(!m367On())return;const ks=Object.keys(m367Mapa());if(!ks.length&&!document.querySelector('.m367-n.c'))return;const pon=(e,p,own)=>{let x=null;for(const c of e.children)if(c.classList.contains('m367-n'))x=c;const n=m367Nota(p,own);if(!n){if(x)x.remove();return;}if(!x){x=document.createElement('div');x.className='m367-n c';e.appendChild(x);}if(x.textContent!==n)x.textContent=n;};
+  if(state.screen==='nueva'&&!state.poMode)document.querySelectorAll('.cartwrap [data-crow]').forEach(e=>{const p=P(+e.dataset.crow);if(p)pon(e,p,m367Own());});
+  else if(state.screen==='inventario')ks.forEach(k=>{const p=P(+k);if(p)document.querySelectorAll(`.pcard[data-edit="${p.id}"],.empcard[data-act="vdinfo:${p.id}"]`).forEach(e=>pon(e,p,null));});}
+{const _f=render;render=function(){const r=_f.apply(this,arguments);try{m367Pinta();}catch(e){console.error('mods367 notas',e);}return r;};}
+{const _f=cartLiveRefresh;cartLiveRefresh=function(){const r=_f.apply(this,arguments);try{m367Pinta();}catch(_){}return r;};}
+{const _f=openProdInfo;openProdInfo=function(id){const r=_f.apply(this,arguments);try{const n=m367On()&&m367Nota(P(+id),null),g=n&&document.querySelector('#pinfoBody .pinfo-grid');if(g)g.insertAdjacentHTML('afterend',`<div class="m367-n det">${exEsc(n)}</div>`);}catch(_){}return r;};}
+{const _f=fillPDet;fillPDet=function(){const r=_f.apply(this,arguments);try{const p=m367On()&&pdP(),n=p&&m367Nota(p,null),g=n&&document.querySelector('#pdetBody .pd-two');
+  if(g)g.insertAdjacentHTML('afterend',`<div class="m367-n det"><b>${exEsc(n)}</b>${m367Cub(p,null).L.map(x=>`<div>${exEsc(m367De(x.q)+' · '+ti('m367_vq',{n:m367Q(p,x.c)}))}</div>`).join('')}</div>`);}catch(_){}return r;};}
+function m367De(q){return ti('m367_cot',{n:q.folio})+(q.client?' · '+q.client:'');}
+
+/* ---------- el dueño vende algo apartado: se le pregunta una vez, al guardar ---------- */
+/* need = {producto: lo que sale} → los que tocan lo apartado (si no hay ni en existencias, ya avisó lo de siempre) */
+function m367Falta(need,own){m367Ya();const o=[];Object.keys(need||{}).forEach(k=>{const n=q3(need[k]);if(!(n>0)||!m367Mapa()[k])return;const p=P(+k)||P(k);if(!p)return;const s=m367St(p),c=m367Cub(p,own);if(n>s||n<=q3(s-c.t))return;o.push({p,n,s,c:c.t,d:Math.max(0,q3(s-c.t)),L:c.L});});return o;}
+const m367K=F=>JSON.stringify(F.map(x=>[x.p.id,x.n,x.L.map(y=>[y.q.id,y.c])]));
+/* 'si' = venderlo · 'no' = el otro botón · 'x' = tocó afuera o atrás */
+async function m367Ask(msg,no,si){const d=askEl();let n=false;const h=e=>{if(e.target&&e.target.closest&&e.target.closest('[data-ask="no"]'))n=true;};d.addEventListener('click',h,true);d.classList.add('m367d');try{return await appConfirmL(msg,no,si)?'si':n?'no':'x';}finally{d.removeEventListener('click',h,true);d.classList.remove('m367d');}}
+function m367Txt(F){if(F.length>1){const V=F.slice(0,5);return t('m367_varios')+V.map(x=>'\n\n'+invNm(x.p)+'\n'+ti('m367_linea',{p:m367Q(x.p,x.n),d:m367Q(x.p,x.d)})+'\n'+m367De(x.L[0].q)+(x.L.length>1?' · '+ti('m367_mas',{n:x.L.length-1}):'')).join('')+(F.length>5?'\n\n'+ti('m367_mas',{n:F.length-5}):'');}
+  const x=F[0];return ti('m367_hay',{s:m367Q(x.p,x.s),n:invNm(x.p),a:m367Q(x.p,x.c)})+'\n'+x.L.slice(0,3).map(y=>'\n'+m367De(y.q)+'\n'+ti('m367_has',{f:m367Dia(m367H(y.q))})).join('')+(x.L.length>3?'\n'+ti('m367_mas',{n:x.L.length-3}):'')+'\n\n'+(x.d>0?ti('m367_queda',{q:m367Q(x.p,x.d)}):t('m367_queda0'));}
+async function m367Pregunta(F,own,ag){const k=m367K(F),fijo=typeof m321Act==='function'&&m321Act(),max=id=>m367Virt(()=>invMaxQ(id),own),q1=(id,v)=>{const u=cPk(id);return qtyLoc(v)+(u?' '+(u.n||''):isDist(P(id))?' m':'');};
+  const m0=F.map(x=>max(x.p.id)),queda=cartItems().some(i=>!F.some(x=>''+x.p.id===''+i.id))||svcCartItems().length>0||m0.some(v=>v>0),uno=F.length===1,id=F[0].p.id;
+  const no=fijo?t('m367_can'):!queda||(uno&&!(m0[0]>0))?t('m367_nov'):uno?ti('m367_solo',{q:q1(id,m0[0])}):t('m367_soloL'),si=fijo?t('m367_apr'):uno?ti('m367_todo',{q:q1(id,+state.cart[id]||0)}):t('m367_todoL');
+  const r=await m367Ask(m367Txt(F),no,si);
+  if(r==='si'){M367.si={k,o:Object.fromEntries(F.map(x=>[x.p.id,x.n])),de:currentDataId()};return ag();}
+  if(r!=='no'||fijo||no===t('m367_nov')||state.screen!=='nueva')return;
+  F.forEach(x=>{const id=x.p.id,v=max(id);if(state.cart[id]==null||+state.cart[id]<=v)return;if(typeof qsCtx==='function'&&qsCtx()==='sale')(QS_HOW[state.saleFromQuote]||(QS_HOW[state.saleFromQuote]={}))[id]=v>0?'fit':'rm';
+    if(v>0){state.cart[id]=v;if(state.cartTxt)delete state.cartTxt[id];if(state.invAdj)delete state.invAdj[id];}else qsDrop(id);});
+  try{saveCartDraft();}catch(_){}render();toast(t('m367_quedo'));}
+{const _f=invCartBlock;invCartBlock=function(){const r=_f.apply(this,arguments);if(r)return r;try{if(isSeller()||!m367On()||state.quoteMode)return r;const own=state.editSale?null:state.saleFromQuote,F=m367Falta(invCartNeed(),own);if(!F.length){M367.si=null;return r;}
+  if(M367.si&&M367.si.k===m367K(F)&&M367.si.de===currentDataId())return r;m367Pregunta(F,own,M367.ag||(()=>saveSale())).catch(e=>console.error('mods367 pregunta',e));return true;}catch(e){console.error('mods367 revisar',e);return r;}};}
+{const _f=finishSale;finishSale=function(m){const a=M367.ag;M367.ag=()=>finishSale(m);try{return _f.apply(this,arguments);}finally{M367.ag=a;}};}
+{const _f=go;go=function(s){if(s!=='nueva')M367.si=null;return _f.apply(this,arguments);};}
+{const _f=saleClearCart;saleClearCart=function(){M367.si=null;return _f.apply(this,arguments);};}
+/* el editor de líneas de una venta ya hecha */
+{const _f=lgEditItems;lgEditItems=async function(ed,s,lines){if(m367On()){try{const nd={};(s.items||[]).forEach(i=>{nd[i.id]=(nd[i.id]||0)-(+i.q||0);});lines.filter(l=>l.kind==='p').forEach(l=>{nd[l.id]=(nd[l.id]||0)+(+l.q||0)*(l.orig&&l.orig.pk?+l.orig.pk.f:1);});const F=m367Falta(nd,null);
+  if(F.length){if(isSeller()){await appAlert(F.map(x=>m367Err(x.p,x.n,x.d,x.c)).join('\n'));return;}if(await m367Ask(m367Txt(F),t('m367_can'),F.length===1?ti('m367_todo',{q:m367Q(F[0].p,F[0].n)}):t('m367_todoL'))!=='si')return;M367.si={k:'',o:Object.fromEntries(F.map(x=>[x.p.id,x.n])),de:currentDataId()};}}catch(e){console.error('mods367 líneas',e);}}
+  return _f.apply(this,arguments);};}
+
+/* ---------- lo que viaja con la venta ---------- */
+/* apk: de los productos de esta venta, las cotizaciones que este equipo sabía que los tienen apartados (con su última edición) */
+function m367Sello(items){const o={apk:{}};m367Ya();const M=m367Mapa();(items||[]).forEach(i=>(M[i.id]||[]).forEach(e=>{o.apk[e.q.id]=+e.q.edited||0;}));if(!isSeller()&&M367.si&&M367.si.de===currentDataId())o.apo=M367.si.o;return o;}
+function m367Sella(sale){try{if(!sale||!m367On())return;const q=state.saleFromQuote!=null?quoteById(state.saleFromQuote):null;Object.assign(sale,m367Sello(sale.items));if(!isSeller()&&q&&q.apt&&!q.tat)sale.rq=''+q.id;M367.si=null;m367Ya();}catch(e){console.error('mods367 venta',e);}}
+{const _f=sqSave;sqSave=function(sale){m367Sella(sale);return _f.apply(this,arguments);};}
+{const _f=lgConfirm;lgConfirm=function(sale,ctx){if(!(ctx&&ctx.pend))m367Sella(sale);return _f.apply(this,arguments);};}
+/* al editar una venta: con la misma clave, siempre lo mismo. Y si el servidor rechaza por algo apartado, se traen las cotizaciones de la nube */
+{const _f=lgCall;lgCall=async function(fn,a){let op='';if(fn==='relax_sale_edit'&&a&&a.p_sale&&Array.isArray(a.p_sale.items)&&m367On()){op=a.p_op;const x=M367.op[op]||(M367.op[op]=m367Sello(a.p_sale.items));M367.si=null;a={...a,p_sale:{...a.p_sale,...x}};}
+  const r=await _f.call(this,fn,a);try{const d=r&&r.data&&(r.data.found?r.data.result:r.data);if(op&&d)delete M367.op[op];if(d&&d.ok===false&&(d.errors||[]).some(e=>e&&e.apt>0)){m367Ya();m324Pull(currentDataId());}}catch(_){}return r;};}
+function m367Err(p,n,h,a){return ti('m367_e',{n:p?invNm(p):'',need:m367Q(p,n),have:m367Q(p,h),a:m367Q(p,a)});}
+{const _f=lgErrList;lgErrList=function(errs){const E=errs||[],A=E.filter(e=>e&&e.code==='stock'&&e.apt>0);if(!A.length)return _f.apply(this,arguments);const B=E.filter(e=>A.indexOf(e)<0);return A.map(e=>m367Err(P(+e.id),e.need,e.have,e.apt)).concat(B.length?_f.call(this,B):[]);};}
+/* en el detalle de la venta, para el dueño: qué se vendió de lo apartado, quién y cuándo */
+{const _f=openSaleDet;openSaleDet=async function(id){const r=await _f.apply(this,arguments);try{const s=!isSeller()&&(state.sales||[]).find(x=>x&&''+x.id===''+id),b=document.getElementById('saleBody');
+  if(s&&Array.isArray(s.apd)&&s.apd.length&&b&&!b.querySelector('.m367-n.det'))b.insertAdjacentHTML('beforeend',`<div class="m367-n det">${s.apd.map(a=>(a.it||[]).map(i=>(i.qs||[]).map(q=>{const p=P(+i.id);return `<div>${exEsc(ti(i.k==='ns'?'m367_vn':'m367_vs',{q:m367Q(p,q.q),n:p?invNm(p):'#'+i.id,c:q.fol}))}</div>`;}).join('')).join('')+`<div class="m367-q">${exEsc([a.by==='owner'?t('m320_r_d'):a.n||'',typeof m320When==='function'?m320When(a.at):''].filter(Boolean).join(' · '))}</div>`).join('')}</div>`);}catch(_){}return r;};}
+{const s=document.createElement('style');s.textContent=`.m367{border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:12px 0;background:var(--card)}.m367.on{border-color:var(--green)}.m367 b{font-size:15px;color:var(--ink)}.m367-d{font-size:13px;color:var(--muted);margin-top:3px;line-height:1.35}
+.m367-a{display:flex;gap:8px;margin-top:10px}.m367-a .btn{flex:1;min-height:44px;font-size:13.5px;margin:0}.m367-f,.m367-n{color:#a15c00;font-weight:600;font-size:12.5px;line-height:1.4}.m367-f{margin-top:5px}.m367-n.fila{background:var(--card);padding:0 14px 8px;text-align:right}.m367-n.c{padding:6px 2px 0}.m367-n.det{padding:10px 14px;margin:10px 0;border-radius:12px;background:var(--card);overflow-wrap:anywhere}
+.m367-q{color:var(--muted);font-weight:500}html[data-theme="dark"] :is(.m367-f,.m367-n){color:#f0b35a}.m367d .askmsg{text-align:left}`;document.head.appendChild(s);}
 </script>

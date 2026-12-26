@@ -5919,7 +5919,7 @@ function purItemsEdit(id){const p=purById(id);if(!p)return;
   openItemsEdit(p.id,'purch');}
 // rama de compra de openItemsEdit / fillItemsEdit / closeItemsEdit (MN 43): Cantidad y Compra $ editables, Subtotal y 🗑; no se agregan productos
 function purIeOpen(id){const p=purById(id);if(!p||!Array.isArray(p.items))return;
-  const lines=p.items.map((i,ix)=>{const pr=P(i.id);const q=+i.q||0,c=+i.cost||0;return {kind:'p',id:i.id,ix,name:pr?pr.name:(i.name||'—'),q,price:c,qt:fTxt(q),pt:fTxt(c),orig:i};});
+  const lines=p.items.map((i,ix)=>{i=m374Ex(i);/* mods374 */const pr=P(i.id);const q=+i.q||0,c=+i.cost||0;return {kind:'p',id:i.id,ix,name:pr?pr.name:(i.name||'—'),q,price:c,qt:fTxt(q),pt:fTxt(c),orig:i};});
   ITEMS_ED={kind:'purch',id:p.id,lines:alphaLines(lines)};itemsEl();document.getElementById('itemsH').textContent=t('sd_items');purIeFill();document.getElementById('itemsdlg').classList.add('on');}
 function purIeEmpty(l){return !/\d/.test(l.qt||'');}
 function purIeTotTxt(){const L=ITEMS_ED?ITEMS_ED.lines:[];return L.some(purIeEmpty)?'...':moneyNum(L.reduce((a,l)=>a+(+l.q||0)*(+l.price||0),0));}
@@ -5942,7 +5942,7 @@ function purIeClose(save){
     const zq=ed.lines.findIndex(l=>!(fNum(l.qt)>0));if(zq>=0){const l=ed.lines[zq];appAlert(ti('qty_zero',{n:(''+(l.name||'')).replace(/^\.{3}\s*/,'')})).then(()=>purIeFocus('iepq_'+zq));return;}
     const zc=ed.lines.findIndex(l=>!/\d/.test(l.pt||''));if(zc>=0){appAlert(t('cp_ie_price')).then(()=>purIeFocus('iepc_'+zc));return;}
     const r2=v=>Math.round(v*100)/100,r3=v=>Math.round(v*1000)/1000;
-    if(typeof dcEditBlock==='function'&&dcEditBlock(p,r2(ed.lines.reduce((a,l)=>a+r3(fNum(l.qt))*r2(fNum(l.pt)),0))))return;   /* mods261 */
+    if(typeof dcEditBlock==='function'&&dcEditBlock(p,r2(ed.lines.reduce((a,l)=>a+m374Sub(m374Ed(l)),0))))return;   /* mods261 */
     const keep=ed.lines.slice().sort((a,b)=>a.ix-b.ix);   /* se guarda en el orden original de la compra */
     const oldQ=new Map(),newQ=new Map(),ad=(m,k,q)=>m.set(''+k,(m.get(''+k)||0)+q);
     p.items.forEach(i=>ad(oldQ,i.id,+i.q||0));keep.forEach(l=>ad(newQ,l.id,r3(fNum(l.qt))));   /* lo viejo se lee de la compra actual (pudo cambiar por sincronización) */
@@ -5950,8 +5950,8 @@ function purIeClose(save){
     if(lgNow()&&!ed._lgok){const _neg=[];new Set([...oldQ.keys(),...newQ.keys()]).forEach(k=>{const d=r3((newQ.get(k)||0)-(oldQ.get(k)||0));const pr=d<0?(P(+k)||P(k)):null;if(pr)_neg.push({id:pr.id,q:-d});});
       if(_neg.length){lgStockOut('compra_editada',_neg).then(ok=>{if(ok){ed._lgok=1;ITEMS_ED=ed;purIeClose(true);}});return;}}   /* mods239: lo que baja, por el servidor; luego se termina de guardar */
     new Set([...oldQ.keys(),...newQ.keys()]).forEach(k=>{const d=r3((newQ.get(k)||0)-(oldQ.get(k)||0));if(!d)return;if(d<0&&ed._lgok)return;const pr=P(+k)||P(k);if(!pr)return;const o=invSnap(pr);stockAdd(pr,d);invLogAdd(2,pr,o);});   /* stock por la diferencia; costo y precio no cambian (D9) */
-    p.items=keep.map(l=>({...l.orig,id:l.id,q:r3(fNum(l.qt)),cost:r2(fNum(l.pt))}));
-    p.total=r2(p.items.reduce((a,i)=>a+(+i.q||0)*(+i.cost||0),0));if(typeof dcReapply==='function')dcReapply(p);   /* mods261 */
+    p.items=keep.map(m374Ed);   /* mods374: con los empaques corregidos */
+    p.total=r2(p.items.reduce((a,i)=>a+m374Sub(i),0));if(typeof dcReapply==='function')dcReapply(p);   /* mods261 */
     p.edited=new Date().toISOString();persist();
   }
   ITEMS_ED=null;const d=document.getElementById('itemsdlg');if(d)d.classList.remove('on');
@@ -8956,7 +8956,7 @@ async function openPayDetOld(id){   /* mods172: reemplazada (detalle como MN s26
 async function pcRawIndex(){return await rawFolioIndex('compra_producto');}
 async function pcLinesFor(p,rawIdx){
   // En compras el PRECIO mostrado es el de COMPRA (p_compra/cost)
-  if(Array.isArray(p.items)&&p.items.length)return alphaLines(p.items.map(i=>{const pr=P(i.id);const c=+i.cost||0,q=+i.q||0;if(i.pk)return {pid:i.id,name:(pr?pr.name:(i.name||'—'))+' ('+i.pk.n+' ×'+qtyLoc(i.pk.f)+')',qty:+i.pk.c||0,price:+i.pk.p||0,subtotal:(+i.pk.c||0)*(+i.pk.p||0)};   /* mods239 */
+  if(Array.isArray(p.items)&&p.items.length)return alphaLines(p.items.map(i=>{i=m374It(i);/* mods374 */const pr=P(i.id);const c=+i.cost||0,q=+i.q||0;if(i.pk)return {pid:i.id,name:(pr?pr.name:(i.name||'—'))+' ('+i.pk.n+' ×'+qtyLoc(i.pk.f)+')',qty:+i.pk.c||0,price:+i.pk.p||0,subtotal:(+i.pk.c||0)*(+i.pk.p||0)};   /* mods239 */
 return {pid:i.id,name:pr?pr.name:(i.name||'—'),qty:q,price:c,subtotal:c*q,...(lineIsM(i)?{m:true}:{})};}));   /* mods146c: compra hecha en Relax */
   if(Array.isArray(p.lines)&&p.lines.length)return alphaLines(p.lines.map(l=>{const c=l.cost!=null?l.cost:l.price;return {name:l.name,qty:l.qty,price:c,subtotal:l.subtotal!=null?l.subtotal:(+c||0)*(+l.qty||0)};}));   /* en orden alfabético, como las ventas */
   let lines=[];const L=await idbGetSaleFor(p);
@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261225135233';
+const APP_VERSION='20261226154500';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -19853,7 +19853,7 @@ function po9Price(id,key){try{const X=po2Index();if(!X.pp)return null;let best=n
       let mm=X.pp.get(k);if(!mm){mm=new Map();X.pp.set(k,mm);}const kk=pid+'|'+(pk?pk.id:'b'),a=mm.get(kk);if(!a||w>=a.w)mm.set(kk,{d,w,p:+price||0});
       if(o.po9w==null||w>=o.po9w){o.po9w=w;o.po9d=d;if(pk){o.pk={id:pk.id,n:pk.n,f:pk.f};o.pp=+price||0;}else{delete o.pk;delete o.pp;}}};
     (state.purchases||[]).forEach(c=>{if(!c||c.del||!Array.isArray(c.items))return;const k=po2KeyOf(c);if(!k)return;
-      c.items.forEach(i=>{if(!i)return;const a=i.pk&&+i.pk.f>0&&i.pk.id!=null?i.pk:(i.op&&+i.op.f>0&&i.op.id!=null?i.op:null);
+      c.items.forEach(i=>{if(!i)return;i=m374It(i);/* mods374 */const a=i.pk&&+i.pk.f>0&&i.pk.id!=null?i.pk:(i.op&&+i.op.f>0&&i.op.id!=null?i.op:null);
         if(a)put(k,i.id,c.date,{id:a.id,n:''+(a.n||''),f:+a.f},a.p!=null?+a.p:po9R2((+i.cost||0)*(+a.f)),c.ts);else put(k,i.id,c.date,null,i.cost,c.ts);});});
     (state.porders||[]).forEach(o=>{if(!o||o.del)return;const k=po2KeyOf(o);if(!k)return;
       (o.lines||[]).forEach(l=>{if(!l||l.pid==null)return;const a=po9Pk0(l);if(a)put(k,l.pid,o.issue,{id:a.id,n:a.n,f:a.f},a.p,o.ts);else put(k,l.pid,o.issue,null,l.cost,o.ts);});});
@@ -23408,7 +23408,7 @@ function phItem(doc,pid){return doc&&Array.isArray(doc.items)?doc.items.find(i=>
 /* el detalle de cada movimiento sale de lo que ya está en memoria (la venta, la compra): no se pide nada más */
 function phDetail(r,p){const o=[];const k=r.kind;
   if(k==='venta'||k==='venta_edit'||k==='venta_anul'){const s=phSale(r.ref);if(s){o.push(t('ph_folio')+' '+(s.folio!=null?s.folio:s.id));const it=phItem(s,p.id);if(it&&it.price!=null)o.push(t('ph_price')+' '+money(+it.price||0));else if(r.det&&r.det.price!=null)o.push(t('ph_price')+' '+money(+r.det.price||0));if((''+(s.client||'')).trim())o.push(t('ph_client')+' '+s.client);const v=saleVendLbl(s);if(v)o.push(t('ph_seller')+' '+v);}else{if(r.det&&r.det.price!=null)o.push(t('ph_price')+' '+money(+r.det.price||0));if(r.ref)o.push(t('ph_doc_gone'));}}
-  else if(k==='compra'||k==='compra_editada'||k==='compra_borrada'){const u=phPur(r.ref);const d=r.det||{};const fol=u?u.folio:d.fol;const pv=u?(u.provider||''):(d.prov||'');if(fol!=null)o.push(t('ph_purchase')+' '+fol);if(pv)o.push(t('ph_prov')+' '+pv);const it=phItem(u,p.id);if(it&&it.pk&&it.pk.n)o.push(t('ph_pres')+' '+it.pk.n+(it.pk.c?' × '+qtyLoc(it.pk.c):''));if(k==='compra'&&r.cost_new!=null)o.push(t('ph_cost')+' '+money(+r.cost_new||0));if(!u&&r.ref&&k!=='compra_borrada')o.push(t('ph_doc_gone'));}
+  else if(k==='compra'||k==='compra_editada'||k==='compra_borrada'){const u=phPur(r.ref);const d=r.det||{};const fol=u?u.folio:d.fol;const pv=u?(u.provider||''):(d.prov||'');if(fol!=null)o.push(t('ph_purchase')+' '+fol);if(pv)o.push(t('ph_prov')+' '+pv);const it=m374It(phItem(u,p.id));/* mods374 */if(it&&it.pk&&it.pk.n)o.push(t('ph_pres')+' '+it.pk.n+(it.pk.c?' × '+qtyLoc(it.pk.c):''));if(k==='compra'&&r.cost_new!=null)o.push(t('ph_cost')+' '+money(+r.cost_new||0));if(!u&&r.ref&&k!=='compra_borrada')o.push(t('ph_doc_gone'));}
   else if(k==='precio'){if(+r.cost_old!==+r.cost_new)o.push(t('ph_cost')+' '+money(+r.cost_old||0)+' → '+money(+r.cost_new||0));if(+r.price_old!==+r.price_new)o.push(t('ph_sale')+' '+money(+r.price_old||0)+' → '+money(+r.price_new||0));o.push(t('ph_gain')+' '+phPct(r.cost_new,r.price_new));}
   else if(k==='crea'){o.push(t('ph_cost')+' '+money(+r.cost_new||0));o.push(t('ph_sale')+' '+money(+r.price_new||0));}
   else if(k==='merma'&&/^AC/.test(''+(r.op_key||''))){const a=(state.autoCons||[]).find(x=>x&&''+x.op===''+r.op_key&&''+x.pid===''+p.id);if(a&&a.note)o.push(t('ph_why')+' '+a.note);}
@@ -31839,4 +31839,25 @@ async function m371Saca(sid,e){const v=sellersLive().find(x=>x.id===sid),x=(m371
 document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('button[data-m371]');if(!b)return;ev.preventDefault();ev.stopPropagation();m371Saca(b.dataset.v,b.dataset.m371).catch(()=>{});},true);
 {const _q=vdQR,es=I18N.es.vd_qr_note,en=I18N.en.vd_qr_note;vdQR=function(){const on=m371On();I18N.es.vd_qr_note=on?I18N.es.m371_qr:es;I18N.en.vd_qr_note=on?I18N.en.m371_qr:en;return _q.apply(this,arguments);};}
 {const _d=vdDel;vdDel=async function(){const r=await _d.apply(this,arguments);M371.t=0;m371Carga(true).catch(()=>{});return r;};}
+/* ===== mods374 (26-dic-2026): EL RENGLÓN DE UNA COMPRA CORREGIDA CON EL LÁPIZ =====
+   Una compra por presentación guarda dos cosas: las unidades (q, cost) y los empaques (pk: cuántos y a cómo). El lápiz corrige en unidades y dejaba los empaques viejos:
+   inventario y total quedaban bien, pero el detalle, el PDF, el recibo y el historial del producto seguían diciendo «68 DISPLAY ×12» en vez de 6.
+   1) Al guardar, los empaques salen de las unidades y del costo nuevos; si no caben empaques completos, el renglón queda en unidades.
+   2) Las compras que ya quedaron así se MUESTRAN bien sin tocar lo guardado (m374It).
+   3) El producto que no se tocó queda como estaba: antes su costo se redondeaba (PACA ×720 a 150.000 pasaba a 149.997,6).
+   Interruptor: localStorage abanico.m374='0' → como antes. */
+function m374On(){try{return localStorage.getItem('abanico.m374')!=='0';}catch(_){return true;}}
+function m374R(v,d){return Math.round(v*d)/d;}
+/* renglón con sus empaques al día. Si ya cuadra devuelve el MISMO objeto; nunca escribe en la compra */
+function m374It(i){try{const k=i&&i.pk,f=k?+k.f:0;if(!(f>0)||!m374On())return i;
+  const q=+i.q||0,c=+i.cost||0,mq=Math.abs((+k.c||0)*f-q)<0.002,mp=Math.abs((+k.p||0)/f-c)<0.0051;if(mq&&mp)return i;   /* 0.0051: el costo por unidad pudo guardarse con 2 decimales */
+  const n=mq?+k.c:Math.round(q/f);if(!(n>0)||(!mq&&Math.abs(q/f-n)>1e-6)){const r={...i};delete r.pk;return r;}
+  return {...i,pk:{...k,c:n,p:mp?+k.p||0:m374R(c*f,100)}};}catch(_){return i;}}
+/* para el lápiz: además el costo por unidad exacto (150.000 ÷ 720), no el redondeado */
+function m374Ex(i){const r=m374It(i),k=r&&r.pk;if(!k||!(+k.f>0)||!m374On())return r;const c=m374R((+k.p||0)/k.f,1e6),d=Math.abs(c-(+r.cost||0));return d>1e-6&&d<0.0051?{...r,cost:c}:r;}
+function m374Sub(i){return i&&i.pk&&m374On()?(+i.pk.c||0)*(+i.pk.p||0):(+(i&&i.q)||0)*(+(i&&i.cost)||0);}
+/* el renglón que se guarda (l = línea de la ventana) */
+function m374Ed(l){const q=m374R(fNum(l.qt),1e3),v=fNum(l.pt),o=l.orig||{};if(!m374On())return {...o,id:l.id,q,cost:m374R(v,100)};
+  const same=Math.abs(v-(+o.cost||0))<1e-6,r=m374Ex({...o,id:l.id,q,cost:same?o.cost:m374R(v,100)});
+  if(!same&&r.op&&+r.op.f>0)r.op={...r.op,p:m374R((+r.cost||0)*r.op.f,100)};return r;}   /* op: el precio que se propone en la próxima orden */
 </script>

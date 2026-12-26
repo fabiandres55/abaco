@@ -7415,7 +7415,7 @@ function showRow(row){
   const top=sc.getBoundingClientRect().top+(sh?sh.offsetHeight:0),bot=sc.getBoundingClientRect().bottom;const r=row.getBoundingClientRect();
   if(r.top<top)sc.scrollTop-=top-r.top+8;else if(r.bottom>bot)sc.scrollTop+=Math.min(r.bottom-bot+8,r.top-top-8);
 }
-function closeSaleProd(){const _d=document.getElementById('saleproddlg');_d.classList.remove('on');_d.style.zIndex='';if(state.pickMode==='mermafilter'){state.pickMode='sale';return;}/* mods143b */if(state.pickMode==='copy'){state.pickMode='sale';return;}/* mods143a */if(state.pickMode==='merma'){state.pickMode='sale';return;}render();
+function closeSaleProd(){const _d=document.getElementById('saleproddlg');_d.classList.remove('on');_d.style.zIndex='';if(state.pickMode==='mermafilter'){state.pickMode='sale';return;}/* mods143b */if(state.pickMode==='copy'){state.pickMode='sale';return;}/* mods143a */if(state.pickMode==='merma'){state.pickMode='sale';return;}m375Pide();/* mods375 */render();
   const id=state.spLastId;state.spLastId=null;if(id==null)return;
   try{const inp=document.querySelector(`#body [data-cqty="${id}"],#body [data-pqty="${id}"]`);const row=inp&&(inp.closest('.crow')||inp.closest('.prow')||inp.parentElement);if(row)showRow(row);if(inp&&inp.dataset.pqty!=null)pcFocus(id);/* mods146a: foco en Agregar de la última agregada */}catch(_){}
 }
@@ -7440,8 +7440,8 @@ function revealCat(b,c){
 function saleSearchAdd(id){id=+id;const c=state.cart;c[id]=(+c[id]||0)+1;/* mods142a: suma 1 aunque "Incrementar…" esté apagado, como MN */cartOrderSync();state.q='';render();
   try{const inp=document.querySelector(`#body [data-cqty="${id}"]`);const row=inp&&inp.closest('.crow');if(row)showRow(row);}catch(_){}
 }
-function saleAdd(id){id=+id;if(state.pickMode==='mermafilter')return mermaFilterPick(id);/* mods143b: Buscar por Producto en Merma */if(state.pickMode==='copy')return formCopyPick(id);/* mods143a: ⧉ Copiar */if(state.pickMode==='merma'){const d=document.getElementById('saleproddlg');d.classList.remove('on');d.style.zIndex='';state.pickMode='sale';return mermaPick(id);}if(state.pickMode==='compra')return pcPickAdd(id);/* mods146a: no suma; Agregar vacío; sigue abierto */const p=P(id);const c=curPickCart();if(c===state.cart&&!invCanAdd(id,1))return;   /* mods245b */c[id]=(+c[id]||0)+1;/* mods142a: suma 1 siempre, como MN */if(c===state.cart)cartOrderSync();if(p){state.spAdded=p.name+(p.key?' ('+p.key+')':'');state.spLastId=id;}const b=document.getElementById('saleprodBody');const sc=b?b.scrollTop:0;fillSaleProd();if(b)b.scrollTop=sc;/* se mantiene abierto para seguir agregando */}
-function saleDec(id){id=+id;const c=curPickCart();delete c[id];if(state.pickMode==='compra')pcForget(id);/* mods146a */else if(state.cartPrice)delete state.cartPrice[id];updateCartBar();const b=document.getElementById('saleprodBody');const sc=b?b.scrollTop:0;fillSaleProd();if(b)b.scrollTop=sc;}
+function saleAdd(id){id=+id;if(state.pickMode==='mermafilter')return mermaFilterPick(id);/* mods143b: Buscar por Producto en Merma */if(state.pickMode==='copy')return formCopyPick(id);/* mods143a: ⧉ Copiar */if(state.pickMode==='merma'){const d=document.getElementById('saleproddlg');d.classList.remove('on');d.style.zIndex='';state.pickMode='sale';return mermaPick(id);}if(state.pickMode==='compra')return pcPickAdd(id);/* mods146a: no suma; Agregar vacío; sigue abierto */const p=P(id);const c=curPickCart();if(c===state.cart&&!invCanAdd(id,1))return;   /* mods245b */c[id]=(+c[id]||0)+1;/* mods142a: suma 1 siempre, como MN */if(c===state.cart)cartOrderSync();if(p){state.spAdded=p.name+(p.key?' ('+p.key+')':'');state.spLastId=id;}if(m375Toque(id))return;/* mods375 */const b=document.getElementById('saleprodBody');const sc=b?b.scrollTop:0;fillSaleProd();if(b)b.scrollTop=sc;/* se mantiene abierto para seguir agregando */}
+function saleDec(id){id=+id;const c=curPickCart();delete c[id];if(state.pickMode==='compra')pcForget(id);/* mods146a */else if(state.cartPrice)delete state.cartPrice[id];updateCartBar();if(m375Toque(id))return;/* mods375 */const b=document.getElementById('saleprodBody');const sc=b?b.scrollTop:0;fillSaleProd();if(b)b.scrollTop=sc;}
 function updateClientAC(){
   const inp=document.getElementById('saleClient');const box=document.getElementById('cliAC');if(!inp||!box)return;
   const q=fold((inp.value||'').trim().toLowerCase());
@@ -7675,7 +7675,7 @@ function pcAddLine(id,o){id=+id;o=o||{};if(!P(id))return false;state.pcart=state
 function pcSuggestPick(id){state.q='';state.invLimit=INV_PAGE;pcAddLine(id);}
 // "Seleccione el producto" en Compras: no suma; el diálogo sigue abierto y dice "Se agregó →" (MN 32, 32b)
 function pcPickAdd(id){id=+id;const p=P(id);pcAddLine(id,{noRender:true});if(p){state.spAdded=p.name+(p.key?' ('+p.key+')':'');state.spLastId=id;}
-  const b=document.getElementById('saleprodBody');const sc=b?b.scrollTop:0;fillSaleProd();if(b)b.scrollTop=sc;}
+  if(m375Toque(id))return;/* mods375 */const b=document.getElementById('saleprodBody');const sc=b?b.scrollTop:0;fillSaleProd();if(b)b.scrollTop=sc;}
 function pcIn(id){return state.pickMode==='compra'&&!!state.pcart&&state.pcart[id]!=null;}
 // escáner y lector externo (D6): "Incrementar la cantidad…" apagado → nueva: Agregar vacío; repetida: no suma; las dos bajan a la fila y ponen
 // el foco en Agregar. Encendido → cada lectura suma 1 (la nueva empieza en 1) y el foco no se mueve (el lector sigue escribiendo en el buscador).
@@ -9789,7 +9789,7 @@ function prodSortName(p){let n=(''+((p&&p.name)||'')).trim();if(/^(\S+\s+)?\.\.\
   const tok=n.split(/\s+/)[0]||'';const up=tok.toUpperCase();const units=(state.units||[]).map(u=>(''+u).toUpperCase());
   if(tok&&n.length>tok.length&&(units.includes(up)||/^\d+([.,]\d+)?X\d+([.,]\d+)?(CM|MM|M)?$/i.test(tok)))return n.slice(tok.length).trim();return n;}
 function prodCmp(a,b){return BIN_COLL.compare(mnName(a),mnName(b))||BIN_COLL.compare(''+((a&&a.key)||''),''+((b&&b.key)||''));}   /* el nombre completo, con la unidad adelante */
-function ensureProdOrder(){const l=state.products;if(!Array.isArray(l)||l.length<2)return;for(let i=1;i<l.length;i++){if(prodCmp(l[i-1],l[i])>0){l.sort(prodCmp);return;}}}
+function ensureProdOrder(){const l=state.products;if(!Array.isArray(l)||l.length<2)return;if(M375&&m375On())return m375Orden(l);/* mods375 */for(let i=1;i<l.length;i++){if(prodCmp(l[i-1],l[i])>0){l.sort(prodCmp);return;}}}
 /* ---------------- Reportes (resto, como Mi Negocio) ---------------- */
 let REP_CSV={};
 function inR(d){const r=repEnsureRange();return !!d&&d>=r.from&&d<=r.to;}
@@ -13900,7 +13900,7 @@ function render(){
   try{saveCartDraft();}catch(_){}
   const body=document.getElementById("body");const isNueva=state.screen==="nueva";const noPad=isNueva||state.screen==="catalogo"||state.screen==="repview"||state.screen==="phist"||state.screen==="porders"||state.screen==="quotes";
   document.getElementById("screen").firstElementChild.className=noPad?"":"pad";
-  body.className=noPad?"":"pad";body.innerHTML=SCREENS[state.screen]();document.getElementById("screen").dataset.s=state.screen;document.body.classList.toggle('seller',isSeller());document.body.classList.toggle('seller-xp',sellerXpOk());   /* mods206 + mods227 */
+  body.className=noPad?"":"pad";m375Pinta(body,SCREENS[state.screen]());/* mods375 */document.getElementById("screen").dataset.s=state.screen;document.body.classList.toggle('seller',isSeller());document.body.classList.toggle('seller-xp',sellerXpOk());   /* mods206 + mods227 */
   document.getElementById("barShop").textContent=(state.profile&&state.profile.name)||'Relax';pfChip();   /* mods215 */
   if(state.profile&&lockAllActive()){body.innerHTML=`<div class="lockscr">${svg('<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/>')}<h2>${t('cfg_pin_ask_h')}</h2><div class="osub">${t('cfg_lock_app')}</div><button class="btn" data-act="unlockapp">${t('cfg_unlock')}</button></div>`;}
   document.getElementById("barSection").textContent=(state.screen==='nueva'&&state.editSale?t('sale_edit'):t(state.screen==='explorar'?xupMenuKey():(secKey[state.screen]||'m_inventario')))+(state.screen==='clientes'?'  #'+state.clients.length:(state.screen==='proveedores'?'  #'+provLive().length:(state.screen==='empleados'?'  #'+empLive().length:'')));
@@ -13912,7 +13912,7 @@ function render(){
   document.querySelectorAll(".di").forEach(n=>n.classList.toggle("on",n.dataset.di===state.screen||(n.dataset.di==='ventas'&&state.screen==='nueva')));
   {const md=document.getElementById('mcDay');if(md)md.addEventListener('change',e=>{state.mcDay=e.target.value||todayISO();const b=document.getElementById('mcBase');if(b)state.mcBase=b.value;render();});
    const mb=document.getElementById('mcBase');if(mb)mb.addEventListener('input',e=>{state.mcBase=e.target.value;const x=document.getElementById('mcExp');if(x)x.textContent=money(mcNum(e.target.value)+MC_CASH);});}   /* mods207 */
-  const si=document.getElementById("searchInput");
+  const si=M375&&M375.ya?null:document.getElementById("searchInput");   /* mods375: si solo cambiaron renglones, el buscador es el mismo y ya tiene quién lo escuche */
   if(si)si.addEventListener("input",e=>{state.q=e.target.value;state.invLimit=INV_PAGE;searchSoon();});   /* la cajita no se rehace mientras se escribe: solo los resultados, tras una pausa */
   if(si&&opts().newline&&(state.screen==='nueva'||state.screen==='compras'))si.addEventListener('keydown',e=>{if(e.key!=='Enter')return;e.preventDefault();const code=(si.value||'').trim();if(!code)return;
     const p=state.products.find(x=>(''+(x.key||''))===code)||state.products.find(x=>(''+(x.key||'')).toLowerCase()===code.toLowerCase());
@@ -14023,7 +14023,7 @@ function syncKeys(){return ['products','clients','sales','mermas','purchases','p
 function recKey(key,x){if(key==='units'||key==='paymethods'||key==='saletags')return (typeof x==='string'&&x.trim())?'u:'+x.trim().toUpperCase():null;if(!x||typeof x!=='object')return null;if(key==='extracats')return (x.type||'')+'|'+(''+(x.name||'')).toUpperCase();return x.id!=null?''+x.id:null;}
 const BASE={};const BASES_LOADED={};
 function baseOf(id,key){return BASE[id+'|'+key]||null;}
-function mkBase(key,data){if(Array.isArray(data)){const map=new Map();data.forEach(x=>{const k=recKey(key,x);if(k!=null)map.set(k,JSON.stringify(x));});return {arr:true,map,json:JSON.stringify(data)};}return {arr:false,obj:data||{},json:JSON.stringify(data||{})};}
+function mkBase(key,data){if(Array.isArray(data)){if(M375&&m375On())return m375Base(key,data);/* mods375 */const map=new Map();data.forEach(x=>{const k=recKey(key,x);if(k!=null)map.set(k,JSON.stringify(x));});return {arr:true,map,json:JSON.stringify(data)};}return {arr:false,obj:data||{},json:JSON.stringify(data||{})};}
 const BASE_TS={};   /* mods204: hora (updated_at) de la versión de la nube que es la base; solo se fija donde se sabe con certeza */
 function setBase(id,key,data,noSave){delete BASE_TS[id+'|'+key];BASE[id+'|'+key]=mkBase(key,data);if(!noSave)try{idbKvPut('base:'+id+'|'+key,data);}catch(_){}}
 const BASES_LOADING={};   /* la carga de las bases de una tienda es UNA sola y todos la esperan (antes la 2.ª subida seguía sin base y ganaba lo local) */
@@ -14242,7 +14242,7 @@ function mergeArr(key,base,local,remote){
   (remote||[]).forEach(x=>{const k=recKey(key,x);if(k==null)return;if(!R.has(k))oR.push(k);R.set(k,x);});
   const out=[],seen=new Set();
   const take=k=>{if(seen.has(k))return;seen.add(k);const l=L.get(k),r=R.get(k),bj=base?base.get(k):undefined;
-    if(l&&r){const lj=JSON.stringify(l),rj=JSON.stringify(r);if(lj===rj){out.push(bj!==undefined&&bj!==lj?mergeRec(JSON.parse(bj),l,r):l);return;}
+    if(l&&r){const lj=m375J(l),rj=m375J(r);/* mods375 */if(lj===rj){out.push(bj!==undefined&&bj!==lj?mergeRec(JSON.parse(bj),l,r):l);return;}
       if(bj===undefined){out.push(base?r:l);return;}
       const lc=lj!==bj,rc=rj!==bj;if(lc&&!rc){out.push(l);return;}if(!lc&&rc){out.push(r);return;}
       out.push((key==='quotes'?m320Merge:mergeRec)(JSON.parse(bj),l,r));return;}   /* mods320 */
@@ -14250,9 +14250,9 @@ function mergeArr(key,base,local,remote){
     if(r){if(bj===undefined||(!sameRecJ(JSON.stringify(r),bj)&&!(key==='products'&&stockOnlyDiff(r,bj))))out.push(r);return;}   /* mods246: …y si allá solo cambió el saldo, el borrado de aquí gana */   // borrado aquí y sin cambios allá → se va (sin importar el orden de las claves)
   };
   oL.forEach(take);oR.forEach(take);
-  if(key==='sales'||key==='purchases'){fixFolioClash(key,out,R);out.sort((a,b)=>((b.date||'')+' '+(b.time||'')).localeCompare((a.date||'')+' '+(a.time||''))||((+b.folio||0)-(+a.folio||0)));}
+  if(key==='sales'||key==='purchases'){fixFolioClash(key,out,R);if(M375&&m375On())m375Fecha(out);/* mods375 */else out.sort((a,b)=>((b.date||'')+' '+(b.time||'')).localeCompare((a.date||'')+' '+(a.time||''))||((+b.folio||0)-(+a.folio||0)));}
   /* mismos registros que la nube y solo cambia el orden: se adopta el de la nube (si no, dos equipos se pasan el documento sin fin) */
-  if(out.length===R.size){let same=true;for(const x of out){const r=R.get(recKey(key,x));if(!r||(r!==x&&JSON.stringify(r)!==JSON.stringify(x))){same=false;break;}}if(same)return (remote||[]).slice();}
+  if(out.length===R.size){let same=true;for(const x of out){const r=R.get(recKey(key,x));if(!r||(r!==x&&m375J(r)!==m375J(x)/* mods375 */)){same=false;break;}}if(same)return (remote||[]).slice();}
   return out;
 }
 // Dos dispositivos sacaron el mismo folio a la vez: el registro más nuevo lo renumera el dispositivo que lo creó
@@ -14286,9 +14286,9 @@ function sbApplyRemote(id,key,remote,notify,rts){
   if(!b)merged=pend?mergeDoc(id,key,local,remote,true):remote;   // sin base: adoptar la nube (salvo cambios locales pendientes)
   else merged=mergeDoc(id,key,local,remote);
   if(notify&&b&&key==='sales'&&Array.isArray(merged))onRemoteSales(merged);
-  setBase(id,key,remote);if(rts!=null)BASE_TS[id+'|'+key]=rts;setStateDoc(key,merged,id);if(key==='quotes')setTimeout(qtWatch,0);   /* mods223 */if(rts!=null)LIVE_TS[key]=rts;   /* visto solo cuando de verdad se aplicó */
+  setBase(id,key,remote);if(rts!=null)BASE_TS[id+'|'+key]=rts;m375Suelta(key);/* mods375 */setStateDoc(key,merged,id);if(key==='quotes')setTimeout(qtWatch,0);   /* mods223 */if(rts!=null)LIVE_TS[key]=rts;   /* visto solo cuando de verdad se aplicó */
   if(Array.isArray(merged)&&merged.length)sbIntentClear(id,key);   /* la lista ya no está vacía: la nota de "vaciada a propósito" ya no vale */
-  return JSON.stringify(merged)!==JSON.stringify(remote);
+  return m375Dif(merged,remote);   /* mods375 */
 }
 // Sube un documento: lee la nube, fusiona y escribe solo si nadie escribió en medio (compare-and-swap por updated_at)
 const LAST_W={};   // última escritura intentada por documento {ts,lj,merged}: si la nube tiene esa marca, la escritura sí llegó
@@ -14330,7 +14330,7 @@ function sbDeltaApply(key,base,D){
 function sbDeltaIn(id,D){try{
   if(!D||!D.k||!D.t||id!==currentDataId()||!syncKeys().includes(D.k))return;wtokSeen(id,D.k,D.p);/* mods246 F5 */const kk=id+'|'+D.k;let base=null;
   const c=SB_DIN[kk];if(c&&tsSame(c.ts,D.p)&&Date.now()-c.at<15000)base=c.d.slice();   // dos avisos seguidos: sobre el anterior aún sin aplicar
-  else{const b=baseOf(id,D.k);if(b&&b.arr&&BASE_TS[kk]&&tsSame(BASE_TS[kk],D.p))base=JSON.parse(b.json);}
+  else{const b=baseOf(id,D.k);if(b&&b.arr&&BASE_TS[kk]&&tsSame(BASE_TS[kk],D.p))base=m375Copia(b,D.k);/* mods375 */}
   const d=base?sbDeltaApply(D.k,base,D):null;
   if(d)SB_DIN[kk]={ts:D.t,d,at:Date.now()};else delete SB_DIN[kk];
   if(d&&D.pre)PROV[kk]={t:D.t,at:Date.now()};else delete PROV[kk];
@@ -14406,7 +14406,7 @@ async function sbSyncWriteOne(sb,id,key){
 /* mods148: con el foco en un campo del carrito (Compras, Ventas) lo que llega de la nube espera: redibujar reemplaza el campo y el teclado se cierra */
 const SB_TYPE_SEL='#body [data-pqty],#body [data-pcost],#body [data-pprice],#body [data-cqty],#body [data-cprice],#pInit,#pProvider,#pNote,#saleInit,#saleClient,#saleNote';
 function sbTyping(){const a=document.activeElement;try{return !!a&&a!==document.body&&!!a.matches&&a.matches(SB_TYPE_SEL);}catch(_){return false;}}
-let _rnT=null;function sbScheduleRender(ms,_kb){if(!_kb)KB_GEN++;clearTimeout(_rnT);_rnT=setTimeout(()=>{try{if(sbTyping())return sbScheduleRender(600,1);if(kbHold())return sbScheduleRender(600,1);   /* mods247 */if(!document.getElementById('device').classList.contains('form-open'))render();if(document.getElementById('histdlg').classList.contains('on'))fillHist();}catch(_){}},ms||120);}
+let _rnT=null;function sbScheduleRender(ms,_kb){if(!_kb)KB_GEN++;clearTimeout(_rnT);_rnT=setTimeout(()=>{try{if(sbTyping())return sbScheduleRender(600,1);if(kbHold())return sbScheduleRender(600,1);   /* mods247 */if(!document.getElementById('device').classList.contains('form-open')){m375Pide();/* mods375 */render();}if(document.getElementById('histdlg').classList.contains('on'))fillHist();}catch(_){}},ms||120);}
 /* ==== mods247 (2026-11-09): con el foco en un BUSCADOR de la pantalla, lo que llega de la nube no rehace la pantalla ====
    Antes: aviso de otro equipo → sbPullAndApply → sbScheduleRender → render() → la cajita enfocada se reemplazaba, el teclado del celular se
    cerraba y se perdían las letras. Ahora: en #searchInput, una vez por cada llegada, los resultados se actualizan con el injerto de
@@ -15277,7 +15277,7 @@ async function sbPullAndApply(id,keys){
   if(sbHoldApply()){sbApplyChange(id,keys);return;}   /* hay una pregunta o el formulario abierto: se aplica al cerrarse */
   const toPush=[];SYNC_APPLYING=true;
   const again=[];
-  try{for(const k of Object.keys(docs)){if(FLUSHING_KEY===k||sbBusyKey(k)||(WRITE_SEQ[k]||0)!==seqAt[k]){again.push(k);continue;}if(docs[k]!=null&&sbApplyRemote(id,k,docs[k],true,dts[k]))toPush.push(k);}persistLocal();}   /* escribió algo propio en medio: lo leído quedó viejo, se vuelve a leer */   /* si se está escribiendo esa misma clave, la escritura ya fusiona */
+  try{for(const k of Object.keys(docs)){if(FLUSHING_KEY===k||sbBusyKey(k)||(WRITE_SEQ[k]||0)!==seqAt[k]){again.push(k);continue;}if(docs[k]!=null&&sbApplyRemote(id,k,docs[k],true,dts[k]))toPush.push(k);}m375Guarda(docs);/* mods375 */}   /* escribió algo propio en medio: lo leído quedó viejo, se vuelve a leer */   /* si se está escribiendo esa misma clave, la escritura ya fusiona */
   catch(e){}finally{SYNC_APPLYING=false;}
   toPush.forEach(k=>sbPushDoc(id,k,sbDocData(k)));
   flushDirty(true);sbScheduleRender();
@@ -16275,8 +16275,8 @@ document.getElementById("device").addEventListener("click",e=>{
     if(a==="cpk"){cartPkSet(el.dataset.act);return;}if(a==="pcpk"){pcPkSet(el.dataset.act);return;}   /* mods239 */
     if(a==="pradd"||a==="prdel"||a==="prxpadd"||a==="prxpdel")return presEdAct(a,el.dataset.act);if(a==="prdlg")return prDlgOpen();if(a==="prclose")return prDlgClose();if(a==="prsave")return prDlgSave();
     if(a==="lgpend")return lgPendOpen();if(a==="lgpclose")return lgPendClose();if(a==="lgpconf"||a==="lgpcart"||a==="lgpdel")return lgPendAct(a,el.dataset.act.slice(a.length+1));
-    if(a==="cqp"){const id=+el.dataset.act.split(":")[1];invAdjClear(id);if(!invCanAdd(id,1))return;   /* mods245b */state.cart[id]=isDist(P(id))?q3((+state.cart[id]||0)+1):(+state.cart[id]||0)+1;if(state.cartTxt)delete state.cartTxt[id];return render();}   // (+) cantidad
-    if(a==="cqm"){const id=+el.dataset.act.split(":")[1];const q=+state.cart[id]||0,nq=isDist(P(id))?(q>1?q3(q-1):(q>0?q:1)):Math.max(1,q-1);if(nq!==q||cqtyEmpty(cqtyTxt(id,q))){invAdjClear(id);state.cart[id]=invCapQ(id,nq);   /* mods245b */if(state.cartTxt)delete state.cartTxt[id];render();}return;}   /* mods142a: desde 0 o vacío pasa a 1 */   // (−) no baja de 1 (para quitar está la papelera)
+    if(a==="cqp"){const id=+el.dataset.act.split(":")[1];invAdjClear(id);if(!invCanAdd(id,1))return;   /* mods245b */state.cart[id]=isDist(P(id))?q3((+state.cart[id]||0)+1):(+state.cart[id]||0)+1;if(state.cartTxt)delete state.cartTxt[id];m375Pide();/* mods375 */return render();}   // (+) cantidad
+    if(a==="cqm"){const id=+el.dataset.act.split(":")[1];const q=+state.cart[id]||0,nq=isDist(P(id))?(q>1?q3(q-1):(q>0?q:1)):Math.max(1,q-1);if(nq!==q||cqtyEmpty(cqtyTxt(id,q))){invAdjClear(id);state.cart[id]=invCapQ(id,nq);   /* mods245b */if(state.cartTxt)delete state.cartTxt[id];m375Pide();/* mods375 */render();}return;}   /* mods142a: desde 0 o vacío pasa a 1 */   // (−) no baja de 1 (para quitar está la papelera)
     if(a==="salecancel")return saleCancel();
     if(a==="provnew")return openProvForm(null);
     if(a==="provedit")return openProvForm(el.dataset.act.slice(9));
@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261226154500';
+const APP_VERSION='20261226182732';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -31860,4 +31860,153 @@ function m374Sub(i){return i&&i.pk&&m374On()?(+i.pk.c||0)*(+i.pk.p||0):(+(i&&i.q
 function m374Ed(l){const q=m374R(fNum(l.qt),1e3),v=fNum(l.pt),o=l.orig||{};if(!m374On())return {...o,id:l.id,q,cost:m374R(v,100)};
   const same=Math.abs(v-(+o.cost||0))<1e-6,r=m374Ex({...o,id:l.id,q,cost:same?o.cost:m374R(v,100)});
   if(!same&&r.op&&+r.op.f>0)r.op={...r.op,p:m374R((+r.cost||0)*r.op.f,100)};return r;}   /* op: el precio que se propone en la próxima orden */
+/* ===== mods375 (26-dic-2026): TOMAR EL PEDIDO SIN QUE SE TRABE =====
+   Richard (Suescun): «hay lag en la toma de pedido». Con 2.900 productos y 10.300 ventas la app rehacía TODO por cada cosa pequeña. Lo mismo de siempre, sin repetir trabajo:
+   1) «Agregar producto»: al tocar un producto cambian su renglón, el aviso y el contador (antes se dibujaba otra vez toda la lista).
+   2) + y −, cerrar «Agregar producto» y lo que llega de otro equipo: en el pedido cambian solo los renglones distintos (antes, la pantalla entera).
+   3) Lo que llega de otro equipo: cada registro se pasa a texto una vez (antes 4 a 6), la lista de productos se ordena sin recalcular los nombres, y la copia de las ventas del equipo
+      la guarda un ayudante en segundo plano, en el mismo lugar y con el mismo formato.
+   Cada parte comprueba que puede hacerlo; si algo no calza, corre el camino de siempre completo. No cambia nada guardado, ni el servidor.
+   Por equipo: localStorage abanico.m375 = '0' deja lo de antes ('1' lo prende). */
+var M375_TIENDAS=['TDA-CYJT','TDA-6OVY'];   /* Complex Store y Suescun; '*' = todas. Encenderla en otra, con permiso de Fabio */
+var M375_J=null,M375_F=new WeakMap(),M375={pide:0,ya:false,viva:new Set(),src:null,sp:null,lote:null,wk:null,n:{toque:0,todo:0,parche:0,entera:0,lote:0,ayuda:0,directo:0,salta:0,falla:0}};   /* n: conteos para las pruebas */
+function m375On(){try{const v=localStorage.getItem('abanico.m375');if(v==='0')return false;if(v==='1')return true;return M375_TIENDAS.includes('*')||M375_TIENDAS.includes(currentDataId());}catch(_){return false;}}
+
+/* ---------- 1. «Agregar producto»: solo el renglón tocado (la llaman saleAdd, saleDec y pcPickAdd; true = listo) ---------- */
+function m375Toque(id){try{const S=M375&&M375.sp;if(!S||!m375On())return false;
+  const b=document.getElementById('saleprodBody'),d=document.getElementById('saleproddlg'),md=state.pickMode;
+  if(!b||!d||!d.classList.contains('on')||(md!=='sale'&&md!=='compra')||spGrid()||S.p!==state.products||S.n!==state.products.length||S.md!==md||S.v!==DATA_VER||S.q!==(state.saleProdQ||'')||S.b!==b.firstElementChild)return M375.n.todo++,false;
+  const p=P(id),R=[...b.querySelectorAll('[data-saleadd="'+id+'"]')],ad=b.querySelector('.sp-added');if(!p||!R.length||!ad||R.some(r=>!r.classList.contains('saleprow')))return M375.n.todo++,false;
+  const pc=curPickCart(),box=svg('<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>'),T=document.createElement('template');
+  T.innerHTML=SP_ROW(p,pc[p.id]||0,'data-saleadd','saledec',p.price,box,md==='compra'?{stB:1,has:pc[p.id]!=null}:null);
+  const N=T.content.firstElementChild,nt=N&&N.nextElementSibling;if(!N||!N.querySelector(':scope>.r')||R.some(r=>!r.querySelector(':scope>.r')||!r.querySelector(':scope>.spmid')))return M375.n.todo++,false;
+  R.forEach(r=>{for(const s of [':scope>.r',':scope>.spmid']){const o=r.querySelector(s),n=N.querySelector(s);if(!o.isEqualNode(n))o.replaceWith(n.cloneNode(true));}   /* la foto no se toca: no parpadea */
+    const x=r.nextElementSibling,ex=x&&x.classList.contains('m367-n')?x:null;if(nt){if(!ex)r.after(nt.cloneNode(true));else if(!ex.isEqualNode(nt))ex.replaceWith(nt.cloneNode(true));}else if(ex)ex.remove();});
+  if(b.querySelector('.sp-p'))[SP_REND.pend].concat(Object.values(SP_REND.old)).forEach(L=>L.forEach(a=>{if(a&&a[0]&&a[0].id===p.id){a[1]=pc[p.id]||0;if(a[6])a[6].has=pc[p.id]!=null;}}));   /* filas que aún se dibujan por tandas: con la cantidad de ahora */
+  try{saveCartDraft();}catch(_){}
+  const h=state.spAdded?`${t('sp_added')} <b>+ ${exEsc(state.spAdded)}</b>`:'&nbsp;';if(ad.innerHTML!==h)ad.innerHTML=h;
+  const c=md==='compra'?pcartRows().length:cartItems().reduce((a,i)=>a+i.q,0),e=document.getElementById('saleprodH');if(e)e.textContent=t('sale_pick_title')+(c?' · '+c:'');
+  M375.n.toque++;return true;}catch(er){try{console.error('mods375 toque',er);}catch(_){}return false;}}
+/* de qué lista es lo dibujado: si cambió algo (llegaron productos, otra ventana), el toque dibuja todo como siempre */
+{const _f=fillSaleProd;fillSaleProd=function(){const r=_f.apply(this,arguments);try{const b=document.getElementById('saleprodBody');M375.sp=b?{p:state.products,n:state.products.length,md:state.pickMode,v:DATA_VER,q:state.saleProdQ||'',b:b.firstElementChild}:null;}catch(_){M375.sp=null;}return r;};}
+
+/* ---------- 2. el pedido: solo los renglones distintos (la llama render en lugar de body.innerHTML=…) ---------- */
+function m375Pide(){if(M375&&m375On())M375.pide=1;}   /* solo la usan + y −, cerrar «Agregar producto» y lo que llega de otro equipo */
+function m375Pinta(body,h){const s=state.screen;if(!M375){body.innerHTML=h;return;}
+  const pide=M375.pide;M375.pide=0;M375.ya=false;
+  if(pide&&s==='nueva'&&M375.src&&M375.src.s===s&&m375On()&&!(state.profile&&lockAllActive())){try{M375.ya=m375Parche(body,h);}catch(er){M375.ya=false;try{console.error('mods375 parche',er);}catch(_){}}}
+  M375.viva.clear();if(M375.ya){M375.n.parche++;return;}
+  M375.n.entera++;body.innerHTML=h;const w=body.querySelector('.cartwrap');M375.src=s==='nueva'&&w?{s,h,w,t:null,f:body.firstElementChild}:null;}
+function m375Molde(h){const T=document.createElement('template');T.innerHTML=h;return T.content;}
+/* lo que se escribió en Cantidad ya movió la pantalla sin dibujar: ese renglón y el total se ponen siempre de nuevo */
+{const _f=cartLiveRefresh;cartLiveRefresh=function(id){try{M375.viva.add(''+id);}catch(_){}return _f.apply(this,arguments);};}
+/* también lo que se escribe en los campos de pago, precio o abono: desde ahí se compara contra lo que de verdad hay en la pantalla */
+{const _f=pgrPaint;pgrPaint=function(){try{M375.viva.add('$');}catch(_){}return _f.apply(this,arguments);};}
+document.addEventListener('input',e=>{try{if(M375.src&&e.target.closest('#body'))M375.viva.add('$');}catch(_){}},true);
+/* una pieza con campos (el pago, Por cobrar): solo cambian los textos y los trozos sin campos; false = no se puede. v = lo que está en la pantalla; vi = se escribió algo desde el último dibujo */
+function m375Trozo(a,b,v,H,vi){if(!v||a.nodeType!==b.nodeType||v.nodeType!==b.nodeType)return false;if(!vi&&a.isEqualNode(b))return true;
+  if(b.nodeType!==1){if(v.nodeValue!==b.nodeValue)H.push(()=>{v.nodeValue=b.nodeValue;});return true;}
+  if(a.tagName!==b.tagName||v.tagName!==b.tagName)return false;const C='input,textarea,select';
+  if(!b.querySelector(C)&&!v.querySelector(C)&&!b.matches(C)){if(!v.isEqualNode(b))H.push(()=>v.replaceWith(document.importNode(b,true)));return true;}
+  const sin=(e,L)=>{const x=e.cloneNode(false);L.forEach(k=>x.removeAttribute(k));return x;},pon=k=>{const n=b.getAttribute(k);if(n===v.getAttribute(k))return;if(n==null)v.removeAttribute(k);else v.setAttribute(k,n);};
+  if(b.tagName==='INPUT'){if(b.type==='checkbox'||b.type==='radio'||!sin(a,['value','class']).isEqualNode(sin(b,['value','class'])))return false;   /* el campo que se llena solo («Efectivo»): el mismo campo con su valor nuevo */
+    H.push(()=>{const n=b.getAttribute('value')||'';if(vi||a.className!==b.className)pon('class');pon('value');if(v.value!==n)v.value=n;});return true;}
+  const A=[...a.childNodes],B=[...b.childNodes],V=[...v.childNodes];if(A.length!==B.length||V.length!==B.length||!sin(a,['class']).isEqualNode(sin(b,['class'])))return false;
+  if(vi||a.className!==b.className)H.push(()=>pon('class'));return B.every((x,i)=>m375Trozo(A[i],x,V[i],H,vi));}
+/* compara lo que se dibujó la última vez con lo que toca dibujar ahora; false = que se dibuje todo */
+function m375Parche(body,h){const S=M375.src,w=S.w,no=n=>{M375.por=n;return false;};if(!w.isConnected||body.querySelector('.cartwrap')!==w||body.firstElementChild!==S.f||M321)return no(1);
+  const ac=document.getElementById('cliAC');if(ac&&ac.classList.contains('on'))return no(2);
+  const T0=S.t||m375Molde(S.h),T=m375Molde(h),W0=T0.querySelector('.cartwrap'),W=T.querySelector('.cartwrap');if(!W0||!W)return no(3);
+  /* todo lo que rodea al pedido tiene que ser idéntico */
+  for(let a=W0,b=W;;){const pa=a.parentNode,pb=b.parentNode;if(!pa||!pb)return no(4);const A=[...pa.childNodes],B=[...pb.childNodes],i=A.indexOf(a);
+    if(A.length!==B.length||B.indexOf(b)!==i)return no(5);for(let k=0;k<A.length;k++)if(k!==i&&!A[k].isEqualNode(B[k]))return no(6);
+    if(!a.cloneNode(false).isEqualNode(b.cloneNode(false)))return no(7);if(pa===T0){if(pb!==T)return no(8);break;}a=pa;b=pb;}
+  const es=e=>e.hasAttribute('data-crow'),id=e=>e.getAttribute('data-crow'),K0=[...W0.children],K=[...W.children],V=[...w.children],r0=K0.filter(es),r1=K.filter(es),rv=V.filter(es);
+  if(!r1.length||r0.length!==rv.length||r0.some((e,i)=>id(e)!==id(rv[i]))||new Set(r1.map(id)).size!==r1.length)return no(9);
+  /* lo que no es renglón (totales, cobro, campos): las mismas piezas en el mismo orden */
+  const cl=e=>e.tagName+'#'+e.id+'.'+(''+e.className).split(' ')[0],o0=K0.filter(e=>!es(e)),o1=K.filter(e=>!es(e)),cam=[],H=[],viva=M375.viva;if(o0.length!==o1.length)return no(10);
+  for(let i=0;i<o0.length;i++){const k=cl(o1[i]);if(cl(o0[i])!==k)return no(11);if(!viva.size&&o0[i].isEqualNode(o1[i]))continue;
+    const g0=o0.filter(e=>cl(e)===k),gv=V.filter(e=>!es(e)&&cl(e)===k);if(g0.length!==gv.length)return no(12);const v=gv[g0.indexOf(o0[i])];
+    if(!o1[i].querySelector('input,textarea,select')){cam.push([v,o1[i]]);continue;}if(!m375Trozo(o0[i],o1[i],v,H,viva.size>0))return no(13);}
+  const m0=new Map(r0.map(e=>[id(e),e])),mv=new Map(rv.map(e=>[id(e),e])),q1=new Set(r1.map(id));
+  const fijos0=r0.map(id).filter(x=>q1.has(x)),fijos1=r1.map(id).filter(x=>m0.has(x));if(!fijos1.length||fijos0.join()!==fijos1.join())return no(14);
+  const val=(a,b)=>{for(const s of ['[data-cqty]','[data-cprice]']){const x=a.querySelector(s),y=b.querySelector(s);if(!!x!==!!y||(x&&x.value!==y.value))return false;}return true;};
+  /* desde aquí sí se cambia la pantalla */
+  for(const [a,b] of cam)a.replaceWith(document.importNode(b,true));H.forEach(f=>f());
+  r0.forEach(e=>{if(!q1.has(id(e)))mv.get(id(e)).remove();});
+  let ant=null;for(const e of r1){const k=id(e),v=mv.get(k);if(v&&m0.has(k)){if(!viva.has(k)&&m0.get(k).isEqualNode(e)&&val(v,e)){ant=v;continue;}const n=document.importNode(e,true);v.replaceWith(n);ant=n;continue;}
+    const n=document.importNode(e,true);if(ant)ant.after(n);else mv.get(fijos1[0]).before(n);ant=n;}
+  S.h=h;S.t=T;return true;}
+
+/* ---------- 3. lo que llega de otro equipo ---------- */
+/* el texto de cada registro, una sola vez mientras se aplica UN documento (sbApplyRemote corre de corrido: nada cambia los registros en medio) */
+function m375J(x){const C=M375_J;if(!C||!x||typeof x!=='object')return JSON.stringify(x);let j=C.get(x);if(j===undefined){j=JSON.stringify(x);if(j!==undefined)C.set(x,j);}return j;}
+var M375_K={sales:1,products:1,clients:1,quotes:1,purchases:1,invlog:1};
+function m375Suelta(key){if(key!=='sales')M375_J=null;}   /* al guardarla en la pantalla, la lista de productos sí se retoca (unidades): su texto ya no vale */
+{const _f=sbApplyRemote;sbApplyRemote=function(id,key,remote){const on=!!M375_K[key]&&Array.isArray(remote)&&m375On()&&(typeof m343On!=='function'||m343On());   /* sin mods343 la mezcla cambia el número SOBRE el registro */
+  if(!on)return _f.apply(this,arguments);
+  M375_J=new WeakMap();if(key==='sales'){remote.forEach(x=>{const j=x&&typeof x==='object'?M375_F.get(x):undefined;if(j!==undefined){M375_J.set(x,j);M375_F.delete(x);}});if(id===currentDataId())M375.lote=[];}
+  try{return _f.apply(this,arguments);}finally{const L=M375.lote;M375.lote=null;try{if(L&&L.length)m375Lote(L);}finally{M375_J=null;}}};}
+/* la copia base: igual que siempre, pero el texto completo se arma con los textos de cada registro, y solo si alguien lo pide */
+function m375Base(key,data){const n=data.length,map=new Map();const pt=new Array(n);let js=null;
+  for(let i=0;i<n;i++){const x=data[i],j=m375J(x),k=recKey(key,x);pt[i]=j===undefined?'null':j;if(k!=null)map.set(k,j);}
+  return {arr:true,map,pt,get json(){if(js===null)js='['+pt.join(',')+']';return js;}};}
+/* copia nueva de la base para armar encima lo que trae el aviso (sbDeltaIn); las ventas que el aviso no toca llegan a la mezcla con su texto ya hecho (nadie las cambia hasta entonces) */
+function m375Copia(b,key){const P=b.pt;if(!P||key!=='sales'||!m375On())return JSON.parse(b.json);
+  const a=new Array(P.length);for(let i=0;i<a.length;i++){const x=a[i]=JSON.parse(P[i]);if(x&&typeof x==='object')M375_F.set(x,P[i]);}return a;}
+/* ¿la lista que quedó es distinta de la de la nube? (lo mismo que comparar los dos textos enteros) */
+function m375Dif(a,b){if(!Array.isArray(a)||!Array.isArray(b)||!M375||!m375On())return JSON.stringify(a)!==JSON.stringify(b);
+  if(a.length!==b.length)return true;for(let i=0;i<a.length;i++)if(a[i]!==b[i]&&(m375J(a[i])||'null')!==(m375J(b[i])||'null'))return true;return false;}
+/* si solo llegaron ventas no hay nada que guardar en localStorage (las ventas van aparte): no se escriben otra vez todos los productos */
+function m375Guarda(docs){const k=Object.keys(docs);if(M375&&k.length&&k.every(x=>x==='sales')&&m375On()){DATA_VER++;return;}persistLocal();}
+/* el orden de los productos: el mismo prodCmp, con el nombre de cada uno calculado una vez */
+function m375Orden(l){const U=new Map(),L=new Map(),un=k=>{let v=U.get(k);if(v===undefined)U.set(k,v=isUnitTok(k));return v;},lb=u=>{let v=L.get(u);if(v===undefined)L.set(u,v=unitLabel(u));return v;};
+  const A=l.map(p=>{const n=''+((p&&p.name)||'');return {p,n:(/^\.\.\.( |$)/.test(n)||un(mnTok(n)))?n:((p&&p.unit)?lb(p.unit):'...')+' '+n,k:''+((p&&p.key)||'')};});
+  const c=(a,b)=>a.n<b.n?-1:a.n>b.n?1:a.k<b.k?-1:a.k>b.k?1:0;for(let i=1;i<A.length;i++)if(c(A[i-1],A[i])>0){A.sort(c);for(let j=0;j<A.length;j++)l[j]=A[j].p;return;}}
+
+/* ventas y compras, de la más nueva a la más vieja: el mismo orden de mergeArr (fecha y hora, y después el número). Casi siempre ya vienen ordenadas */
+function m375Fecha(out){const n=out.length,K=new Array(n),N=new Array(n),re=/^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/;for(let i=0;i<n;i++){const x=out[i];K[i]=(x.date||'')+' '+(x.time||'');N[i]=re.test(K[i]);}
+  const c=(i,j)=>{const a=K[i],b=K[j];return (a===b?0:N[i]&&N[j]&&a.length===b.length?(b<a?-1:1):b.localeCompare(a))||((+out[j].folio||0)-(+out[i].folio||0));};
+  for(let i=1;i<n;i++)if(c(i-1,i)>0){const I=[...out.keys()].sort(c).map(q=>out[q]);for(let q=0;q<n;q++)out[q]=I[q];return;}}
+/* la copia en filas (mods317): ponerle la venta nueva sin leer y volver a escribir las 10.000. Mismo resultado que r317Aplica; ante cualquier duda, la de siempre */
+{const _f=r317Aplica;r317Aplica=function(S,P){if(!m375On()||P.ventas.length>=R317_MAX)return _f.apply(this,arguments);
+  try{let C=M375.r317;if(!C||C.id!==currentDataId()||C.json!==S.json){M375.r317=null;const arr=JSON.parse(S.json),m=new Map();for(const x of arr){if(!r317Obj(x)||x.id==null||m.has(''+x.id))return _f.apply(this,arguments);m.set(''+x.id,JSON.stringify(x));}C={id:currentDataId(),json:S.json,m};}
+    const drop=new Set(P.quitadas.map(v=>''+v)),rep=new Map(),top=[];
+    for(const v of P.ventas){if(!r317Obj(v)||v.id==null)return _f.apply(this,arguments);const k=''+v.id;if(drop.has(k)||rep.has(k)||(C.m.has(k)&&canonJ(JSON.parse(C.m.get(k)))===canonJ(v)))return _f.apply(this,arguments);rep.set(k,JSON.stringify(v));if(!C.m.has(k))top.push(k);}
+    if(!rep.size&&![...drop].some(k=>C.m.has(k))){M375.r317=C;return {json:S.json,igual:true};}
+    const m=new Map();top.forEach(k=>m.set(k,rep.get(k)));C.m.forEach((j,k)=>{if(!drop.has(k))m.set(k,rep.has(k)?rep.get(k):j);});
+    const json='['+[...m.values()].join(',')+']';M375.r317={id:C.id,json,m};return {json};}catch(_){M375.r317=null;return _f.apply(this,arguments);}};}
+
+/* ---------- la copia de las ventas en el equipo, en segundo plano ----------
+   'sales:<tienda>' y 'base:<tienda>|sales' se guardaban enteras (la misma lista DOS veces) por cada venta ajena, y después 'r317:<tienda>', frenando la pantalla. Ahora se le pasa el texto a un ayudante, que las guarda las dos juntas
+   (o ninguna). Si mientras tanto la app guarda algo más nuevo, lo del ayudante no lo pisa ('w375' lleva el turno). Si el ayudante no contesta o falla, se guarda como siempre. */
+var M375_WK=`onmessage=e=>{const m=e.data,di=x=>postMessage(Object.assign({n:m.n},x));let D;try{D=m.v||m.t.map(x=>JSON.parse(x));}catch(x){return di({e:'texto'});}
+let r;try{r=indexedDB.open('abanico',3);}catch(x){return di({e:'abrir'});}let nueva=false;r.onupgradeneeded=()=>{nueva=true;try{r.transaction.abort();}catch(x){}};r.onerror=()=>di({e:'abrir'});r.onblocked=()=>di({e:'ocupada'});
+r.onsuccess=()=>{const db=r.result;if(nueva){db.close();return di({e:'nueva'});}db.onversionchange=()=>db.close();let s=false;try{const tx=db.transaction('kv','readwrite'),st=tx.objectStore('kv'),g=st.get('w375');
+g.onsuccess=()=>{const S=g.result||{};s=m.k.some(k=>S[k[0]]>m.s&&S[k[0]]<m.s+6e7);if(!s)m.k.forEach(k=>st.put(D[k[1]],k[0]));};
+tx.oncomplete=()=>{db.close();di({ok:1,s});};tx.onabort=tx.onerror=()=>{db.close();di({e:'guardar'});};}catch(x){try{db.close();}catch(y){}di({e:'guardar'});}};};`;
+function m375EsV(k){return typeof k==='string'&&(k.startsWith('sales:')||k.startsWith('r317:')||(k.startsWith('base:')&&k.endsWith('|sales')));}
+function m375Turno(){const W=M375.wk;return W.s=Math.max(Date.now()*1000,W.s+1);}
+function m375Ayuda(){let W=M375.wk;if(W)return W;W=M375.wk={w:null,mal:false,n:0,s:0,pend:{},en:{},ult:{}};
+  try{const u=URL.createObjectURL(new Blob([M375_WK],{type:'text/javascript'}));W.w=new Worker(u);W.w.onmessage=e=>{const m=e.data||{},x=W.en[m.n];if(x)x(m);};W.w.onerror=()=>{W.mal=true;Object.values(W.en).forEach(x=>x({e:'ayudante'}));};}catch(_){W.mal=true;}
+  return W;}
+/* L = [[clave, lista]…] de un solo documento aplicado: van juntas. tal = se manda el dato como está (la copia en filas, 'r317:', que ya es texto) */
+function m375Lote(L,tal){const J=[],K=[],V=[];if(tal){V.push(L[0][1]);K.push([L[0][0],0]);}else L.forEach(([k,v,ok])=>{let i=V.findIndex(x=>x===v||(x.length===v.length&&x.every((y,q)=>y===v[q])));if(i<0){i=V.length;V.push(v);J.push('['+v.map(x=>m375J(x)||'null').join(',')+']');}K.push([k,i]);});
+  const W=m375Ayuda(),n=++W.n,s=m375Turno(),listo=ok=>L.forEach(x=>x[2](ok));M375.n.lote++;
+  const como=()=>{M375.n.falla++;return Promise.all(K.map(([k,i])=>W.ult[k]>s?true:m375Directo(k,tal?V[i]:JSON.parse(J[i]))));};   /* como siempre, desde aquí (salvo lo que ya se guardó más nuevo) */
+  const p=new Promise(res=>{if(W.mal||!W.w)return como().then(res);
+    const t=setTimeout(()=>x({e:'tiempo'}),20000),x=m=>{if(!W.en[n])return;delete W.en[n];clearTimeout(t);
+      if(m.ok&&!m.s){M375.n.ayuda++;return res(true);}
+      if(m.ok){M375.n.salta++;return K.some(([k])=>W.ult[k]>s)?como().then(res):res(true);}   /* esta ventana guardó ventas más nuevas: falta la base. Si fue otra ventana, no se toca ninguna */
+      if(m.e==='ayudante'||m.e==='tiempo')W.mal=true;como().then(res);};
+    W.en[n]=x;try{W.w.postMessage(tal?{n,s,v:V,k:K}:{n,s,t:J,k:K});}catch(_){x({e:'ayudante'});}});
+  K.forEach(([k])=>{W.pend[k]=p;});p.then(ok=>{K.forEach(([k])=>{if(W.pend[k]===p)delete W.pend[k];});listo(ok);});}
+/* guardar ventas desde la app: el dato y su turno, juntos */
+async function m375Directo(key,val){const W=m375Ayuda(),s=W.ult[key]=m375Turno();M375.n.directo++;
+  try{const db=await idbOpen();return await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite'),st=tx.objectStore('kv');st.put(val,key);const g=st.get('w375');g.onsuccess=()=>{const o=Object.assign({},g.result||{});o[key]=s;st.put(o,'w375');};tx.oncomplete=()=>res(true);tx.onerror=tx.onabort=()=>rej(tx.error);});}catch(_){return false;}}
+{const _f=idbKvPut;idbKvPut=function(key,val){if(!m375EsV(key))return _f.apply(this,arguments);
+  if(M375.lote&&Array.isArray(val)&&val.length>=300)return new Promise(r=>M375.lote.push([key,val,r]));
+  if(key.startsWith('r317:')&&val&&val.sales&&m375On())return new Promise(r=>m375Lote([[key,val,r]],true));
+  if(M375.wk||m375On())return m375Directo(key,val);return _f.apply(this,arguments);};}
+{const _f=idbKvGet;idbKvGet=async function(key){const p=M375.wk&&M375.wk.pend[key];if(p)try{await Promise.race([p,new Promise(r=>setTimeout(r,6000))]);}catch(_){}return _f.apply(this,arguments);};}
 </script>

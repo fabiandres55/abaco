@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261226220611';
+const APP_VERSION='20261226233607';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -32016,7 +32016,7 @@ async function m375Directo(key,val){const W=m375Ayuda(),s=W.ult[key]=m375Turno()
    · Guardar va con el número de la versión que este equipo vio: si otro equipo lo cambió, no se pisa. Repetir lo mismo no hace nada.
    Apagarla en un equipo: localStorage abanico.m376='0'.
    mods377 (26-dic-2026): lo que se fija se ve de una vez, también si el chat se abrió encima del tablero; y se edita como en el iPhone: dejar el dedo sobre una gráfica (o «Editar»), arrastrarla, y el − para quitarla. */
-var M376_TIENDAS=['TDA-CYJT'];   /* Complex Store; '*' = todas. Encenderla en otra, con permiso de Fabio */
+var M376_TIENDAS=['TDA-CYJT','TDA-6OVY'];   /* Complex Store y Suescun; '*' = todas. Encenderla en otra, con permiso de Fabio */
 function m376On(){try{const v=localStorage.getItem('abanico.m376');if(v==='0'||!lxOn())return false;return v==='1'||M376_TIENDAS.includes('*')||M376_TIENDAS.includes(lxTienda());}catch(_){return false;}}
 function m376Sabe(){return m376On()&&!M356.e?{sabe:['grafica']}:{};}   /* va en el pedido a Lax: sin esto la función contesta como siempre. En la llamada (mods356) no va: queda para después */
 const M376_TOPE=8,M376_MIN5=300000,M376_DIAS=['hoy','ayer','esta_semana','semana_pasada','este_mes','mes_pasado','ultimos_7','ultimos_30'];

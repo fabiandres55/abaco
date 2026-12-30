@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261230160318';
+const APP_VERSION='20261230164539';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -32262,7 +32262,7 @@ setInterval(()=>m376Tic(M376_MIN5),20000);document.addEventListener('visibilityc
    · Van el motivo, la nota, la pregunta y esa respuesta. Los nombres de los clientes registrados y los celulares se tapan antes de salir del equipo.
    · Los lee solo la tienda administradora de Lax, en «Tiendas con LAX» → «Respuestas reportadas».
    Apagarla en un equipo: localStorage abanico.m381='0'. */
-var M381_TIENDAS=['TDA-CYJT'];   /* Complex Store; '*' = todas. Encenderla en otra, con permiso de Fabio */
+var M381_TIENDAS=['TDA-CYJT','TDA-T5O2'];   /* Complex Store y la tienda de demostración para Google; '*' = todas. Encenderla en otra, con permiso de Fabio */
 function m381On(){try{const v=localStorage.getItem('abanico.m381');if(v==='0'||!lxOn())return false;return v==='1'||M381_TIENDAS.includes('*')||M381_TIENDAS.includes(lxTienda());}catch(_){return false;}}
 const M381_MOT=['datos','ofensiva','no_entendio','otro'],M381_BAN='<path d="M5 21V4"/><path d="M5 4h13l-2.5 4.5L18 13H5"/>',M381={s:null,A:null,n:0,at:0};
 const m381El=i=>document.getElementById(i),m381PC=()=>!matchMedia('(pointer:coarse)').matches;

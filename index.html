@@ -17346,7 +17346,7 @@ function setTheme(v){try{localStorage.setItem('abanico.theme',v);}catch(_){}appl
 try{window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(themePref()==='auto')applyTheme();});}catch(_){}
 applyTheme();
 /* ---------------- auto-actualización (recarga al publicar versión nueva) ---------------- */
-const APP_VERSION='20261229171217';
+const APP_VERSION='20261230160318';
 // Relax abre sin internet: la app y sus librerías quedan guardadas en el equipo (sw.js)
 if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname))){window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{});});}
 function _syncPend(){try{return Object.keys(SB_PENDING).some(k=>!SB_DIRTY[k])||Object.keys(SALES_WAITW).length>0||Object.values(WRITING).some(n=>n>0)||!!FLUSHING;}catch(e){return false;}}   /* subidas por salir o en curso, ventas por guardar */
@@ -32354,4 +32354,144 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&(M381.s||M381.A)){e.p
   if(typeof BACK_CLOSE!=='undefined'&&BACK_CLOSE){BACK_CLOSE.m381dlg=()=>m381Cierra();BACK_CLOSE.m381adm=()=>m381AdmCierra();}
   if(window.visualViewport){visualViewport.addEventListener('resize',m381Tec);visualViewport.addEventListener('scroll',m381Tec);}
 }catch(e){console.error('mods381',e);}})();
+/* ============ mods382 (30-dic-2026): las ventas de una copia llegan a la nube ============
+   Al cargar un .mn la app subía todas las ventas de golpe y el servidor las rechazaba (cada venta la confirma él): quedaban solo en ese equipo y, encima
+   de una tienda con ventas, la nube quedaba en 0. Ahora las guarda relax_copia_restaurar en UNA operación: ventas, retirar las anteriores, borrar lo demás
+   y avisar a los otros equipos. O pasa todo o no pasa nada. El resto de la copia sube como siempre.
+   · Se dice «listo» solo cuando el servidor confirma cuántas ventas guardó. Si se pierde la respuesta, se le pregunta con la clave de esa operación.
+   · Si la app se cierra en ese momento, al abrirla se termina sola (lo que falta queda guardado en este equipo).
+   · Si entró una venta mientras se leía la pregunta, no se pisa: se avisa y se vuelve a preguntar.
+   · «Copias automáticas»: vuelve todo menos las ventas, y el inventario descuenta lo vendido después. Una copia de ANTES de cargar un .mn o de vaciar la
+     tienda sí devuelve las ventas (es la forma de deshacer), por la misma función.
+   En una tienda con la protección apagada todo sigue como antes. Diseño: cambios/mods382/DISENO_mods382.md */
+const M382_TOPE=25000,M382={on:false,ms:120000,cada:3000,n:{ok:0,cambio:0,no:0,retoma:0,distinta:0,pregunta:0}},m382Z=ms=>new Promise(r=>setTimeout(r,ms)),m382Vivas=a=>(a||[]).filter(x=>x&&!x.del).length;
+/* las ventas de la copia, como quedan al importarlas (con lo propio de Relax que viaja en la copia), de la más nueva a la más vieja */
+function m382Ventas(bk){
+  const L=(bk.sales||[]).map(x=>JSON.parse(JSON.stringify(x))),M=new Map();L.forEach(x=>{if(!M.has(''+x.id))M.set(''+x.id,x);});
+  Object.entries((bk.abx&&typeof bk.abx==='object'&&bk.abx.sales)||{}).forEach(([f,e])=>{const x=M.get('V'+f);if(!x||!e)return;if(e.n&&!x.note){x.note=x.addr;if(e.addr)x.addr=e.addr;else delete x.addr;}if(e.sched&&!x.sched)x.sched=e.sched;if(e.fromQuote!=null&&x.fromQuote==null)x.fromQuote=e.fromQuote;});
+  return JSON.parse(JSON.stringify(L.sort((a,b)=>(saleDate(b)+' '+(b.time||'')).localeCompare(saleDate(a)+' '+(a.time||'')))));}
+/* ---------- la operación en el servidor ---------- */
+async function m382Llama(id,rec){
+  if(!sbOnline())return {net:true,sent:false};let tm=null;
+  try{const sb=await sbInit();if(!sb)return {net:true,sent:false};const ac=typeof AbortController==='function'?new AbortController():null;
+    let q=sb.rpc('relax_copia_restaurar',{p_store:id,p_op:rec.op,p_ventas:rec.ventas,p_encima:!!rec.encima,p_visto:rec.visto||null});if(ac&&typeof q.abortSignal==='function')q=q.abortSignal(ac.signal);
+    const r=await Promise.race([q,new Promise(res=>{tm=setTimeout(()=>{try{if(ac)ac.abort();}catch(_){}res({corta:true});},M382.ms);})]);   /* una copia grande con internet lento tarda en subir; si no alcanzó, se corta de verdad: no puede llegar después */
+    if(r.corta)return {net:true,sent:true};if(r.error)return lgNetErr(r.error)&&!/relax_/.test(r.error.message||'')?{net:true,sent:true}:{error:r.error};return {data:r.data};}
+  catch(e){return {net:true,sent:true};}finally{clearTimeout(tm);}}
+/* se perdió la respuesta: ¿quedó? {si:resultado} · {no:true} · {luego:true} (no se logró saber: queda anotado y se revisa solo). Nunca se adivina */
+async function m382Confirma(id,op){let no=0,mal=0;
+  for(;;){M382.n.pregunta++;const s=await lgCall('relax_op_status',{p_store:id,p_op:op});
+    if(s&&s.data){if(s.data.found)return s.data.kind==='copia'?{si:s.data.result}:{no:true};if(++no>=5)return {no:true};}   /* 5 veces en 15 s: el servidor corta a los 8, ya no puede llegar */
+    else{bkStatus(t('m382_espera'));if(s&&s.error&&++mal>=5)return {luego:true};}
+    await m382Z(M382.cada);if(id!==currentDataId())return {luego:true};}}
+/* lo que falta por hacer queda en el equipo mientras se confirma */
+const m382K=id=>'m382:'+id,m382F=id=>'abanico.m382.'+id;
+async function m382Guarda(id,rec){try{localStorage.setItem(m382F(id),rec.op);}catch(_){}return await idbKvPut(m382K(id),rec);}
+async function m382Olvida(id){try{localStorage.removeItem(m382F(id));}catch(_){}try{await idbKvDel(m382K(id));}catch(_){}}
+/* la hora de las ventas de la nube, con este equipo al día: lo que el dueño va a ver en la pregunta */
+async function m382Visto(id){let ts=null;
+  for(let i=0;i<3;i++){const c=await lgCall('relax_cambios',{p_store:id});if(!c||!c.data||!c.data.docs)return {no:true};ts=c.data.docs.sales||null;const m=BASE_TS[id+'|sales']||LIVE_TS.sales;
+    if(!ts||(m&&tsSame(m,ts)))break;try{await sbPullAndApply(id,['sales']);}catch(_){}if(id!==currentDataId())return {no:true};}
+  return {ts};}
+/* lo que ya quedó en la nube pasa a este equipo */
+function m382Termina(id,rec,R,retoma){
+  const ks=syncKeys().filter(k=>k!=='sales'&&k!=='cashbox');   /* los cierres de caja no se borran nunca en la nube: no se reemplazan, se bajan */
+  if(rec.encima){wipeMarkSeen(id,R.wipe);delete WIPE_CHK[id];clearStoreLocal(id);SYNC_APPLYING=true;clearStoreState();SYNC_APPLYING=false;LIVE_TS={};
+    restoreOwSet(id,retoma?null:new Set(ks));}   /* la primera subida de cada documento reemplaza lo de la nube; si se retoma después, se une a lo que se haya creado desde entonces */
+  BK_RESTORING=null;state.bkLoading=false;
+  if(rec.bk){state.bk=rec.bk;if(rec.imgs)state.bk.cloudImgs=rec.imgs;state.bk.restored=!!rec.encima;bkImportAll();if(state.bk.imported)state.bk.imported.v=R.ventas;}else m382Pon(rec.snap);
+  if(rec.bk&&state.sales.length!==rec.ventas.length)M382.n.distinta++;   /* no debe pasar: la app armó otra cantidad que la que se mandó (mandan las del servidor) */
+  state.sales=rec.ventas;M334.corte[id]=R.corte===true;try{wtokClear(id,'sales');sbIntentClear(id,'sales');}catch(_){}   /* las ventas, tal como las guardó el servidor: esa es la base y no hay nada que subir */
+  setBase(id,'sales',state.sales);BASE_TS[id+'|sales']=R.ts;LIVE_TS.sales=R.ts;WRITE_SEQ.sales=(WRITE_SEQ.sales||0)+1;persist();persistSales();sbClearDirty(id,'sales');
+  try{if(r317On()){const j=JSON.stringify(state.sales);r317Lock(id,()=>r317Ancla(id,R.ts,j)).catch(()=>{});}}catch(_){}
+  ks.forEach(k=>{const d=sbDocData(k);if(rec.encima&&!retoma||(Array.isArray(d)?d.length:d&&Object.keys(d).length))sbMarkDirty(id,k);});   /* queda pendiente hasta que suba, aunque se cierre la app */
+  if(rec.encima){sbBroadcast('wipe');setTimeout(()=>{if(id===currentDataId())sbPullAndApply(id,['cashbox']).catch(()=>{});},1500);}
+  else try{if(SB_CHAN&&SB_CHAN_ID===id)SB_CHAN.send({type:'broadcast',event:'changed',payload:{keys:['sales']}});}catch(_){}
+  M382.n.ok++;m382Olvida(id);render();}
+/* {ok} · {cambio} (hay que volver a preguntar) · {no} (no cambió nada y ya se avisó) */
+async function m382Manda(id,o){
+  const rec={op:lgOp(),at:Date.now(),encima:!!o.encima,visto:o.visto||null,ventas:o.ventas,bk:o.bk||null,snap:o.snap||null,imgs:null};let r=null,luego=false;
+  state.bkLoading=!!o.bk;render();bkStatus(t('bk_restoring'));BK_RESTORING=id;RESTORE_EPOCH[id]=(RESTORE_EPOCH[id]||0)+1;
+  try{
+    if(rec.encima){try{await takeSnap('pre');}catch(_){}   /* lo actual queda en «Copias automáticas» de este equipo: se puede deshacer */
+      Object.keys(SB_PENDING).filter(k=>k.indexOf(id+'|')===0).forEach(k=>{clearTimeout(SB_TIMER[k]);delete SB_PENDING[k];});
+      try{await Promise.all(Object.values(WLOCK).map(p=>Promise.resolve(p).catch(()=>{})));}catch(_){}
+      if(rec.bk)rec.imgs=await sbCloudImgKeys(await sbInit(),id);}
+    await m382Guarda(id,rec);r=await m382Llama(id,rec);
+    if(r.net&&r.sent){const c=await m382Confirma(id,rec.op);if(c.luego)luego=true;r=c.si?{data:c.si}:{net:true,sent:false};}
+  }catch(e){console.error('mods382',e);r=r||{net:true,sent:false};}
+  if(luego||id!==currentDataId()){BK_RESTORING=null;state.bkLoading=false;if(id===currentDataId()){if(rec.bk)bkReset();else render();await appAlert(t('m382_duda'));}return {no:true};}   /* no se supo, o se cambió de tienda: queda anotado y se termina solo */
+  const d=r.data;
+  if(d&&d.ok===true){try{m382Termina(id,rec,d);}finally{BK_RESTORING=null;state.bkLoading=false;}return {ok:true};}
+  /* no cambió nada en la nube ni aquí */
+  BK_RESTORING=null;state.bkLoading=false;await m382Olvida(id);persist();persistSales();try{sbPushDoc(id,'receipt',state.receipt);}catch(_){}
+  if(d&&d.code==='cambio'){M382.n.cambio++;render();return {cambio:true};}
+  M382.n.no++;if(rec.bk)bkReset();else render();
+  await appAlert(d&&d.code==='venta'?ti('m382_venta',{n:d.folio!=null?d.folio:'#'+d.lugar,m:t('m382_v_'+d.motivo)}):d&&d.code==='tope'?ti('m382_tope',{n:d.ventas,t:M382_TOPE}):t('bk_restore_fail'));return {no:true};}
+/* ---------- cargar un .mn ---------- */
+{const _f=bkRestoreOrImport;bkRestoreOrImport=async function(){
+  const id=currentDataId();if(!id||!state.bk||!AUTH||!lgNow())return _f.apply(this,arguments);   /* sin la protección, como antes */
+  if(M382.on||BK_RESTORING)return;M382.on=true;try{return await m382Copia(id);}finally{M382.on=false;}};}
+async function m382Copia(id){
+  render();const bk=state.bk,now=()=>({p:m382Vivas(state.products),v:m382Vivas(state.sales),c:m382Vivas(state.clients),cp:m382Vivas(state.purchases)});
+  const n0=now(),has=!!(n0.p||n0.v||n0.c||n0.cp||['extraMoves','providers','employees','payroll','attendance','services','events','quotes','mermas','porders'].some(k=>m382Vivas(state[k])));
+  if(invImpBlock((bk.products||[]).map(p=>({key:(p.key||'').trim(),name:(p.nombre||'').trim(),stock:+p.cantidad||0})).filter(p=>p.name)))return;   /* un producto en negativo no se importa: se dice ANTES de tocar la nube */
+  const ventas=m382Ventas(bk);if(ventas.length>M382_TOPE){bkReset();await appAlert(ti('m382_tope',{n:ventas.length,t:M382_TOPE}));return;}
+  let sb=null;if(sbOnline()){try{sb=await sbInit();}catch(_){sb=null;}}
+  if(!has){const h=sb?await sbStoreHasData(sb,id):null;if(h!==false){bkReset();await appAlert(t(h===true?'bk_restore_wait':'bk_restore_offline'));return;}
+    if(!ventas.length){bkImportAll();return;}
+    const r=await m382Manda(id,{bk,ventas,encima:false});if(r.cambio){bkReset();await appAlert(t('bk_restore_wait'));}return;}
+  if(!sb){bkReset();await appAlert(t('bk_restore_offline'));return;}
+  if(await m382Pend(id)){bkReset();await appAlert(t('m382_pend'));return;}
+  const st=bk.stats||{},b=ti('snap_counts',{p:(bk.products||[]).filter(x=>(''+(x.nombre||'')).trim()).length,v:ventas.length,c:(bk.clients||[]).filter(x=>(''+(x.nombre_cliente||'')).trim()).length,cp:(bk.purchases||[]).length});
+  for(let otra=false;;otra=true){
+    const v=await m382Visto(id);if(id!==currentDataId()||state.bk!==bk)return;if(v.no){bkReset();await appAlert(t('bk_restore_offline'));return;}
+    const msg=(otra?t('m382_cambio')+'\n\n':'')+ti('bk_restore_q',{n:(state.profile&&state.profile.name)||'',a:ti('snap_counts',now()),b,d:st.fmax?(''+st.fmax).slice(0,10):'—'});
+    if(!await appConfirmL(msg,t('ask_cancel'),t('bk_restore_yes'))){bkReset();toast(t('bk_restore_cancel'));return;}
+    if(state.bk!==bk||id!==currentDataId())return;
+    if(!(await m382Manda(id,{bk,ventas,encima:true,visto:v.ts})).cambio)return;}}
+/* ventas de este equipo que todavía no suben */
+async function m382Pend(id){const hay=()=>lgPend(id).some(x=>x&&x.kind==='sale'&&['cola','enviando','sin_respuesta','error'].includes(x.st));if(!hay())return false;try{await Promise.race([sqRun(),m382Z(6000)]);}catch(_){}return hay();}
+/* al abrir la app: si se cerró antes de saber la respuesta */
+async function m382Retoma(){
+  const id=currentDataId();let f=null;try{f=id&&localStorage.getItem(m382F(id));}catch(_){}if(!f||M382.on||BK_RESTORING||!state.profile||!AUTH||!sbOnline())return;
+  M382.on=true;try{const rec=await idbKvGet(m382K(id));if(!rec||rec.op!==f){await m382Olvida(id);return;}
+    const s=await lgCall('relax_op_status',{p_store:id,p_op:rec.op});if(!s||!s.data)return;
+    if(!s.data.found){if(Date.now()-rec.at>60000)await m382Olvida(id);return;}   /* nunca llegó: no cambió nada */
+    await loadBases(id);await salesReady(id);if(id!==currentDataId()||sbHoldApply())return;
+    M382.n.retoma++;m382Termina(id,rec,s.data.result,true);toast(t('m382_retoma'));}
+  catch(e){console.error('mods382 retoma',e);}finally{M382.on=false;}}
+setInterval(m382Retoma,5000);addEventListener('online',()=>setTimeout(m382Retoma,1500));
+/* ---------- «Copias automáticas» ---------- */
+{const _f=snapData;snapData=function(){const d=_f.apply(this,arguments);d._w=wipeSeen(currentDataId());return d;};}   /* con cuál marca de «restaurada o vaciada» se tomó: así se sabe si es de antes */
+function m382Pon(d){state.products=d.products||[];state.cats=d.cats||[];state.seq=d.seq||1;state.clients=d.clients||[];state.units=d.units||[];state.mermas=d.mermas||[];state.receipt=d.receipt||{};state.purchases=d.purchases||[];state.porders=d.porders||[];MOD_DOCS.forEach(m=>{if(m.key!=='cashbox')state[m.st]=d[m.st]||[];});}
+/* las existencias de la copia, menos lo que se vendió después (y más lo que se anuló): las ventas se quedan */
+function m382Existencias(prods,vCopia,vHoy){const D=new Map(),suma=(L,s)=>(L||[]).forEach(x=>{if(x&&!x.del&&Array.isArray(x.items))x.items.forEach(i=>{if(i&&i.id!=null&&+i.q)D.set(''+i.id,(D.get(''+i.id)||0)+s*+i.q);});});suma(vHoy,1);suma(vCopia,-1);
+  return (prods||[]).map(p=>{const d=p&&!p.del&&D.get(''+p.id);return d&&Math.abs(d)>0.0004?Object.assign({},p,{stock:Math.max(0,Math.round(((+p.stock||0)-d)*1000)/1000)}):p;});}
+{const _f=restoreSnap;restoreSnap=async function(key){
+  const id=currentDataId();if(!id||!AUTH||!lgNow())return _f.apply(this,arguments);if(M382.on||BK_RESTORING)return;
+  M382.on=true;try{const v=await idbKvGet(key);if(!v||!v.data){toast(t('io_err'));return;}const d=v.data;
+    if((d._w!=null?+d._w:+v.ts||0)<wipeSeen(id))return await m382Vuelve(id,v);   /* de antes de cargar un archivo o de vaciar: vuelve todo, también las ventas */
+    if(!await appConfirm(ti('m382_snap',{d:v.stamp,p:m382Vivas(d.products),v:m382Vivas(state.sales)}))||id!==currentDataId())return;
+    await takeSnap('pre');if(id!==currentDataId())return;
+    const bl=(state.products||[]).slice(),antes=plIdsOf(bl),caja=state.cashBox;m382Pon(Object.assign({},d,{products:m382Existencias(d.products,d.sales,state.sales)}));state.cashBox=caja;
+    persist();sbPushDoc(id,'receipt',state.receipt);cdKeepLocal(id);
+    const hoy=plIdsOf(state.products),van=bl.filter(p=>p&&p.id!=null&&!hoy.has(''+p.id));if(van.length){plDelDiff(id,antes);van.forEach(p=>{try{invLogAdd(3,p);}catch(_){}});persist();}   /* como mods G: lo que se quitó a propósito queda en el diario */
+    render();toast(ti('snap_done',{d:v.stamp}));
+  }finally{M382.on=false;}};}
+async function m382Vuelve(id,v){const d=v.data,M=new Set(),ventas=(d.sales||[]).filter(x=>x&&!x.del&&x.id!=null&&!M.has(''+x.id)&&M.add(''+x.id));
+  if(!sbOnline()){await appAlert(t('bk_restore_offline'));return;}if(await m382Pend(id)){await appAlert(t('m382_pend'));return;}
+  for(let otra=false;;otra=true){const w=await m382Visto(id);if(id!==currentDataId())return;if(w.no){await appAlert(t('bk_restore_offline'));return;}
+    if(!await appConfirm((otra?t('m382_cambio')+'\n\n':'')+ti('m382_snap_todo',{d:v.stamp,p:m382Vivas(d.products),v:ventas.length,a:m382Vivas(state.sales)}))||id!==currentDataId())return;
+    const r=await m382Manda(id,{snap:d,ventas:JSON.parse(JSON.stringify(ventas)),encima:true,visto:w.ts});if(r.cambio)continue;if(r.ok){cdKeepLocal(id);toast(ti('snap_done',{d:v.stamp}));}return;}}
+(function(){try{
+  Object.assign(I18N.es,{m382_duda:'No se pudo confirmar si la copia quedó guardada. Relax lo revisa solo y, si quedó, la termina de cargar. No cargues otra copia por ahora.',m382_espera:'Se cortó el internet. Apenas vuelva, Relax revisa si la copia quedó guardada. No cierres la app.',m382_retoma:'La copia terminó de cargarse',m382_cambio:'Las ventas cambiaron mientras leías. Todavía no se cambió nada; revisa los números de nuevo.',m382_pend:'Este equipo tiene ventas que todavía no suben a la nube. Espera a que suban y vuelve a intentarlo. No se cambió nada.',
+    m382_tope:'La copia trae {n} ventas y Relax carga hasta {t} por copia. No se cambió nada.',m382_venta:'La venta N.º {n} de la copia tiene un problema: {m}. No se cambió nada.',m382_v_venta:'no se puede leer',m382_v_numero:'no tiene número',m382_v_fecha:'la fecha no es válida',m382_v_total:'el total no es un número',m382_v_detalle:'el detalle no se puede leer',m382_v_repetida:'está repetida',
+    m382_snap:'¿Restaurar la copia del {d} ({p} productos)?\nVuelve todo menos las ventas: las {v} de ahora se quedan y el inventario descuenta lo que se vendió después de la copia. Cambia en todos tus equipos.\nAntes se guarda una copia de lo actual, por si quieres deshacerlo.',
+    m382_snap_todo:'¿Volver a como estaba la tienda el {d}?\nEsta copia es de antes de cargar un archivo o de vaciar la tienda. Vuelve todo, también las ventas: quedan las {v} de la copia ({p} productos) y se quitan las {a} de ahora, en todos tus equipos.\nAntes se guarda una copia de lo actual, por si quieres deshacerlo.'});
+  Object.assign(I18N.en,{m382_duda:'Could not confirm whether the backup was saved. Relax checks it on its own and, if it was, finishes loading it. Do not load another backup for now.',m382_espera:'The internet was cut off. As soon as it returns, Relax checks whether the backup was saved. Do not close the app.',m382_retoma:'The backup finished loading',m382_cambio:'The sales changed while you were reading. Nothing has been changed yet; check the numbers again.',m382_pend:'This device has sales that have not been uploaded yet. Wait until they upload and try again. Nothing was changed.',
+    m382_tope:'The backup has {n} sales and Relax loads up to {t} per backup. Nothing was changed.',m382_venta:'Sale No. {n} in the backup has a problem: {m}. Nothing was changed.',m382_v_venta:'it cannot be read',m382_v_numero:'it has no number',m382_v_fecha:'the date is not valid',m382_v_total:'the total is not a number',m382_v_detalle:'the detail cannot be read',m382_v_repetida:'it is repeated',
+    m382_snap:'Restore the copy from {d} ({p} products)?\nEverything comes back except sales: the current {v} stay, and the inventory subtracts what was sold after the copy. It changes on all your devices.\nA copy of the current state is saved first in case you want to undo it.',
+    m382_snap_todo:'Go back to how the store was on {d}?\nThis copy is from before loading a file or emptying the store. Everything comes back, sales included: the {v} in the copy stay ({p} products) and the current {a} are removed, on all your devices.\nA copy of the current state is saved first in case you want to undo it.'});
+}catch(e){console.error('mods382',e);}})();
 </script>
